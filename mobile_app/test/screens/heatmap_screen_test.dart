@@ -102,8 +102,10 @@ void main() {
       expect(find.text('Total distance'), findsOneWidget);
       expect(find.text('4.2'), findsOneWidget);
       expect(find.text('Total time'), findsOneWidget);
-      expect(find.text('1h 30m'), findsOneWidget);
+      expect(find.text('1h 30'), findsOneWidget);
+      expect(find.text('min'), findsOneWidget);
       expect(find.text('Total elevation'), findsNothing);
+      expect(find.text('Best elevation'), findsNothing);
     });
 
     testWidgets(
@@ -162,7 +164,8 @@ void main() {
 
         expect(find.text('4'), findsOneWidget);
         expect(find.text('22.5'), findsOneWidget);
-        expect(find.text('2h 5m'), findsOneWidget);
+        expect(find.text('2h 05'), findsOneWidget);
+        expect(find.text('min'), findsOneWidget);
         expect(
           find.text('1 of 4 activities include GPS (.fit) data.'),
           findsOneWidget,
@@ -227,5 +230,89 @@ void main() {
       expect(find.byType(RouteMap), findsOneWidget);
       expect(attempts, 2);
     });
+
+    testWidgets(
+      'renders Total and Best subsections with longest distance, duration and biggest absolute elevation',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: HeatmapScreen(
+              loadSummary: (_) async => const DisciplineSummary(
+                activityCount: 3,
+                totalDistanceKm: 28.0,
+                totalDurationMinutes: 150.0,
+                elevationGainLoss: (210, 200),
+                tracks: [],
+                longestDistanceKm: 14.2,
+                longestDurationMinutes: 72.0,
+                biggestAbsoluteElevationM: 250,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Total'), findsOneWidget);
+        expect(find.text('Best'), findsOneWidget);
+        expect(find.text('Longest distance'), findsOneWidget);
+        expect(find.text('14.2'), findsOneWidget);
+        expect(find.text('Longest duration'), findsOneWidget);
+        expect(find.text('1h 12'), findsOneWidget);
+        expect(find.text('min'), findsNWidgets(2));
+        expect(find.text('Best elevation'), findsOneWidget);
+        expect(find.text('250'), findsOneWidget);
+      },
+    );
+
+    test(
+      'DisciplineSummary.fromTracks computes per-discipline bests with D+ + |D-| and omits elevation for swimming',
+      () {
+        final outAndBackTrack = [
+          Waypoint(
+            id: 10,
+            sequenceOrder: 0,
+            latitude: 46.5200,
+            longitude: 6.5650,
+            altitudeM: 390.0,
+            recordedAt: DateTime.utc(2026, 11, 11, 8, 0),
+          ),
+          Waypoint(
+            id: 11,
+            sequenceOrder: 1,
+            latitude: 46.5250,
+            longitude: 6.5700,
+            altitudeM: 460.0, // +70 m ascent
+            recordedAt: DateTime.utc(2026, 11, 11, 8, 12),
+          ),
+          Waypoint(
+            id: 12,
+            sequenceOrder: 2,
+            latitude: 46.5300,
+            longitude: 6.5750,
+            altitudeM: 410.0, // -50 m descent => |D-| = 50, D+ + |D-| = 120
+            recordedAt: DateTime.utc(2026, 11, 11, 8, 25),
+          ),
+        ];
+
+        final runSummary = DisciplineSummary.fromTracks([
+          sampleWaypoints,
+          outAndBackTrack,
+        ], sport: 'run');
+        expect(runSummary.biggestAbsoluteElevationM, 120);
+        expect(runSummary.longestDurationMinutes, 25.0);
+        expect(
+          runSummary.longestDistanceKm,
+          closeTo(Waypoint.trackDistanceKm(outAndBackTrack), 1e-6),
+        );
+
+        final swimSummary = DisciplineSummary.fromTracks([
+          sampleWaypoints,
+          outAndBackTrack,
+        ], sport: 'swim');
+        expect(swimSummary.biggestAbsoluteElevationM, isNull);
+        expect(swimSummary.elevationGainLoss, isNull);
+        expect(swimSummary.longestDurationMinutes, 25.0);
+      },
+    );
   });
 }

@@ -5,6 +5,7 @@ import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/widgets/activity_card.dart';
 import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/master_container.dart';
+import 'package:mobile_app/widgets/personal_milestones_card.dart';
 import 'package:mobile_app/widgets/bottom_bar.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/services/auth_service.dart';
@@ -233,6 +234,11 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
               _loadProfileData();
             },
           ),
+
+          if (_activities.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            PersonalMilestonesCard(activities: _activities),
+          ],
 
           const SizedBox(height: 32),
 

@@ -5,6 +5,7 @@ import 'package:mobile_app/screens/app/heatmap/index.dart';
 import 'package:mobile_app/screens/app/profile/index.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
+import 'package:mobile_app/widgets/personal_milestones_card.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -39,8 +40,12 @@ void main() {
       // Legacy profile statistics row is gone
       expect(find.text('Active Time'), findsNothing);
 
-      // New button is displayed in its place
+      // New button and cross-sport milestones card are displayed
       expect(find.text('My Heatmaps & Statistics'), findsOneWidget);
+      expect(find.byType(PersonalMilestonesCard), findsOneWidget);
+      expect(find.text('Personal milestones'), findsOneWidget);
+      expect(find.textContaining('Number of activities:'), findsOneWidget);
+      expect(find.textContaining('Week Streak:'), findsOneWidget);
 
       await tester.tap(find.text('My Heatmaps & Statistics'));
       await tester.pumpAndSettle();

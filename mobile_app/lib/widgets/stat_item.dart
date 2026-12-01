@@ -7,6 +7,7 @@ class StatItem extends StatelessWidget {
   final String value;
   final Color valueColor;
   final String? unit;
+  final Widget? labelTrailing;
 
   const StatItem({
     super.key,
@@ -14,6 +15,7 @@ class StatItem extends StatelessWidget {
     required this.value,
     this.valueColor = AppColors.primary,
     this.unit,
+    this.labelTrailing,
   });
 
   @override
@@ -50,13 +52,23 @@ class StatItem extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12,
-            color: AppColors.textSecondary,
-            fontWeight: FontWeight.w600,
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (labelTrailing != null) ...[
+              const SizedBox(width: 4),
+              labelTrailing!,
+            ],
+          ],
         ),
       ],
     );
