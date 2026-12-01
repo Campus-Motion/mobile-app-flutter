@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:mobile_app/constants/colors.dart';
+import 'package:mobile_app/models/activity_type.dart';
 import 'package:mobile_app/models/waypoint.dart';
 import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
@@ -88,33 +89,21 @@ class _TestTileProvider extends TileProvider {
 }
 
 double _minMovingSpeedMs(String? activityType) {
-  switch (activityType?.toLowerCase().trim()) {
-    case 'swim':
-      return 0.15;
-    case 'walk':
-    case 'hike':
-      return 0.30;
-    case 'run':
-    case 'cycle':
-    default:
-      return 0.50;
-  }
+  return switch (ActivityType.fromKey(activityType)) {
+    ActivityType.swim => 0.15,
+    ActivityType.walk || ActivityType.hike => 0.30,
+    ActivityType.run || ActivityType.cycle || ActivityType.other => 0.50,
+  };
 }
 
 double _maxValidSpeedMs(String? activityType) {
-  switch (activityType?.toLowerCase().trim()) {
-    case 'cycle':
-      return 28.0; // Up to ~100 km/h for road cycling descents
-    case 'run':
-      return 12.0; // Up to ~43 km/h
-    case 'walk':
-    case 'hike':
-      return 6.0; // Up to ~21.6 km/h
-    case 'swim':
-      return 4.0; // Up to ~14.4 km/h
-    default:
-      return 25.0;
-  }
+  return switch (ActivityType.fromKey(activityType)) {
+    ActivityType.cycle => 28.0, // Up to ~100 km/h for road cycling descents
+    ActivityType.run => 12.0, // Up to ~43 km/h
+    ActivityType.walk || ActivityType.hike => 6.0, // Up to ~21.6 km/h
+    ActivityType.swim => 4.0, // Up to ~14.4 km/h
+    ActivityType.other => 25.0,
+  };
 }
 
 double _interpolatePercentile(List<double> sorted, double percentile) {

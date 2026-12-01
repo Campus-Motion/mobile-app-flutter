@@ -22,7 +22,7 @@ Every colour comes from `AppColors` (`mobile_app/lib/constants/colors.dart`). Wr
 | Surfaces | `background`, `cardBackground`, `surfaceLight`, `divider` | Screen background, cards, subtle panels and input fills, separators. |
 | Text | `textPrimary`, `textSecondary`, `textMuted` | Body and titles, supporting text, hints and timestamps. |
 | Status | `success`, `warning`, `error`, `info` | Feedback only: confirmations, warnings, errors, neutral notices. Never decoration. |
-| Activities | `activityRun`, `activityWalk`, `activityCycle`, `activityHike`, `activitySwim`, `activityDefault` | Sport icons and accents. Map a type to its colour through `ActivityCard.getActivityColor`, not a new switch. |
+| Activities | `activityRun`, `activityWalk`, `activityCycle`, `activityHike`, `activitySwim`, `activityDefault` | Sport icons and accents. Canonical order, short labels (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`), icons and colours come from `ActivityType` (`lib/models/activity_type.dart` and `lib/constants/activity_types.dart`), or `ActivityCard.getActivityColor` / `getActivityIcon`, never a new switch. |
 | Shadow | `shadow` | The one card shadow (8% black). |
 
 Many screens still contain `Colors.*` literals from before the token system. When you touch a screen, migrate the colours in the part you change; do not add new ones.
@@ -58,7 +58,7 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `AppCard` | `app_card.dart` | Any card: 20 radius, shadow, padding, optional `onTap`. |
 | `AppButton` | `app_button.dart` | Every button. Variants `primary`, `secondary`, `outline`, `danger`; `isLoading` shows a spinner and blocks taps; optional `icon`. |
 | `StatItem` | `stat_item.dart` | A figure with unit and label ("12.4 km, Distance"). |
-| `ActivityCard` | `activity_card.dart` | One logged activity: sport icon and colour, title, date, duration, public or private badge. Owns the activity type to icon and colour mapping. |
+| `ActivityCard` | `activity_card.dart` | One logged activity: sport icon and colour, title, date, duration, public or private badge. Delegates sport icon and colour lookup to `ActivityType`. |
 | `EventPreviewCard` | `event_preview_card.dart` | A square upcoming-event tile for horizontal carousels. |
 | `NewsCard` | `news_card.dart` | One news item with optional cover photo, date, title and body. |
 | `PrivacyPolicyDialog` | `privacy_policy_dialog.dart` | The privacy policy, opened with `PrivacyPolicyDialog.show(context)`. |
@@ -68,13 +68,13 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `ErrorState` | `error_state.dart` | Error icon, message and optional `onRetry` `AppButton`. |
 | `EmptyState` | `empty_state.dart` | Icon, title and optional subtitle when a section or list has no items. |
 | `RouteMap` | `route_map.dart` | OpenStreetMap route preview for activities and discipline heatmaps with polyline tracks (single track with start/finish badges or multi-track heatmaps), and attribution. |
-| `SportTypeSelector` | `sport_type_selector.dart` | Horizontal selectable sport pills (`run`, `walk`, `cycle`, `hike`, `swim`, `climbing`, `other`) using `ActivityCard` icons and colours. |
+| `SportTypeSelector` | `sport_type_selector.dart` | Horizontal selectable sport pills driven by `ActivityType.values` (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`) using each type's icon and colour. |
 | `WorkoutMetricsPanel` | `workout_metrics_panel.dart` | Live workout telemetry card showing status badge (`Ready`, `Recording`, `Paused`), elapsed time, distance, average pace and optional target loop progress. |
 | `WorkoutControlBar` | `workout_control_bar.dart` | Workout recording controls (`Start activity`, `Pause`, `Resume`, `Finish`, `Discard`) built with `AppButton` variants. |
 | `LoopRouteCard` | `loop_route_card.dart` | Pre-workout route selector toggling between `Free workout` and `Distance loop`, with target distance slider (`1.0` to `30.0` km), `Generate loop` action and loop summary preview. |
 | `DisciplineStatsCard` | `discipline_stats_card.dart` | Per-discipline summary card displaying activity count, total distance, total time, optional total elevation gain/loss (hidden for swimming), count-only mode for `Other`, and a GPS `.fit` coverage note when some activities lack GPS tracks. |
-| `ActivityTypeFilterBar` | `activity_type_filter_bar.dart` | Horizontal bar of harmonized activity-type filter chips (`Running`, `Cycling`, `Walking`, `Hiking`, `Swimming`, `Other`) supporting single-select or multi-select filtering. |
-| `ActivityTypeFilterDropdown` | `activity_type_filter_dropdown.dart` | Discreet dropdown button opening a vertical multi-select column of activity-type checkboxes for filtering the Activity Hub list. |
+| `ActivityTypeFilterBar` | `activity_type_filter_bar.dart` | Horizontal bar of harmonized activity-type filter chips driven by `ActivityType.values` (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`) supporting single-select or multi-select filtering. |
+| `ActivityTypeFilterDropdown` | `activity_type_filter_dropdown.dart` | Discreet dropdown button opening a vertical multi-select column of `ActivityType.values` (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`) for filtering the Activity Hub list. |
 
 ### Building from a Figma screenshot
 

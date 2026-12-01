@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:mobile_app/constants/activity_types.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/widgets/app_card.dart';
@@ -17,58 +18,14 @@ class ActivityCard extends StatelessWidget {
     this.onLongPress,
   });
 
-  static IconData getActivityIcon(String type) {
-    switch (type.toLowerCase()) {
-      case 'run':
-        return Icons.directions_run;
-      case 'walk':
-        return Icons.directions_walk;
-      case 'cycle':
-        return Icons.pedal_bike;
-      case 'hike':
-        return Icons.terrain;
-      case 'swim':
-        return Icons.pool;
-      case 'climbing':
-        return Icons.filter_hdr;
-      default:
-        return Icons.fitness_center;
-    }
-  }
+  static IconData getActivityIcon(String type) =>
+      ActivityType.fromKey(type).icon;
 
-  static Color getActivityColor(String type) {
-    switch (type.toLowerCase()) {
-      case 'run':
-        return AppColors.activityRun;
-      case 'walk':
-        return AppColors.activityWalk;
-      case 'cycle':
-        return AppColors.activityCycle;
-      case 'hike':
-        return AppColors.activityHike;
-      case 'swim':
-        return AppColors.activitySwim;
-      default:
-        return AppColors.activityDefault;
-    }
-  }
+  static Color getActivityColor(String type) =>
+      ActivityType.fromKey(type).color;
 
-  static String getDefaultActivityTitle(String type, {DateTime? now}) {
-    final hour = (now ?? DateTime.now()).hour;
-    final String timeOfDay;
-    if (hour < 12) {
-      timeOfDay = 'Morning';
-    } else if (hour < 17) {
-      timeOfDay = 'Afternoon';
-    } else {
-      timeOfDay = 'Evening';
-    }
-    final normalized = type.trim().toLowerCase();
-    final sportLabel = normalized.isEmpty
-        ? 'Workout'
-        : '${normalized[0].toUpperCase()}${normalized.substring(1)}';
-    return '$timeOfDay $sportLabel';
-  }
+  static String getDefaultActivityTitle(String type, {DateTime? now}) =>
+      ActivityType.fromKey(type).defaultTitle(now: now);
 
   static double getActivitySpeedKmh(String type) =>
       Activity.defaultSpeedKmh(type);

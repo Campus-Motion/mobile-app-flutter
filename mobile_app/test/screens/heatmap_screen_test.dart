@@ -42,11 +42,11 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('My Heatmaps & Statistics'), findsOneWidget);
-        expect(find.text('Running'), findsOneWidget);
-        expect(find.text('Cycling'), findsOneWidget);
-        expect(find.text('Walking'), findsOneWidget);
-        expect(find.text('Hiking'), findsOneWidget);
-        expect(find.text('Swimming'), findsOneWidget);
+        expect(find.text('Run'), findsOneWidget);
+        expect(find.text('Cycle'), findsOneWidget);
+        expect(find.text('Walk'), findsOneWidget);
+        expect(find.text('Hike'), findsOneWidget);
+        expect(find.text('Swim'), findsOneWidget);
         expect(find.text('Other'), findsOneWidget);
         expect(find.byType(DisciplineStatsCard), findsOneWidget);
         expect(find.text('Total elevation'), findsOneWidget);
@@ -93,8 +93,8 @@ void main() {
 
       expect(find.text('Total elevation'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Swimming'));
-      await tester.tap(find.text('Swimming'));
+      await tester.ensureVisible(find.text('Swim'));
+      await tester.tap(find.text('Swim'));
       await tester.pumpAndSettle();
 
       expect(find.text('Activities'), findsOneWidget);
@@ -192,7 +192,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(loadedDiscipline, 'run');
 
-      await tester.tap(find.text('Cycling'));
+      await tester.tap(find.text('Cycle'));
       await tester.pumpAndSettle();
 
       expect(loadedDiscipline, 'cycle');
