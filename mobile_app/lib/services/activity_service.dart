@@ -30,6 +30,8 @@ class DisciplineSummary {
   final double totalDurationMinutes;
   final (int, int)? elevationGainLoss;
   final List<List<Waypoint>> tracks;
+  final double? longestDistanceKm;
+  final double? longestDurationMinutes;
 
   const DisciplineSummary({
     required this.activityCount,
@@ -37,6 +39,8 @@ class DisciplineSummary {
     required this.totalDurationMinutes,
     required this.elevationGainLoss,
     required this.tracks,
+    this.longestDistanceKm,
+    this.longestDurationMinutes,
   });
 
   static const DisciplineSummary empty = DisciplineSummary(
@@ -57,14 +61,25 @@ class DisciplineSummary {
         : rawTracks.where((t) => t.length >= 2).toList();
     double distanceKm = 0.0;
     double durationMinutes = 0.0;
+    double? longestDistanceKm;
+    double? longestDurationMinutes;
     for (final track in rawTracks) {
       if (track.length >= 2) {
-        distanceKm += Waypoint.trackDistanceKm(track);
+        final trackDist = Waypoint.trackDistanceKm(track);
+        distanceKm += trackDist;
+        if (trackDist > 0 &&
+            (longestDistanceKm == null || trackDist > longestDistanceKm)) {
+          longestDistanceKm = trackDist;
+        }
         final spanMin =
             track.last.recordedAt.difference(track.first.recordedAt).inSeconds /
             60.0;
         if (spanMin > 0) {
           durationMinutes += spanMin;
+          if (longestDurationMinutes == null ||
+              spanMin > longestDurationMinutes) {
+            longestDurationMinutes = spanMin;
+          }
         }
       }
     }
@@ -76,6 +91,8 @@ class DisciplineSummary {
           ? null
           : Waypoint.calculateTotalElevationGainLoss(rawTracks),
       tracks: validTracks,
+      longestDistanceKm: longestDistanceKm,
+      longestDurationMinutes: longestDurationMinutes,
     );
   }
 }
@@ -439,6 +456,8 @@ class ActivityService {
 
     double totalDistanceKm = 0.0;
     double totalDurationMinutes = 0.0;
+    double? longestDistanceKm;
+    double? longestDurationMinutes;
     for (int i = 0; i < matchingActivities.length; i++) {
       final act = matchingActivities[i];
       final wp = waypointsByActivity[i];
@@ -451,6 +470,9 @@ class ActivityService {
       }
       if (dur != null && dur > 0) {
         totalDurationMinutes += dur;
+        if (longestDurationMinutes == null || dur > longestDurationMinutes) {
+          longestDurationMinutes = dur;
+        }
       }
 
       double? dist = act.distanceKm;
@@ -461,6 +483,9 @@ class ActivityService {
       }
       if (dist != null && dist > 0) {
         totalDistanceKm += dist;
+        if (longestDistanceKm == null || dist > longestDistanceKm) {
+          longestDistanceKm = dist;
+        }
       }
     }
 
@@ -478,6 +503,8 @@ class ActivityService {
       totalDurationMinutes: totalDurationMinutes,
       elevationGainLoss: elevationGainLoss,
       tracks: tracks,
+      longestDistanceKm: longestDistanceKm,
+      longestDurationMinutes: longestDurationMinutes,
     );
   }
 

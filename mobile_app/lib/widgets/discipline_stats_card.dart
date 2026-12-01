@@ -4,8 +4,9 @@ import 'package:mobile_app/widgets/activity_card.dart';
 import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/stat_item.dart';
 
-/// Displays aggregated statistics for a sport discipline (activity count,
-/// total distance, total time, and optional total elevation gain/loss).
+/// Displays aggregated statistics and optional personal records for a sport
+/// discipline (activity count, total distance, total time, optional total
+/// elevation gain/loss, longest distance and longest duration).
 class DisciplineStatsCard extends StatelessWidget {
   final int activityCount;
   final double totalDistanceKm;
@@ -15,6 +16,8 @@ class DisciplineStatsCard extends StatelessWidget {
   final bool showCountOnly;
   final Color accentColor;
   final int? analyzedCount;
+  final double? longestDistanceKm;
+  final double? longestDurationMinutes;
 
   const DisciplineStatsCard({
     super.key,
@@ -26,6 +29,8 @@ class DisciplineStatsCard extends StatelessWidget {
     this.showCountOnly = false,
     this.accentColor = AppColors.primary,
     this.analyzedCount,
+    this.longestDistanceKm,
+    this.longestDurationMinutes,
   });
 
   @override
@@ -55,6 +60,14 @@ class DisciplineStatsCard extends StatelessWidget {
         : '--';
     final hasMissingFit =
         analyzedCount != null && activityCount > analyzedCount!;
+    final hasPersonalRecords =
+        longestDistanceKm != null || longestDurationMinutes != null;
+    final longestDistanceValue = longestDistanceKm != null
+        ? longestDistanceKm!.toStringAsFixed(1)
+        : '--';
+    final longestDurationValue = ActivityCard.getActivityDurationString(
+      longestDurationMinutes,
+    );
 
     return AppCard(
       padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
@@ -156,6 +169,38 @@ class DisciplineStatsCard extends StatelessWidget {
                 ),
               ],
             ),
+          if (hasPersonalRecords) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Container(height: 1, color: AppColors.divider),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: StatItem(
+                      label: 'Longest distance',
+                      value: longestDistanceValue,
+                      unit: longestDistanceKm != null ? 'km' : null,
+                      valueColor: accentColor,
+                    ),
+                  ),
+                ),
+                Container(height: 40, width: 1, color: AppColors.divider),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: StatItem(
+                      label: 'Longest duration',
+                      value: longestDurationValue,
+                      valueColor: accentColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (hasMissingFit) ...[
             Padding(
               padding: const EdgeInsets.only(top: 16, bottom: 12),

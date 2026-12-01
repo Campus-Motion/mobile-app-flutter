@@ -121,7 +121,41 @@ void main() {
         expect(find.text('Total distance'), findsNothing);
         expect(find.text('Total time'), findsNothing);
         expect(find.text('Total elevation'), findsNothing);
+        expect(find.text('Longest distance'), findsNothing);
+        expect(find.text('Longest duration'), findsNothing);
         expect(find.textContaining('GPS (.fit) data'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'renders per-discipline personal records when provided and survives 320px width',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: DisciplineStatsCard(
+                activityCount: 4,
+                totalDistanceKm: 32.0,
+                totalDurationMinutes: 180.0,
+                elevationGainLoss: (300, 290),
+                showElevation: true,
+                accentColor: AppColors.activityRun,
+                longestDistanceKm: 12.5,
+                longestDurationMinutes: 75.0,
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('Longest distance'), findsOneWidget);
+        expect(find.text('12.5'), findsOneWidget);
+        expect(find.text('Longest duration'), findsOneWidget);
+        expect(find.text('1h 15m'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       },
     );
   });

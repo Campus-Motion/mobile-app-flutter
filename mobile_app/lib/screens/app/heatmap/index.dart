@@ -163,6 +163,8 @@ class _HeatmapScreenState extends State<HeatmapScreen> {
             showCountOnly: isOther,
             accentColor: activeColor,
             analyzedCount: isOther ? null : _summary.tracks.length,
+            longestDistanceKm: _summary.longestDistanceKm,
+            longestDurationMinutes: _summary.longestDurationMinutes,
           ),
           const SizedBox(height: 8),
           const SectionHeader(

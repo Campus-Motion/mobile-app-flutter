@@ -227,5 +227,32 @@ void main() {
       expect(find.byType(RouteMap), findsOneWidget);
       expect(attempts, 2);
     });
+
+    testWidgets(
+      'renders per-discipline longest distance and duration from summary',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: HeatmapScreen(
+              loadSummary: (_) async => const DisciplineSummary(
+                activityCount: 3,
+                totalDistanceKm: 28.0,
+                totalDurationMinutes: 150.0,
+                elevationGainLoss: (210, 200),
+                tracks: [],
+                longestDistanceKm: 14.2,
+                longestDurationMinutes: 72.0,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Longest distance'), findsOneWidget);
+        expect(find.text('14.2'), findsOneWidget);
+        expect(find.text('Longest duration'), findsOneWidget);
+        expect(find.text('1h 12m'), findsOneWidget);
+      },
+    );
   });
 }
