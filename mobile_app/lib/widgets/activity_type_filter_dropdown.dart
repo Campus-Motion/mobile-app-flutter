@@ -49,7 +49,7 @@ class ActivityTypeFilterDropdown extends StatelessWidget {
           key: ValueKey<String>('activity_filter_option_${type.key}'),
           onTap: () => onToggle(type.key),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 168),
+            constraints: const BoxConstraints(minWidth: 120),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(

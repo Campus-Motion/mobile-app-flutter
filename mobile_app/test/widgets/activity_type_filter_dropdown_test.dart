@@ -52,6 +52,16 @@ void main() {
           tester.getTopLeft(find.text('Cycle')).dy,
           lessThan(tester.getTopLeft(find.text('Walk')).dy),
         );
+        expect(
+          tester
+              .getSize(
+                find.byKey(
+                  const ValueKey<String>('activity_filter_option_run'),
+                ),
+              )
+              .width,
+          lessThanOrEqualTo(132),
+        );
 
         // Sober black checkmarks on white background (no colored Checkbox fill)
         expect(find.byType(Checkbox), findsNothing);
