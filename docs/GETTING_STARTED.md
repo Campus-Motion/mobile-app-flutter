@@ -39,7 +39,7 @@ The app talks to `https://api.campusmotion.ch` (see [API.md](API.md)). On web, t
 
 You do not need backend access to work on most features. `MockDataService` (`lib/services/mock_data_service.dart`) is an in-memory backend that answers every endpoint the app uses with realistic data. There are three ways in:
 
-1. **Demo button.** Tap **Demo Mode (Offline Bypass)** on the welcome or sign-in screen. It switches the app to mock mode and signs you in as a demo user.
+1. **Demo button.** Tap **Demo Mode (Offline Bypass)** on the welcome or sign-in screen. It switches the app to mock mode and signs you in as a demo user. The button exists only in debug builds and in builds launched with `MOCK_API=true`; release builds do not show it.
 2. **Launch flag.** Start the whole session in mock mode:
 
    ```bash
