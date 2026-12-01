@@ -85,7 +85,8 @@ class DisciplineSummary {
             longestDurationMinutes = spanMin;
           }
         }
-        if (normalizedSport != 'swim' && normalizedSport != 'other') {
+        if (activityType != ActivityType.swim &&
+            activityType != ActivityType.other) {
           final trackElev = Waypoint.calculateElevationGainLoss(track);
           if (trackElev != null) {
             final absElev = trackElev.$1 + trackElev.$2;
@@ -497,7 +498,8 @@ class ActivityService {
         }
       }
 
-      if (normalizedSport != 'swim' && normalizedSport != 'other') {
+      if (activityType != ActivityType.swim &&
+          activityType != ActivityType.other) {
         final trackElev = Waypoint.calculateElevationGainLoss(wp);
         if (trackElev != null) {
           final absElev = trackElev.$1 + trackElev.$2;
