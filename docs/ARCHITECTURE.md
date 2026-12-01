@@ -69,7 +69,8 @@ mobile-app-v2/                      repository root: docs and agent instructions
       main.dart                     entry point, theme, initial route
       config/routes.dart            AppRoutes
       constants/colors.dart         AppColors
-      models/                       activity, event, health, news_item, user, user_preferences, waypoint
+      constants/activity_types.dart ActivityType UI icons, colours and dropdown builder
+      models/                       activity, activity_type, event, health, news_item, user, user_preferences, waypoint
       services/                     api, auth, user, activity, event, news, mock_data
       widgets/                      shared components (catalog in DESIGN.md)
       screens/

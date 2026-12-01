@@ -1,3 +1,5 @@
+import 'package:mobile_app/models/activity_type.dart';
+
 class Activity {
   final int id;
   final String title;
@@ -28,22 +30,8 @@ class Activity {
 
   /// Default cruising speed in km/h for a sport type, used when estimating
   /// activity distance or preview loop duration.
-  static double defaultSpeedKmh(String type) {
-    switch (type.toLowerCase()) {
-      case 'run':
-        return 10.0;
-      case 'walk':
-        return 5.0;
-      case 'cycle':
-        return 20.0;
-      case 'hike':
-        return 4.0;
-      case 'swim':
-        return 2.0;
-      default:
-        return 5.0;
-    }
-  }
+  static double defaultSpeedKmh(String type) =>
+      ActivityType.fromKey(type).defaultSpeedKmh;
 
   static double? _parseDistanceKm(Map<String, dynamic> json) {
     final km = json['distance_km'] != null
@@ -93,7 +81,8 @@ class Activity {
   }
 
   /// Returns whether the sport type is locked (i.e. auto-detected by FIT and not 'other').
-  bool get isTypeLocked => hasFit && type.toLowerCase() != 'other';
+  bool get isTypeLocked =>
+      hasFit && ActivityType.fromKey(type) != ActivityType.other;
 
   /// Returns whether the duration is locked (i.e. auto-detected by FIT and > 0).
   bool get isDurationLocked => hasFit && (duration != null && duration! > 0);

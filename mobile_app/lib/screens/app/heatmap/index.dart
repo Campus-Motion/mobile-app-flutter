@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:mobile_app/constants/activity_types.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/waypoint.dart';
 import 'package:mobile_app/services/activity_service.dart';
-import 'package:mobile_app/widgets/activity_card.dart';
 import 'package:mobile_app/widgets/activity_type_filter_bar.dart';
 import 'package:mobile_app/widgets/discipline_stats_card.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
@@ -32,7 +32,7 @@ class HeatmapScreen extends StatefulWidget {
 class _HeatmapScreenState extends State<HeatmapScreen> {
   final ActivityService _activityService = ActivityService();
 
-  String _selectedDiscipline = 'run';
+  String _selectedDiscipline = ActivityType.run.key;
   DisciplineSummary _summary = DisciplineSummary.empty;
   bool _isLoading = true;
   bool _hasError = false;
@@ -90,9 +90,10 @@ class _HeatmapScreenState extends State<HeatmapScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = ActivityCard.getActivityColor(_selectedDiscipline);
-    final showElevation = _selectedDiscipline != 'swim';
-    final isOther = _selectedDiscipline == 'other';
+    final activeType = ActivityType.fromKey(_selectedDiscipline);
+    final activeColor = activeType.color;
+    final showElevation = activeType != ActivityType.swim;
+    final isOther = activeType == ActivityType.other;
 
     return MasterContainer(
       onRefresh: _loadDisciplineData,

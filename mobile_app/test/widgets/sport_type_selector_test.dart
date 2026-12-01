@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobile_app/widgets/activity_card.dart';
+import 'package:mobile_app/constants/activity_types.dart';
 import 'package:mobile_app/widgets/sport_type_selector.dart';
 
 Widget _wrap(Widget child) => MaterialApp(
@@ -9,20 +9,46 @@ Widget _wrap(Widget child) => MaterialApp(
 
 void main() {
   group('SportTypeSelector', () {
-    testWidgets('renders all seven sport pills with labels and icons', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _wrap(SportTypeSelector(selectedType: 'run', onSelected: (_) {})),
-      );
+    testWidgets(
+      'renders the six harmonized sport pills in canonical order without climbing',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(SportTypeSelector(selectedType: 'run', onSelected: (_) {})),
+        );
 
-      for (final type in SportTypeSelector.sportTypes) {
-        final label = SportTypeSelector.getSportLabel(type);
-        final icon = ActivityCard.getActivityIcon(type);
-        expect(find.text(label), findsOneWidget);
-        expect(find.byIcon(icon), findsOneWidget);
-      }
-    });
+        expect(SportTypeSelector.sportTypes, const [
+          'run',
+          'cycle',
+          'walk',
+          'hike',
+          'swim',
+          'other',
+        ]);
+        expect(
+          find.byKey(const ValueKey<String>('sport_pill_climbing')),
+          findsNothing,
+        );
+        expect(find.text('Climbing'), findsNothing);
+
+        double previousLeft = -1;
+        for (final type in ActivityType.values) {
+          final pillFinder = find.byKey(
+            ValueKey<String>('sport_pill_${type.key}'),
+          );
+          expect(pillFinder, findsOneWidget);
+          expect(find.text(type.label), findsOneWidget);
+          expect(find.byIcon(type.icon), findsOneWidget);
+
+          final left = tester.getTopLeft(pillFinder).dx;
+          expect(
+            left,
+            greaterThan(previousLeft),
+            reason: '${type.key} pill should appear after previous pill',
+          );
+          previousLeft = left;
+        }
+      },
+    );
 
     testWidgets('invokes onSelected with tapped sport key', (tester) async {
       String? pickedType;
@@ -40,14 +66,12 @@ void main() {
       await tester.pump();
       expect(pickedType, 'cycle');
 
-      final climbingPill = find.byKey(
-        const ValueKey<String>('sport_pill_climbing'),
-      );
-      await tester.ensureVisible(climbingPill);
+      final otherPill = find.byKey(const ValueKey<String>('sport_pill_other'));
+      await tester.ensureVisible(otherPill);
       await tester.pumpAndSettle();
-      await tester.tap(climbingPill);
+      await tester.tap(otherPill);
       await tester.pump();
-      expect(pickedType, 'climbing');
+      expect(pickedType, 'other');
     });
 
     testWidgets('does not invoke onSelected when disabled', (tester) async {

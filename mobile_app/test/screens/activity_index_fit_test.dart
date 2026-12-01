@@ -88,24 +88,24 @@ void main() {
         await tester.tap(find.text('Filter'));
         await tester.pumpAndSettle();
 
-        // Uncheck Running: run activities disappear, cycling remains
-        await tester.tap(find.text('Running'));
+        // Uncheck Run: run activities disappear, cycling remains
+        await tester.tap(find.text('Run'));
         await tester.pumpAndSettle();
 
         expect(find.text('Filter (5/6)'), findsOneWidget);
         expect(find.text('Morning Campus Run'), findsNothing);
         expect(find.text('Dorigny Lakefront Cycle'), findsOneWidget);
 
-        // Uncheck Cycling while menu is still open: cycling disappears, walking remains
-        await tester.tap(find.text('Cycling'));
+        // Uncheck Cycle while menu is still open: cycling disappears, walking remains
+        await tester.tap(find.text('Cycle'));
         await tester.pumpAndSettle();
 
         expect(find.text('Filter (4/6)'), findsOneWidget);
         expect(find.text('Dorigny Lakefront Cycle'), findsNothing);
         expect(find.text('Campus Trail Walk'), findsOneWidget);
 
-        // Re-check Running: run activities reappear
-        await tester.tap(find.text('Running'));
+        // Re-check Run: run activities reappear
+        await tester.tap(find.text('Run'));
         await tester.pumpAndSettle();
 
         expect(find.text('Filter (5/6)'), findsOneWidget);
@@ -130,13 +130,13 @@ void main() {
       await tester.tap(find.byType(DropdownButtonFormField<String>));
       await tester.pumpAndSettle();
 
-      // Check standard watch categories are present
-      expect(find.text('Running (run)'), findsWidgets);
-      expect(find.text('Cycling (cycle)'), findsWidgets);
-      expect(find.text('Walking (walk)'), findsWidgets);
-      expect(find.text('Hiking (hike)'), findsWidgets);
-      expect(find.text('Swimming (swim)'), findsWidgets);
-      expect(find.text('Other (other)'), findsWidgets);
+      // Check standard watch categories are present with unified short labels
+      expect(find.text('Run'), findsWidgets);
+      expect(find.text('Cycle'), findsWidgets);
+      expect(find.text('Walk'), findsWidgets);
+      expect(find.text('Hike'), findsWidgets);
+      expect(find.text('Swim'), findsWidgets);
+      expect(find.text('Other'), findsWidgets);
 
       // Climbing is removed per specification
       expect(find.text('Climbing'), findsNothing);
@@ -198,11 +198,11 @@ void main() {
       expect(find.textContaining('please specify your sport'), findsOneWidget);
       expect(find.text('FIT file imported'), findsOneWidget);
 
-      // Select 'Cycling (cycle)' from dropdown
+      // Select 'Cycle' from dropdown
       await tester.tap(find.byType(DropdownButtonFormField<String>));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Cycling (cycle)').last);
+      await tester.tap(find.text('Cycle').last);
       await tester.pumpAndSettle();
 
       // Warning disappears once a discipline is chosen

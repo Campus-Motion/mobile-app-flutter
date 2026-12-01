@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'api_service.dart';
 import '../models/activity.dart';
+import '../models/activity_type.dart';
 import '../models/fit_import_exception.dart';
 import '../models/heatmap.dart';
 import '../models/waypoint.dart';
@@ -57,8 +58,8 @@ class DisciplineSummary {
     List<List<Waypoint>> rawTracks, {
     required String sport,
   }) {
-    final normalizedSport = sport.toLowerCase().trim();
-    final validTracks = normalizedSport == 'other'
+    final activityType = ActivityType.fromKey(sport);
+    final validTracks = activityType == ActivityType.other
         ? const <List<Waypoint>>[]
         : rawTracks.where((t) => t.length >= 2).toList();
     double distanceKm = 0.0;
@@ -100,7 +101,7 @@ class DisciplineSummary {
       activityCount: rawTracks.length,
       totalDistanceKm: distanceKm,
       totalDurationMinutes: durationMinutes,
-      elevationGainLoss: normalizedSport == 'swim'
+      elevationGainLoss: activityType == ActivityType.swim
           ? null
           : Waypoint.calculateTotalElevationGainLoss(rawTracks),
       tracks: validTracks,
@@ -172,18 +173,16 @@ class ActivityService {
         final localMeta = FitDecoder.parseMetadata(bytes);
         var activity = await importFitFile(file);
 
-        final resolvedType =
-            (activity.type.isNotEmpty && activity.type != 'other')
-            ? activity.type
-            : (localMeta.sport != 'other'
-                  ? localMeta.sport
-                  : (fallbackType ?? 'other'));
+        final activityType = ActivityType.fromKey(activity.type);
+        final localType = ActivityType.fromKey(localMeta.sport);
+        final resolvedActivityType = activityType != ActivityType.other
+            ? activityType
+            : (localType != ActivityType.other
+                  ? localType
+                  : ActivityType.fromKey(fallbackType));
+        final resolvedType = resolvedActivityType.key;
 
         final effectiveStart = localMeta.startTime ?? activity.createdAt;
-        final hour = effectiveStart.hour;
-        final timeOfDay = hour < 12
-            ? 'Morning'
-            : (hour < 17 ? 'Afternoon' : 'Evening');
         const defaultBackendTitles = {
           'Imported FIT activity',
           'Running',
@@ -196,14 +195,7 @@ class ActivityService {
             (activity.title.isNotEmpty &&
                 !defaultBackendTitles.contains(activity.title))
             ? activity.title
-            : switch (resolvedType) {
-                'run' => '$timeOfDay Run',
-                'cycle' => '$timeOfDay Ride',
-                'walk' => '$timeOfDay Walk',
-                'hike' => '$timeOfDay Hike',
-                'swim' => '$timeOfDay Swim',
-                _ => '$timeOfDay Workout',
-              };
+            : resolvedActivityType.defaultTitle(now: effectiveStart);
 
         final dur = (activity.duration != null && activity.duration! > 0)
             ? activity.duration
@@ -400,7 +392,8 @@ class ActivityService {
           'duration': meta.durationMinutes,
         if (meta.distanceKm != null && meta.distanceKm! > 0)
           'distance_km': meta.distanceKm,
-        if (meta.sport != 'other') 'type': meta.sport,
+        if (ActivityType.fromKey(meta.sport) != ActivityType.other)
+          'type': ActivityType.normalizeKey(meta.sport),
       };
       return updateActivity(activityId, updateBody);
     }
@@ -459,10 +452,11 @@ class ActivityService {
   }
 
   Future<DisciplineSummary> getDisciplineSummary(String sport) async {
-    final normalizedSport = sport.toLowerCase().trim();
+    final activityType = ActivityType.fromKey(sport);
+    final normalizedSport = activityType.key;
     final activities = await getActivities(type: normalizedSport, limit: 200);
     final matchingActivities = activities
-        .where((a) => a.type.toLowerCase().trim() == normalizedSport)
+        .where((a) => ActivityType.fromKey(a.type) == activityType)
         .toList();
     final waypointsByActivity = await Future.wait(
       matchingActivities.map((activity) => getWaypoints(activity.id)),
@@ -515,11 +509,11 @@ class ActivityService {
       }
     }
 
-    final elevationGainLoss = normalizedSport == 'swim'
+    final elevationGainLoss = activityType == ActivityType.swim
         ? null
         : Waypoint.calculateTotalElevationGainLoss(waypointsByActivity);
 
-    final tracks = normalizedSport == 'other'
+    final tracks = activityType == ActivityType.other
         ? const <List<Waypoint>>[]
         : waypointsByActivity.where((track) => track.length >= 2).toList();
 
@@ -536,12 +530,12 @@ class ActivityService {
   }
 
   Future<List<List<Waypoint>>> getDisciplineTracks(String sport) async {
-    final normalizedSport = sport.toLowerCase().trim();
-    if (normalizedSport == 'other') {
+    final activityType = ActivityType.fromKey(sport);
+    if (activityType == ActivityType.other) {
       return [];
     }
 
-    final summary = await getDisciplineSummary(normalizedSport);
+    final summary = await getDisciplineSummary(activityType.key);
     return summary.tracks;
   }
 }

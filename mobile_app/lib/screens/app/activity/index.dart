@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile_app/config/routes.dart';
+import 'package:mobile_app/constants/activity_types.dart';
 import 'package:mobile_app/widgets/activity_card.dart';
-import 'package:mobile_app/widgets/activity_type_filter_bar.dart';
 import 'package:mobile_app/widgets/activity_type_filter_dropdown.dart';
 import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
@@ -40,7 +40,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
 
   List<Activity> _myActivities = [];
   final Set<String> _selectedActivityTypes = Set<String>.from(
-    ActivityTypeFilterBar.allTypeKeys,
+    ActivityType.allKeySet,
   );
   List<Event> _enrolledEvents = [];
   List<Event> _discoverEvents = [];
@@ -276,11 +276,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     final formKey = GlobalKey<FormState>();
     final titleController = TextEditingController();
 
-    final hour = DateTime.now().hour;
-    final String timeOfDay = hour < 12
-        ? 'Morning'
-        : (hour < 17 ? 'Afternoon' : 'Evening');
-    String selectedType = 'run';
+    String selectedType = ActivityType.run.key;
     titleController.text = ActivityCard.getDefaultActivityTitle(selectedType);
 
     final durationController = TextEditingController();
@@ -401,13 +397,19 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                                           isImportingFit = false;
                                           importedActivityId = activity.id;
 
-                                          final resolvedType =
-                                              (activity.type.isNotEmpty &&
-                                                  activity.type != 'other')
-                                              ? activity.type
-                                              : localMeta.sport;
+                                          final activityType =
+                                              ActivityType.fromKey(
+                                                activity.type,
+                                              );
+                                          final resolvedActivityType =
+                                              activityType != ActivityType.other
+                                              ? activityType
+                                              : ActivityType.fromKey(
+                                                  localMeta.sport,
+                                                );
 
-                                          selectedType = resolvedType;
+                                          selectedType =
+                                              resolvedActivityType.key;
 
                                           if (activity.title.isNotEmpty &&
                                               activity.title !=
@@ -415,16 +417,9 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                                             titleController.text =
                                                 activity.title;
                                           } else {
-                                            final timeLabel =
-                                                switch (resolvedType) {
-                                                  'run' => '$timeOfDay Run',
-                                                  'cycle' => '$timeOfDay Ride',
-                                                  'walk' => '$timeOfDay Walk',
-                                                  'hike' => '$timeOfDay Hike',
-                                                  'swim' => '$timeOfDay Swim',
-                                                  _ => '$timeOfDay Workout',
-                                                };
-                                            titleController.text = timeLabel;
+                                            titleController.text =
+                                                resolvedActivityType
+                                                    .defaultTitle();
                                           }
 
                                           final dur =
@@ -456,7 +451,8 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                                           }
 
                                           showSportWarning =
-                                              (resolvedType == 'other');
+                                              resolvedActivityType ==
+                                              ActivityType.other;
                                         });
                                       } catch (e) {
                                         if (modalContext.mounted) {
@@ -670,7 +666,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                       ),
                       const SizedBox(height: 16),
 
-                      // Type Dropdown (harmonized watch standards: run, cycle, walk, hike, swim, other)
+                      // Type Dropdown (canonical ActivityType order)
                       DropdownButtonFormField<String>(
                         initialValue: selectedType,
                         decoration: InputDecoration(
@@ -679,44 +675,18 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'run',
-                            child: Text('Running (run)'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'cycle',
-                            child: Text('Cycling (cycle)'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'walk',
-                            child: Text('Walking (walk)'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'hike',
-                            child: Text('Hiking (hike)'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'swim',
-                            child: Text('Swimming (swim)'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'other',
-                            child: Text('Other (other)'),
-                          ),
-                        ],
+                        items: buildActivityTypeDropdownItems(),
                         onChanged: (val) {
                           if (val != null) {
                             setModalState(() {
                               selectedType = val;
-                              if (val != 'other') {
+                              if (ActivityType.fromKey(val) !=
+                                  ActivityType.other) {
                                 showSportWarning = false;
                               }
                               if (importedActivityId == null) {
-                                final capitalizedType =
-                                    val[0].toUpperCase() + val.substring(1);
                                 titleController.text =
-                                    '$timeOfDay $capitalizedType';
+                                    ActivityCard.getDefaultActivityTitle(val);
                               }
                             });
                           }
@@ -1128,7 +1098,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     final filteredActivities = _myActivities
         .where(
           (a) => _selectedActivityTypes.contains(
-            ActivityTypeFilterBar.normalizeType(a.type),
+            ActivityType.normalizeKey(a.type),
           ),
         )
         .toList();

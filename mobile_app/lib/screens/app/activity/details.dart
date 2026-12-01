@@ -2,6 +2,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
+import 'package:mobile_app/constants/activity_types.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/waypoint.dart';
@@ -202,11 +203,12 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
     final formKey = GlobalKey<FormState>();
     final titleController = TextEditingController(text: activity.title);
     bool isPublic = activity.isPublic;
-    String selectedType = activity.type.isNotEmpty ? activity.type : 'other';
+    String selectedType = ActivityType.normalizeKey(activity.type);
 
     // The activity's sport is locked IF it was auto-detected from FIT and is NOT 'other'
     final hasFit = activity.hasFit || _waypoints.isNotEmpty;
-    final isTypeLocked = hasFit && (activity.type.toLowerCase() != 'other');
+    final isTypeLocked =
+        hasFit && ActivityType.fromKey(activity.type) != ActivityType.other;
     final isDurationLocked =
         hasFit && (activity.duration != null && activity.duration! > 0);
     final isDistanceLocked =
@@ -310,32 +312,7 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'run',
-                            child: Text('Running (run)'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'cycle',
-                            child: Text('Cycling (cycle)'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'walk',
-                            child: Text('Walking (walk)'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'hike',
-                            child: Text('Hiking (hike)'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'swim',
-                            child: Text('Swimming (swim)'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'other',
-                            child: Text('Other (other)'),
-                          ),
-                        ],
+                        items: buildActivityTypeDropdownItems(),
                         onChanged: isTypeLocked
                             ? null
                             : (val) {
@@ -673,7 +650,8 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
       durationUnit = 'min';
     }
     final paceStr = _calculatePace(activity);
-    final showElevation = activity.type.toLowerCase() != 'swim';
+    final showElevation =
+        ActivityType.fromKey(activity.type) != ActivityType.swim;
     final elevation = showElevation ? _calculateElevationGainLoss() : null;
     final elevationStr = elevation != null
         ? '+${elevation.$1} / -${elevation.$2}'

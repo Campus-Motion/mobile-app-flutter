@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_app/constants/activity_types.dart';
 import 'package:mobile_app/constants/colors.dart';
-import 'package:mobile_app/widgets/activity_card.dart';
-import 'package:mobile_app/widgets/activity_type_filter_bar.dart';
 
 /// Slim, discreet dropdown button that opens a vertical multi-select menu of
 /// harmonized activity types with sober black-on-white checkmarks.
@@ -17,8 +16,8 @@ class ActivityTypeFilterDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final totalCount = ActivityTypeFilterBar.activityTypes.length;
-    final selectedCount = ActivityTypeFilterBar.activityTypes
+    final totalCount = ActivityType.values.length;
+    final selectedCount = ActivityType.values
         .where((t) => selectedTypes.contains(t.key))
         .length;
     final isFiltered = selectedCount < totalCount;
@@ -43,15 +42,14 @@ class ActivityTypeFilterDropdown extends StatelessWidget {
           EdgeInsets.symmetric(vertical: 4),
         ),
       ),
-      menuChildren: ActivityTypeFilterBar.activityTypes.map((type) {
+      menuChildren: ActivityType.values.map((type) {
         final isSelected = selectedTypes.contains(type.key);
-        final sportColor = ActivityCard.getActivityColor(type.key);
 
         return InkWell(
           key: ValueKey<String>('activity_filter_option_${type.key}'),
           onTap: () => onToggle(type.key),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 168),
+            constraints: const BoxConstraints(minWidth: 120),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
@@ -69,11 +67,7 @@ class ActivityTypeFilterDropdown extends StatelessWidget {
                         : null,
                   ),
                   const SizedBox(width: 8),
-                  Icon(
-                    ActivityCard.getActivityIcon(type.key),
-                    size: 16,
-                    color: sportColor,
-                  ),
+                  Icon(type.icon, size: 16, color: type.color),
                   const SizedBox(width: 8),
                   Text(
                     type.label,

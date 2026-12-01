@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mobile_app/constants/activity_types.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/loop_route.dart';
@@ -48,7 +49,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
 
-  String _selectedSport = SportTypeSelector.sportTypes.first;
+  String _selectedSport = ActivityType.values.first.key;
   WorkoutStatus _status = WorkoutStatus.idle;
   Duration _elapsed = Duration.zero;
   double _distanceKm = 0.0;

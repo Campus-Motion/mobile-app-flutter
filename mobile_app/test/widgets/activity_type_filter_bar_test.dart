@@ -57,6 +57,17 @@ void main() {
         );
 
         expect(find.byType(FilterChip), findsNWidgets(6));
+        expect(find.text('Run'), findsOneWidget);
+        expect(find.text('Cycle'), findsOneWidget);
+        expect(find.text('Walk'), findsOneWidget);
+        expect(find.text('Hike'), findsOneWidget);
+        expect(find.text('Swim'), findsOneWidget);
+        expect(find.text('Other'), findsOneWidget);
+        expect(find.text('Climbing'), findsNothing);
+        expect(
+          tester.getTopLeft(find.text('Cycle')).dx,
+          lessThan(tester.getTopLeft(find.text('Walk')).dx),
+        );
         for (final chip in tester.widgetList<FilterChip>(
           find.byType(FilterChip),
         )) {
@@ -64,7 +75,7 @@ void main() {
           expect(chip.showCheckmark, isTrue);
         }
 
-        await tester.tap(find.text('Running'));
+        await tester.tap(find.text('Run'));
         await tester.pumpAndSettle();
 
         expect(lastToggled, 'run');

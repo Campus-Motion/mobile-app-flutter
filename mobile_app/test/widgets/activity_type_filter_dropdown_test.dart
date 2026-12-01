@@ -41,21 +41,36 @@ void main() {
         await tester.tap(find.text('Filter'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Running'), findsOneWidget);
-        expect(find.text('Cycling'), findsOneWidget);
-        expect(find.text('Walking'), findsOneWidget);
-        expect(find.text('Hiking'), findsOneWidget);
-        expect(find.text('Swimming'), findsOneWidget);
+        expect(find.text('Run'), findsOneWidget);
+        expect(find.text('Cycle'), findsOneWidget);
+        expect(find.text('Walk'), findsOneWidget);
+        expect(find.text('Hike'), findsOneWidget);
+        expect(find.text('Swim'), findsOneWidget);
         expect(find.text('Other'), findsOneWidget);
+        expect(find.text('Climbing'), findsNothing);
+        expect(
+          tester.getTopLeft(find.text('Cycle')).dy,
+          lessThan(tester.getTopLeft(find.text('Walk')).dy),
+        );
+        expect(
+          tester
+              .getSize(
+                find.byKey(
+                  const ValueKey<String>('activity_filter_option_run'),
+                ),
+              )
+              .width,
+          lessThanOrEqualTo(132),
+        );
 
         // Sober black checkmarks on white background (no colored Checkbox fill)
         expect(find.byType(Checkbox), findsNothing);
         expect(find.byIcon(Icons.check), findsNWidgets(6));
 
         // Toggle two types while menu stays open
-        await tester.tap(find.text('Running'));
+        await tester.tap(find.text('Run'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Cycling'));
+        await tester.tap(find.text('Cycle'));
         await tester.pumpAndSettle();
 
         expect(find.byIcon(Icons.check), findsNWidgets(4));
