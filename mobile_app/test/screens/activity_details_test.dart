@@ -228,11 +228,11 @@ void main() {
         expect(find.text('Duration locked by FIT file'), findsNothing);
         expect(find.text('Distance locked by FIT file'), findsNothing);
 
-        // Change sport to Cycling
+        // Change sport to Cycle
         await tester.tap(find.byType(DropdownButtonFormField<String>));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Cycling (cycle)').last);
+        await tester.tap(find.text('Cycle').last);
         await tester.pumpAndSettle();
 
         // Change duration and distance

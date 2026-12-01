@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:mobile_app/models/activity_type.dart';
 
 /// Metadata extracted from a Garmin/ANT+ .FIT activity file.
 class FitMetadata {
@@ -78,7 +79,7 @@ class FitDecoder {
     int offset = headerLen;
     final Map<int, _FitMsgDef> definitions = {};
 
-    String detectedSport = 'other';
+    String detectedSport = ActivityType.other.key;
     double? detectedDurationMinutes;
     double? detectedDistanceKm;
     DateTime? startTime;
@@ -165,8 +166,8 @@ class FitDecoder {
             if (f.fieldNum == 0 && f.size >= 1) {
               final sportVal = bytes[offset];
               final mapped = _mapSport(sportVal);
-              if (mapped != 'other') {
-                detectedSport = mapped;
+              if (mapped != ActivityType.other) {
+                detectedSport = mapped.key;
               }
             }
           } else if (globalMsgNum == 18) {
@@ -174,8 +175,8 @@ class FitDecoder {
             if (f.fieldNum == 5 && f.size >= 1) {
               final sportVal = bytes[offset];
               final mapped = _mapSport(sportVal);
-              if (mapped != 'other') {
-                detectedSport = mapped;
+              if (mapped != ActivityType.other) {
+                detectedSport = mapped.key;
               }
             } else if (f.fieldNum == 7 && f.size == 4) {
               final rawTime = bd.getUint32(offset, endian);
@@ -293,20 +294,20 @@ class FitDecoder {
     );
   }
 
-  static String _mapSport(int sportId) {
+  static ActivityType _mapSport(int sportId) {
     switch (sportId) {
       case 1:
-        return 'run';
+        return ActivityType.run;
       case 2:
-        return 'cycle';
+        return ActivityType.cycle;
       case 11:
-        return 'walk';
+        return ActivityType.walk;
       case 17:
-        return 'hike';
+        return ActivityType.hike;
       case 5:
-        return 'swim';
+        return ActivityType.swim;
       default:
-        return 'other';
+        return ActivityType.other;
     }
   }
 }

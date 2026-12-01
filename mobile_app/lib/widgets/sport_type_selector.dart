@@ -1,18 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_app/constants/activity_types.dart';
 import 'package:mobile_app/constants/colors.dart';
-import 'package:mobile_app/widgets/activity_card.dart';
 
 /// Horizontal scrollable selector for choosing an activity sport type.
 class SportTypeSelector extends StatelessWidget {
-  static const List<String> sportTypes = [
-    'run',
-    'walk',
-    'cycle',
-    'hike',
-    'swim',
-    'climbing',
-    'other',
-  ];
+  static const List<String> sportTypes = ActivityType.allKeys;
 
   final String selectedType;
   final ValueChanged<String>? onSelected;
@@ -25,11 +17,7 @@ class SportTypeSelector extends StatelessWidget {
     this.enabled = true,
   });
 
-  static String getSportLabel(String type) {
-    final normalized = type.trim().toLowerCase();
-    if (normalized.isEmpty) return 'Other';
-    return '${normalized[0].toUpperCase()}${normalized.substring(1)}';
-  }
+  static String getSportLabel(String type) => ActivityType.fromKey(type).label;
 
   @override
   Widget build(BuildContext context) {
@@ -39,20 +27,21 @@ class SportTypeSelector extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          for (int i = 0; i < sportTypes.length; i++) ...[
+          for (int i = 0; i < ActivityType.values.length; i++) ...[
             if (i > 0) const SizedBox(width: 8),
-            _buildPill(sportTypes[i], normalizedSelection),
+            _buildPill(ActivityType.values[i], normalizedSelection),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildPill(String type, String normalizedSelection) {
+  Widget _buildPill(ActivityType activityType, String normalizedSelection) {
+    final String type = activityType.key;
     final bool isSelected = normalizedSelection == type;
-    final Color sportColor = ActivityCard.getActivityColor(type);
-    final IconData icon = ActivityCard.getActivityIcon(type);
-    final String label = getSportLabel(type);
+    final Color sportColor = activityType.color;
+    final IconData icon = activityType.icon;
+    final String label = activityType.label;
 
     final Color backgroundColor = isSelected
         ? sportColor.withValues(alpha: enabled ? 0.15 : 0.08)
