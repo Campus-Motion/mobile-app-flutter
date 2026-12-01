@@ -32,7 +32,6 @@ void main() {
 
       expect(result.activeWeekStreak, 0);
       expect(result.activityCount, 0);
-      expect(result.totalDurationMinutes, isNull);
     });
 
     test(
@@ -76,7 +75,6 @@ void main() {
 
         expect(result.activeWeekStreak, 3);
         expect(result.activityCount, 5);
-        expect(result.totalDurationMinutes, 210.0);
       },
     );
 
@@ -102,25 +100,19 @@ void main() {
 
         expect(result.activeWeekStreak, 2);
         expect(result.activityCount, 2);
-        expect(result.totalDurationMinutes, 70.0);
       },
     );
 
     test('returns 0 streak when latest activity is two or more weeks old', () {
       final now = DateTime(2026, 12, 14, 9, 0);
       final activities = [
-        _activity(
-          id: 1,
-          createdAt: DateTime(2026, 11, 28, 10, 0),
-          duration: 35,
-        ),
+        _activity(id: 1, createdAt: DateTime(2026, 11, 28, 10, 0)),
       ];
 
       final result = PersonalMilestonesCard.compute(activities, now: now);
 
       expect(result.activeWeekStreak, 0);
       expect(result.activityCount, 1);
-      expect(result.totalDurationMinutes, 35.0);
     });
 
     test('handles ISO weeks across a year boundary (December to January)', () {
@@ -138,7 +130,7 @@ void main() {
       final result = PersonalMilestonesCard.compute(activities, now: now);
 
       expect(result.activeWeekStreak, 3);
-      expect(result.totalDurationMinutes, isNull);
+      expect(result.activityCount, 3);
     });
   });
 
@@ -151,11 +143,12 @@ void main() {
       );
 
       expect(find.text('Personal milestones'), findsNothing);
-      expect(find.text('Week streak'), findsNothing);
+      expect(find.textContaining('Number of activities'), findsNothing);
+      expect(find.textContaining('Week Streak'), findsNothing);
     });
 
     testWidgets(
-      'renders streak, activity count and total time and survives 320px width',
+      'renders Number of activities above Week Streak without Total time and survives 320px width',
       (tester) async {
         tester.view.physicalSize = const Size(320, 800);
         tester.view.devicePixelRatio = 1.0;
@@ -170,6 +163,11 @@ void main() {
           ),
           _activity(
             id: 2,
+            createdAt: DateTime(2026, 12, 2, 8, 0),
+            duration: 30,
+          ),
+          _activity(
+            id: 3,
             createdAt: DateTime(2026, 11, 26, 8, 0),
             duration: 50,
           ),
@@ -187,32 +185,17 @@ void main() {
         );
 
         expect(find.text('Personal milestones'), findsOneWidget);
-        expect(find.text('Week streak'), findsOneWidget);
-        expect(find.text('2'), findsNWidgets(2));
-        expect(find.text('wks'), findsOneWidget);
-        expect(find.text('Activities'), findsOneWidget);
-        expect(find.text('Total time'), findsOneWidget);
-        expect(find.text('2h 5m'), findsOneWidget);
+        expect(find.text('Number of activities: 3'), findsOneWidget);
+        expect(find.text('Week Streak: 2'), findsOneWidget);
+        expect(find.text('Total time'), findsNothing);
+
+        final activitiesDy = tester
+            .getTopLeft(find.text('Number of activities: 3'))
+            .dy;
+        final streakDy = tester.getTopLeft(find.text('Week Streak: 2')).dy;
+        expect(activitiesDy, lessThan(streakDy));
         expect(tester.takeException(), isNull);
       },
     );
-
-    testWidgets('uses singular wk unit for a 1-week streak', (tester) async {
-      final now = DateTime(2026, 12, 2, 12, 0);
-      final activities = [
-        _activity(id: 1, createdAt: DateTime(2026, 12, 1, 8, 0)),
-      ];
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PersonalMilestonesCard(activities: activities, now: now),
-          ),
-        ),
-      );
-
-      expect(find.text('wk'), findsOneWidget);
-      expect(find.text('--'), findsOneWidget);
-    });
   });
 }

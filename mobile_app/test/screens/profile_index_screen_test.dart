@@ -44,6 +44,8 @@ void main() {
       expect(find.text('My Heatmaps & Statistics'), findsOneWidget);
       expect(find.byType(PersonalMilestonesCard), findsOneWidget);
       expect(find.text('Personal milestones'), findsOneWidget);
+      expect(find.textContaining('Number of activities:'), findsOneWidget);
+      expect(find.textContaining('Week Streak:'), findsOneWidget);
 
       await tester.tap(find.text('My Heatmaps & Statistics'));
       await tester.pumpAndSettle();

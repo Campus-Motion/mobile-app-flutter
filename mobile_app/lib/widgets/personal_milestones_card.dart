@@ -1,31 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/activity.dart';
-import 'package:mobile_app/widgets/activity_card.dart';
 import 'package:mobile_app/widgets/app_card.dart';
-import 'package:mobile_app/widgets/stat_item.dart';
 
 /// Cross-sport personal highlights computed locally from a user's activities.
 class PersonalMilestones {
   final int activeWeekStreak;
   final int activityCount;
-  final double? totalDurationMinutes;
 
   const PersonalMilestones({
     required this.activeWeekStreak,
     required this.activityCount,
-    required this.totalDurationMinutes,
   });
 
   static const PersonalMilestones empty = PersonalMilestones(
     activeWeekStreak: 0,
     activityCount: 0,
-    totalDurationMinutes: null,
   );
 }
 
 /// Reusable profile summary card displaying cross-sport highlights:
-/// consecutive active ISO weeks, total activities and total duration.
+/// number of activities and consecutive active ISO weeks.
 ///
 /// Hidden automatically when [activities] is empty.
 class PersonalMilestonesCard extends StatelessWidget {
@@ -52,16 +47,8 @@ class PersonalMilestonesCard extends StatelessWidget {
     }
 
     final activeWeeks = <DateTime>{};
-    double durationSum = 0.0;
-    bool hasDuration = false;
-
     for (final activity in activities) {
       activeWeeks.add(isoWeekStart(activity.createdAt));
-      final dur = activity.duration;
-      if (dur != null && dur > 0) {
-        durationSum += dur;
-        hasDuration = true;
-      }
     }
 
     final currentWeek = isoWeekStart(now ?? DateTime.now());
@@ -83,7 +70,29 @@ class PersonalMilestonesCard extends StatelessWidget {
     return PersonalMilestones(
       activeWeekStreak: streak,
       activityCount: activities.length,
-      totalDurationMinutes: hasDuration ? durationSum : null,
+    );
+  }
+
+  Widget _buildMilestoneLine(String label, int value) {
+    return Text.rich(
+      TextSpan(
+        style: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+          color: AppColors.textSecondary,
+        ),
+        children: [
+          TextSpan(text: '$label: '),
+          TextSpan(
+            text: '$value',
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: AppColors.primary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -94,13 +103,9 @@ class PersonalMilestonesCard extends StatelessWidget {
     }
 
     final milestones = compute(activities, now: now);
-    final streakUnit = milestones.activeWeekStreak == 1 ? 'wk' : 'wks';
-    final durationText = ActivityCard.getActivityDurationString(
-      milestones.totalDurationMinutes,
-    );
 
     return AppCard(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+      padding: const EdgeInsets.all(16),
       margin: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -114,38 +119,10 @@ class PersonalMilestonesCard extends StatelessWidget {
               color: AppColors.textPrimary,
             ),
           ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: StatItem(
-                    label: 'Week streak',
-                    value: '${milestones.activeWeekStreak}',
-                    unit: streakUnit,
-                  ),
-                ),
-              ),
-              Container(height: 40, width: 1, color: AppColors.divider),
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: StatItem(
-                    label: 'Activities',
-                    value: '${milestones.activityCount}',
-                  ),
-                ),
-              ),
-              Container(height: 40, width: 1, color: AppColors.divider),
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: StatItem(label: 'Total time', value: durationText),
-                ),
-              ),
-            ],
-          ),
+          const SizedBox(height: 12),
+          _buildMilestoneLine('Number of activities', milestones.activityCount),
+          const SizedBox(height: 8),
+          _buildMilestoneLine('Week Streak', milestones.activeWeekStreak),
         ],
       ),
     );

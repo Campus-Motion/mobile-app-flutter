@@ -165,6 +165,7 @@ class _HeatmapScreenState extends State<HeatmapScreen> {
             analyzedCount: isOther ? null : _summary.tracks.length,
             longestDistanceKm: _summary.longestDistanceKm,
             longestDurationMinutes: _summary.longestDurationMinutes,
+            biggestAbsoluteElevationM: _summary.biggestAbsoluteElevationM,
           ),
           const SizedBox(height: 8),
           const SectionHeader(

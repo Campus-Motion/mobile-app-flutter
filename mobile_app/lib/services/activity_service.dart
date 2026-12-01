@@ -32,6 +32,7 @@ class DisciplineSummary {
   final List<List<Waypoint>> tracks;
   final double? longestDistanceKm;
   final double? longestDurationMinutes;
+  final int? biggestAbsoluteElevationM;
 
   const DisciplineSummary({
     required this.activityCount,
@@ -41,6 +42,7 @@ class DisciplineSummary {
     required this.tracks,
     this.longestDistanceKm,
     this.longestDurationMinutes,
+    this.biggestAbsoluteElevationM,
   });
 
   static const DisciplineSummary empty = DisciplineSummary(
@@ -63,6 +65,7 @@ class DisciplineSummary {
     double durationMinutes = 0.0;
     double? longestDistanceKm;
     double? longestDurationMinutes;
+    int? biggestAbsoluteElevationM;
     for (final track in rawTracks) {
       if (track.length >= 2) {
         final trackDist = Waypoint.trackDistanceKm(track);
@@ -81,6 +84,16 @@ class DisciplineSummary {
             longestDurationMinutes = spanMin;
           }
         }
+        if (normalizedSport != 'swim' && normalizedSport != 'other') {
+          final trackElev = Waypoint.calculateElevationGainLoss(track);
+          if (trackElev != null) {
+            final absElev = trackElev.$1 + trackElev.$2;
+            if (biggestAbsoluteElevationM == null ||
+                absElev > biggestAbsoluteElevationM) {
+              biggestAbsoluteElevationM = absElev;
+            }
+          }
+        }
       }
     }
     return DisciplineSummary(
@@ -93,6 +106,7 @@ class DisciplineSummary {
       tracks: validTracks,
       longestDistanceKm: longestDistanceKm,
       longestDurationMinutes: longestDurationMinutes,
+      biggestAbsoluteElevationM: biggestAbsoluteElevationM,
     );
   }
 }
@@ -458,6 +472,7 @@ class ActivityService {
     double totalDurationMinutes = 0.0;
     double? longestDistanceKm;
     double? longestDurationMinutes;
+    int? biggestAbsoluteElevationM;
     for (int i = 0; i < matchingActivities.length; i++) {
       final act = matchingActivities[i];
       final wp = waypointsByActivity[i];
@@ -487,6 +502,17 @@ class ActivityService {
           longestDistanceKm = dist;
         }
       }
+
+      if (normalizedSport != 'swim' && normalizedSport != 'other') {
+        final trackElev = Waypoint.calculateElevationGainLoss(wp);
+        if (trackElev != null) {
+          final absElev = trackElev.$1 + trackElev.$2;
+          if (biggestAbsoluteElevationM == null ||
+              absElev > biggestAbsoluteElevationM) {
+            biggestAbsoluteElevationM = absElev;
+          }
+        }
+      }
     }
 
     final elevationGainLoss = normalizedSport == 'swim'
@@ -505,6 +531,7 @@ class ActivityService {
       tracks: tracks,
       longestDistanceKm: longestDistanceKm,
       longestDurationMinutes: longestDurationMinutes,
+      biggestAbsoluteElevationM: biggestAbsoluteElevationM,
     );
   }
 
