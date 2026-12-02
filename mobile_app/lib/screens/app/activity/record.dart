@@ -94,9 +94,8 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   bool get _supportsRouteSuggestions =>
       _selectedSport == 'run' || _selectedSport == 'walk';
 
-  double? get _activeLoopTargetKm => _isLoopMode
-      ? (_selectedRoute?.lengthKm ?? _targetDistanceKm)
-      : null;
+  double? get _activeLoopTargetKm =>
+      _isLoopMode ? (_selectedRoute?.lengthKm ?? _targetDistanceKm) : null;
 
   @override
   void initState() {

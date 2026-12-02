@@ -87,9 +87,7 @@ void main() {
     expect(find.text('Route 1'), findsOneWidget);
   });
 
-  testWidgets('hides the loop card for swimming and other', (
-    tester,
-  ) async {
+  testWidgets('hides the loop card for swimming and other', (tester) async {
     await openDistanceLoop(tester, users: _NoPreferencesUserService());
     expect(find.byType(LoopRouteCard), findsOneWidget);
 
