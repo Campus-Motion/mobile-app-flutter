@@ -104,6 +104,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         health = null;
       }
 
+      if (!mounted) return;
       setState(() {
         _user = user;
         _preferences = prefs;
@@ -154,6 +155,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       firstDate: DateTime(1900),
       lastDate: DateTime.now(),
     );
+    if (!mounted) return;
     if (picked != null) {
       setState(() {
         _bornController.text = DateFormat('yyyy-MM-dd').format(picked);
