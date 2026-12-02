@@ -1012,7 +1012,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                         ),
                       )
                     : _buildEventsTab(),
-                _buildTrailTab(context),
+                _buildTrailTab(),
               ],
             ),
           ),
@@ -1732,84 +1732,11 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
   // ==========================================
   // TAB 3: CONNECTED TRAIL
   // ==========================================
-  Widget _buildTrailTab(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(24.0),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.map, size: 100, color: AppColors.primary),
-          const SizedBox(height: 30),
-          const Text(
-            'Campus Motion Trail',
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 15),
-          const Text(
-            'Embark on our connected campus trail. Scan QR codes at checkpoints, track your time, and compete on the leaderboard!',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 16, color: Colors.grey, height: 1.5),
-          ),
-          const SizedBox(height: 40),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _buildTrailStat(Icons.flag, '7', 'Checkpoints'),
-              _buildTrailStat(Icons.route, '5 km', 'Distance'),
-              _buildTrailStat(Icons.timer, '45m', 'Avg. Time'),
-            ],
-          ),
-
-          const Spacer(),
-
-          SizedBox(
-            width: double.infinity,
-            height: 60,
-            child: ElevatedButton(
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Trail starting module coming soon!'),
-                  ),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                elevation: 5,
-              ),
-              child: const Text(
-                'START TRAIL',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                  letterSpacing: 1.5,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTrailStat(IconData icon, String value, String label) {
-    return Column(
-      children: [
-        Icon(icon, color: Colors.grey.shade400, size: 28),
-        const SizedBox(height: 8),
-        Text(
-          value,
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 4),
-        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-      ],
+  Widget _buildTrailTab() {
+    return const EmptyState(
+      icon: Icons.map_outlined,
+      title: 'Connected trail coming soon',
+      subtitle: 'The connected campus trail is not available yet.',
     );
   }
 }
