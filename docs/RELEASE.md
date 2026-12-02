@@ -6,7 +6,7 @@ All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version p
 
 ## 1. Version and changelog
 
-- [ ] Choose the version. `version:` in `mobile_app/pubspec.yaml` is `1.0.0+1` today: the part before `+` is the version name, the number after it is the build number and must grow with every store upload.
+- [ ] Choose the version and update `version:` in `mobile_app/pubspec.yaml` in the same pull request as the changelog. It is `1.0.0+1` today: the part before `+` is the version name, the number after it is the build number and must grow with every store upload, or the stores reject the build.
 - [ ] Move the entries of `Unreleased` in [../CHANGELOG.md](../CHANGELOG.md) under the new version and date (`YYYY-MM-DD`), following the rules at the top of that file (#126).
 - [ ] Merge that change to `main` through a normal pull request.
 
@@ -17,6 +17,7 @@ All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version p
 - [ ] No open `priority: P0` issue is left in the release epic (#133).
 - [ ] Application ID and bundle ID are the final ones, not `com.example.*` (#53), and names, icons and web metadata are the Campus Motion ones (#119).
 - [ ] The privacy policy and the Terms of Service match what the app does (#110, #115) and the backend answers in #112 are recorded.
+- [ ] The privacy policy and the Terms of Service are published at public URLs that open without signing in; both stores ask for them.
 
 ## 3. Android (Google Play)
 
@@ -29,7 +30,8 @@ All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version p
 ## 4. iOS (App Store)
 
 - [ ] In Xcode (`open ios/Runner.xcworkspace`) set the Apple team, the bundle ID and signing for the `Runner` target.
-- [ ] `flutter build ipa --release` succeeds and the archive uploads to App Store Connect.
+- [ ] `flutter build ipa --release` succeeds and creates the IPA.
+- [ ] Upload the IPA to App Store Connect with Xcode Organizer or Transporter (see [Flutter's iOS deployment guide](https://docs.flutter.dev/deployment/ios)).
 - [ ] App Store Connect: listing, screenshots, age rating, support URL, privacy policy URL, and the **App Privacy** labels (section 6).
 - [ ] Review notes: how a reviewer signs in or creates an account, because demo mode does not exist in release builds. If the app shows other members' content, check what Apple requires for reporting and blocking user-generated content.
 - [ ] Test through TestFlight on a clean device before submitting for review.
@@ -37,7 +39,8 @@ All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version p
 ## 5. Web
 
 - [ ] The API accepts requests from the web origin (CORS) and the hosting path and `--base-href` are decided (#123).
-- [ ] `flutter build web --release` (without `MOCK_API`) succeeds, and the output in `build/web` is served over HTTPS.
+- [ ] `flutter build web --release` (without `MOCK_API`) succeeds and creates `build/web`.
+- [ ] Deploy the contents of `build/web` to the chosen host and serve them over HTTPS. The host is not chosen yet (#123); write the exact deploy command or console steps here once it is.
 - [ ] On the deployed site: sign in, reload and stay signed in, open Home, Sport and Profile, and load a map. In the browser network tab, requests go only to `api.campusmotion.ch` and the map tile servers.
 
 ## 6. Privacy declarations
