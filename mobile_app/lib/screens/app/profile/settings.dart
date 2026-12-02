@@ -32,22 +32,22 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   Future<void> _loadPreferences() async {
     try {
       final prefs = await _userService.getPreferences();
+      if (!mounted) return;
       setState(() {
         _preferences = prefs;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _preferences = UserPreferences.empty();
         _isLoading = false;
       });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to load preferences. Using defaults.'),
-          ),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to load preferences. Using defaults.'),
+        ),
+      );
     }
   }
 
@@ -57,12 +57,11 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     try {
       await _userService.updatePreferences(newPrefs);
     } catch (e) {
+      if (!mounted) return;
       setState(() => _preferences = oldPrefs);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to save preferences')),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to save preferences')),
+      );
     }
   }
 

@@ -53,6 +53,7 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
         final followers = await _userService.getFollowers(currentUserId);
         final following = await _userService.getFollowing(currentUserId);
 
+        if (!mounted) return;
         setState(() {
           _followers = followers;
           _following = following;
