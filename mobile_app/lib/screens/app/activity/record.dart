@@ -82,6 +82,9 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   bool get _isOverPlannerLimit =>
       _targetDistanceKm > PlannedRoute.maxDistanceKm;
 
+  bool get _supportsRouteSuggestions =>
+      _selectedSport == 'run' || _selectedSport == 'walk';
+
   double? get _activeLoopTargetKm => _isLoopMode
       ? (_selectedRoute?.lengthKm ?? _targetDistanceKm)
       : null;
@@ -531,7 +534,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
                 isBusy: _isPlanningRoutes,
                 onModeChanged: _handleLoopModeChanged,
                 onDistanceChanged: _handleTargetDistanceChanged,
-                child: _selectedSport == 'run'
+                child: _supportsRouteSuggestions
                     ? PlannedRouteOptions(
                         difficulty: _routeDifficulty,
                         routes: _plannedRoutes,

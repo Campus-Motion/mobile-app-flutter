@@ -43,6 +43,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> selectSport(WidgetTester tester, String key) async {
+    final pill = find.byKey(ValueKey<String>('sport_pill_$key'));
+    await tester.ensureVisible(pill);
+    await tester.pumpAndSettle();
+    await tester.tap(pill);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('finds routes, lists them and shows only the picked one', (
     tester,
   ) async {
@@ -65,6 +73,16 @@ void main() {
       find.byKey(const ValueKey<String>('route_choose_another')),
     );
     await tester.pumpAndSettle();
+    expect(find.text('Route 1'), findsOneWidget);
+  });
+
+  testWidgets('offers route suggestions for walking too', (tester) async {
+    await openDistanceLoop(tester, users: _NoPreferencesUserService());
+
+    await selectSport(tester, 'walk');
+    await tester.tap(find.widgetWithText(AppButton, 'Find routes'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Route 1'), findsOneWidget);
   });
 
