@@ -9,7 +9,10 @@ class ApiService {
   factory ApiService() => _instance;
   ApiService._internal();
 
-  static const String baseUrl = 'https://api.campusmotion.ch';
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://api.campusmotion.ch',
+  );
   static const String _tokenStorageKey = 'access_token';
 
   /// Global developer bypass / mock mode switch.
