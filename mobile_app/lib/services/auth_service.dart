@@ -12,13 +12,19 @@ class AuthService {
   final ApiService _apiService = ApiService();
   User? _currentUser;
 
+  /// Token of a demo session. Never stored and never sent to the real API.
+  static const String demoToken = 'mock-demo-session-token';
+
   User? get currentUser => _currentUser;
 
+  bool get _inDemoSession => _apiService.token == demoToken;
+
   /// Activates the developer mock bypass and sets up a local demo session.
+  /// The session ends at [logout] or when a real sign-in starts.
   Future<User> enterDemoMode() async {
     _apiService.enableMockMode();
     MockDataService().setMockUserProfile(userId: 1);
-    await _apiService.setToken('mock-dev-jwt-token');
+    await _apiService.setToken(demoToken, persist: false);
     final user = await UserService().getMe();
     _currentUser = user;
     return user;
@@ -41,6 +47,10 @@ class AuthService {
     if (storedToken == null || storedToken.isEmpty) {
       return false;
     }
+    if (storedToken == demoToken) {
+      await _apiService.clearToken();
+      return false;
+    }
     final user = await getProfile();
     if (user != null) {
       return true;
@@ -61,6 +71,7 @@ class AuthService {
   }
 
   Future<User> login(String email, String password) async {
+    if (_inDemoSession) await logout();
     final response = await _apiService.post('/auth/login', {
       'email': email,
       'password': password,
@@ -82,6 +93,7 @@ class AuthService {
   }
 
   Future<void> register(String username, String email, String password) async {
+    if (_inDemoSession) await logout();
     final response = await _apiService.post('/auth/register', {
       'username': username,
       'email': email,
@@ -114,6 +126,7 @@ class AuthService {
   }
 
   Future<void> logout() async {
+    final wasDemoSession = _inDemoSession;
     try {
       if (_apiService.isAuthenticated) {
         await _apiService.post('/auth/logout', null);
@@ -123,6 +136,7 @@ class AuthService {
     } finally {
       await _apiService.clearToken();
       _currentUser = null;
+      if (wasDemoSession) _apiService.disableMockMode();
     }
   }
 
