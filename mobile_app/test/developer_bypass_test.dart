@@ -259,6 +259,20 @@ void main() {
       expectOnlyRealApiWithoutDemoToken(requests);
     });
 
+    test(
+      'entering demo mode ends a real session and its stored token',
+      () async {
+        final api = ApiService();
+        await api.setToken('real-token');
+
+        await AuthService().enterDemoMode();
+
+        expect(api.token, AuthService.demoToken);
+        expect(await api.loadStoredToken(), isNull);
+        expect(await resolveInitialRoute(), AppRoutes.login);
+      },
+    );
+
     test('the demo token is never written to secure storage', () async {
       await AuthService().enterDemoMode();
 
