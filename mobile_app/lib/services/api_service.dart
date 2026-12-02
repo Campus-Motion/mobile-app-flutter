@@ -19,6 +19,10 @@ class ApiService {
     defaultValue: false,
   );
 
+  /// Demo mode is for developers and the offline web demo, never for release.
+  static bool isDemoModeAvailable({bool debugBuild = kDebugMode}) =>
+      debugBuild || mockMode;
+
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
   String? _token;
 

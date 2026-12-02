@@ -131,7 +131,7 @@ A screen holds a service instance, starts the request in `initState`, and render
 `ApiService.mockMode` routes every request to `MockDataService`, an in-memory store with realistic data for every endpoint in [API.md](API.md). It is enabled by:
 
 - `--dart-define=MOCK_API=true` at launch;
-- `AuthService.enterDemoMode()`, behind the demo button on the welcome and sign-in screens;
+- `AuthService.enterDemoMode()`, behind the demo button on the welcome and sign-in screens (`DemoModeButton`, shown only when `ApiService.isDemoModeAvailable`: debug builds, or launched with `MOCK_API=true`);
 - tests, which set `ApiService.mockMode = true` in `setUp`.
 
 In debug builds only, `ApiService` also falls back to mock data when a request throws or the server returns a 5xx status. Release builds rethrow.

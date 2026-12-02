@@ -1,6 +1,4 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'user_service.dart';
 import 'api_service.dart';
 import 'mock_data_service.dart';
@@ -63,21 +61,10 @@ class AuthService {
   }
 
   Future<User> login(String email, String password) async {
-    final http.Response response;
-    try {
-      response = await _apiService.post('/auth/login', {
-        'email': email,
-        'password': password,
-      });
-    } catch (e) {
-      if (kDebugMode && !ApiService.mockMode) {
-        debugPrint(
-          '[AuthService] Login network failure ($e). Falling back to developer demo bypass.',
-        );
-        return await enterDemoMode();
-      }
-      rethrow;
-    }
+    final response = await _apiService.post('/auth/login', {
+      'email': email,
+      'password': password,
+    });
 
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
@@ -88,12 +75,6 @@ class AuthService {
       final user = await UserService().getMe();
       _currentUser = user;
       return user;
-    }
-    if (kDebugMode && response.statusCode >= 500) {
-      debugPrint(
-        '[AuthService] Server error on login (${response.statusCode}). Falling back to demo mode.',
-      );
-      return await enterDemoMode();
     }
     // Rejections such as wrong credentials are shown, never bypassed.
     final message = _parseErrorMessage(response);
