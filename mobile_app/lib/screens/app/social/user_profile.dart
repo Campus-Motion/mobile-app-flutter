@@ -12,7 +12,7 @@ import 'package:mobile_app/widgets/loading_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 
 /// Displays another member's public profile with a one-tap Follow / Unfollow
-/// button. Opening the signed-in user's own ID redirects to [AppRoutes.profile].
+/// button.
 class UserProfileScreen extends StatefulWidget {
   final int? userId;
 
@@ -60,14 +60,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       final currentUser =
           _authService.currentUser ?? await _authService.getProfile();
       if (!mounted) return;
-
-      if (currentUser != null && currentUser.id == targetId) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          Navigator.pushReplacementNamed(context, AppRoutes.profile);
-        });
-        return;
-      }
 
       final followingFuture = currentUser != null
           ? _userService

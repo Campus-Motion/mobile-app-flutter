@@ -55,7 +55,7 @@ void main() {
   );
 
   testWidgets(
-    'ProfileIndexScreen shares a message containing a link ending in /users/<id>',
+    'ProfileIndexScreen shares a profile message without a broken link',
     (tester) async {
       String? sharedText;
       await tester.pumpWidget(
@@ -73,8 +73,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(sharedText, isNotNull);
-      expect(sharedText, contains(AppRoutes.appBaseUrl));
-      expect(sharedText!.endsWith('/users/1'), isTrue);
+      expect(sharedText, contains('Robin.Doe'));
+      expect(sharedText, isNot(contains('http')));
     },
   );
 }

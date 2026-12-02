@@ -31,10 +31,6 @@ Future<String> resolveInitialRoute({String? requestedRoute}) async {
   if (AppRoutes.isUserProfileRoute(requestedRoute) && requestedRoute != null) {
     if (restored) {
       AppRoutes.clearPendingRoute();
-      final userId = AppRoutes.parseUserProfileId(requestedRoute);
-      if (userId != null && AuthService().currentUser?.id == userId) {
-        return AppRoutes.profile;
-      }
       return requestedRoute;
     }
     AppRoutes.setPendingRoute(requestedRoute);

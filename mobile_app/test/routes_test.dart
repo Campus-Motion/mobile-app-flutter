@@ -108,13 +108,13 @@ void main() {
       },
     );
 
-    test('parses /users/<id> routes and builds shareable URLs', () {
+    test('parses /users/<id> routes and builds profile paths', () {
       expect(AppRoutes.parseUserProfileId('/users/2'), 2);
       expect(AppRoutes.parseUserProfileId('/users/2/'), 2);
       expect(AppRoutes.parseUserProfileId('/users/2?ref=share'), 2);
       expect(AppRoutes.parseUserProfileId('/users/abc'), isNull);
       expect(AppRoutes.parseUserProfileId('/users/0'), isNull);
-      expect(AppRoutes.userProfileUrl(2), '${AppRoutes.appBaseUrl}/users/2');
+      expect(AppRoutes.userProfilePath(2), '/users/2');
     });
 
     test(

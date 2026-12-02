@@ -21,9 +21,8 @@ class ProfileIndexScreen extends StatefulWidget {
   const ProfileIndexScreen({super.key, this.onShare});
 
   static String buildShareProfileMessage(User user) {
-    final link = AppRoutes.userProfileUrl(user.id);
     return 'Check out ${user.username}\'s Campus Motion profile! '
-        'Join me and track your campus activities: $link';
+        'Join me and track your campus activities.';
   }
 
   @override

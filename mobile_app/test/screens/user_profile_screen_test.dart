@@ -106,8 +106,9 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: const UserProfileScreen(userId: 1),
+        const MaterialApp(
+          initialRoute: '/users/1',
+          onGenerateInitialRoutes: AppRoutes.generateInitialRoutes,
           onGenerateRoute: AppRoutes.generateRoute,
         ),
       );
@@ -177,11 +178,11 @@ void main() {
         await tester.tap(find.byTooltip('Back'));
         await tester.pumpAndSettle();
 
-        // Find User tab -> search ID 3 (Marc.V) and tap the result tile
-        await tester.tap(find.text('Find User'));
+        // Find people tab -> search 'Marc' (Marc.V) and tap the result tile
+        await tester.tap(find.text('Find people'));
         await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextField), '3');
-        await tester.tap(find.text('Search'));
+        await tester.enterText(find.byType(TextField), 'Marc');
+        await tester.pump(const Duration(milliseconds: 350));
         await tester.pumpAndSettle();
         expect(find.text('Marc.V'), findsOneWidget);
 

@@ -20,9 +20,6 @@ import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 
 class AppRoutes {
-  /// Public web origin used when generating shareable profile links.
-  static const String appBaseUrl = 'https://campusmotion.ch';
-
   // Route Names (Think of these as your constant IDs)
   static const String login = '/';
   static const String signup = '/signup';
@@ -61,10 +58,6 @@ class AppRoutes {
 
   /// Builds the app route path for a member profile (`/users/<id>`).
   static String userProfilePath(int userId) => '$userProfile/$userId';
-
-  /// Builds the full shareable URL for a member profile.
-  static String userProfileUrl(int userId) =>
-      '$appBaseUrl${userProfilePath(userId)}';
 
   /// Returns true when [routeName] targets `/users` or `/users/<segment>`.
   static bool isUserProfileRoute(String? routeName) {
