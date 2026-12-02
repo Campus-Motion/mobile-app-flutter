@@ -84,6 +84,12 @@ Special-category data. See [ARCHITECTURE.md](ARCHITECTURE.md#6-privacy-architect
 | POST | `/events/{id}/participants` | Join. |
 | DELETE | `/events/{id}/participants` | Leave. |
 
+### Routes (`LoopRouteService`)
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/routes/generate` | Up to three running loops for `distance_km` (1 to 12) and `difficulty` (`easy`, `moderate`, `hard`), starting inside EPFL. Returns `{ "data": [ route ] }`; each route has `id`, `length_km`, `gain_m`, `loss_m`, `mean_difficulty`, `max_grade_pct`, `path` (`[latitude, longitude]` points) and `difficulty` (one value per step of `path`). `503` when the planner is busy. |
+
 ### News (`NewsService`)
 
 | Method | Path | Purpose |
