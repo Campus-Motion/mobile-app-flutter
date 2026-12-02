@@ -14,7 +14,7 @@ Do not open a public issue, pull request or discussion for a vulnerability, and 
 2. Describe the problem, how to reproduce it, the platform and app version, and what an attacker could do.
 3. Say whether health data, another member's data, credentials or tokens are involved. Please do not include real personal data in the report.
 
-If the **Report a vulnerability** button is not available, contact a maintainer directly and privately and ask for a private channel. Do not describe the vulnerability in the first message.
+If the **Report a vulnerability** button is not available, ask an owner of the Campus-Motion organization on GitHub for a private channel (the owners are listed on the organization's **People** page). Do not describe the vulnerability in that first message.
 
 ## What to expect
 
@@ -35,4 +35,5 @@ Report these elsewhere:
 Lower priority, because they cannot affect a release build:
 
 - Behaviour that only exists in debug builds or in the offline demo (`--dart-define=MOCK_API=true`).
-- Issues that need physical access to an unlocked device.
+
+A problem that needs physical access to an unlocked device is still in scope. It is rated by what it exposes, so one that exposes health data or another member's data is the highest severity.
