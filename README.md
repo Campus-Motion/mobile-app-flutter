@@ -75,5 +75,5 @@ The source code is released under the [MIT License](LICENSE), copyright the Camp
 
 The license does not cover:
 
-- **The Campus Motion name, logos and app icons**: `campus_motion_logo.png` and, in `images/`, the `logo*`, `icon`, `adaptive-icon`, `splash-icon` and `favicon` files, all in [`mobile_app/assets/`](mobile_app/assets). They identify the project and may not be used to brand another app or to imply endorsement without permission.
-- **Third-party files**, which keep their own licenses: the Space Mono font (`assets/fonts/SpaceMono-Regular.ttf`, SIL Open Font License) and the React logo images (`assets/images/*react-logo*`, trademarks of their owner).
+- **The Campus Motion name, logos and app icons**: the `logo_peach`, `icon`, `splash-icon` and `favicon` files in [`mobile_app/assets/images/`](mobile_app/assets/images). They identify the project and may not be used to brand another app or to imply endorsement without permission.
+- **Third-party files**, which keep their own licenses: the Space Mono font (`assets/fonts/SpaceMono-Regular.ttf`, SIL Open Font License).

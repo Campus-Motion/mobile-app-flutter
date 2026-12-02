@@ -12,7 +12,7 @@ This document is the technical source of truth: tech stack, layers, repository l
 | State | `StatefulWidget` + `setState`, `FutureBuilder` | No state-management library. Do not add one for a single feature. |
 | Networking | `http` package behind `ApiService` | Bearer JWT, JSON in and out. |
 | Backend | Campus Motion REST API, `https://api.campusmotion.ch` | Self-hosted and GDPR-compliant. **No Firebase.** |
-| Other packages | `intl` (dates), `share_plus` (data export), `flutter_signin_button`, `flutter_secure_storage` (token storage), `file_selector` (user-selected FIT files) | Add a package only with team agreement. |
+| Other packages | `intl` (dates), `share_plus` (data export), `flutter_secure_storage` (token storage), `file_selector` (user-selected FIT files) | Add a package only with team agreement. |
 | Quality | `flutter_lints`, `dart format`, `flutter test`, coverage floor | Enforced in CI. |
 
 ## 2. History and key decisions
@@ -132,7 +132,7 @@ A screen holds a service instance, starts the request in `initState`, and render
 `ApiService.mockMode` routes every request to `MockDataService`, an in-memory store with realistic data for every endpoint in [API.md](API.md). It is enabled by:
 
 - `--dart-define=MOCK_API=true` at launch;
-- `AuthService.enterDemoMode()`, behind the demo button on the welcome and sign-in screens;
+- `AuthService.enterDemoMode()`, behind the demo button on the welcome and sign-in screens (`DemoModeButton`, shown only when `ApiService.isDemoModeAvailable`: debug builds, or launched with `MOCK_API=true`). The demo token lives in memory only, and the session ends (mock mode off unless launched with `MOCK_API=true`) at logout or when a real sign-in starts;
 - tests, which set `ApiService.mockMode = true` in `setUp`.
 
 In debug builds only, `ApiService` also falls back to mock data when a request throws or the server returns a 5xx status. Release builds rethrow.

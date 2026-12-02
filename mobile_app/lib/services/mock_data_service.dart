@@ -10,6 +10,10 @@ class MockDataService {
   factory MockDataService() => _instance;
   MockDataService._internal();
 
+  /// Token returned by the mock login. Older demo sessions also stored it, so
+  /// [AuthService] must not send it to the real API after a restart.
+  static const String loginToken = 'mock-dev-jwt-token';
+
   static const Map<String, String> _jsonHeaders = {
     'content-type': 'application/json; charset=utf-8',
   };
@@ -1140,7 +1144,7 @@ class MockDataService {
 
     if (cleanPath == '/auth/login') {
       return http.Response(
-        json.encode({'access_token': 'mock-dev-jwt-token'}),
+        json.encode({'access_token': loginToken}),
         200,
         headers: _jsonHeaders,
       );

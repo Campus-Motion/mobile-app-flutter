@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/widgets/master_container.dart';
-import 'package:mobile_app/widgets/app_button.dart';
-import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/screens/auth/demo_mode_button.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
@@ -38,22 +37,7 @@ class WelcomeScreen extends StatelessWidget {
           ),
           child: const Text('Sign In'),
         ),
-        const SizedBox(height: 16),
-        AppButton(
-          text: 'Demo Mode (Offline Bypass)',
-          variant: AppButtonVariant.secondary,
-          icon: Icons.bolt,
-          width: 300,
-          onPressed: () async {
-            await AuthService().enterDemoMode();
-            if (!context.mounted) return;
-            Navigator.pushNamedAndRemoveUntil(
-              context,
-              AppRoutes.consumePostAuthRoute(),
-              (route) => false,
-            );
-          },
-        ),
+        const DemoModeButton(width: 300),
         const SizedBox(height: 24),
       ],
     );

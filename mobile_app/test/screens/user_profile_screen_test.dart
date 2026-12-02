@@ -121,6 +121,7 @@ void main() {
       'opening a profile link while signed out goes to sign-in then to the profile',
       (tester) async {
         await AuthService().logout();
+        ApiService.mockMode = true;
 
         final resolved = await resolveInitialRoute(requestedRoute: '/users/2');
         expect(resolved, AppRoutes.signin);

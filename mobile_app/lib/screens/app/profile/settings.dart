@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:mobile_app/widgets/master_container.dart';
@@ -32,22 +33,22 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   Future<void> _loadPreferences() async {
     try {
       final prefs = await _userService.getPreferences();
+      if (!mounted) return;
       setState(() {
         _preferences = prefs;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _preferences = UserPreferences.empty();
         _isLoading = false;
       });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to load preferences. Using defaults.'),
-          ),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to load preferences. Using defaults.'),
+        ),
+      );
     }
   }
 
@@ -57,12 +58,11 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     try {
       await _userService.updatePreferences(newPrefs);
     } catch (e) {
+      if (!mounted) return;
       setState(() => _preferences = oldPrefs);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to save preferences')),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to save preferences')),
+      );
     }
   }
 
@@ -291,11 +291,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             ),
           )
         else if (_preferences != null) ...[
-          // Account Section
-          _buildSectionHeader('Account'),
-          _buildListTile('Change Email/Password', Icons.lock_outline, () {}),
-          _buildListTile('Connect Devices', Icons.devices, () {}),
-
           // Sport Preferences Section
           _buildSectionHeader('Sport Preferences'),
           SwitchListTile(
