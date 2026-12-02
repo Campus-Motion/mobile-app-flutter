@@ -12,12 +12,14 @@ class ApiService {
   static const String baseUrl = 'https://api.campusmotion.ch';
   static const String _tokenStorageKey = 'access_token';
 
-  /// Global developer bypass / mock mode switch.
-  /// Can be activated via --dart-define=MOCK_API=true or at runtime.
-  static bool mockMode = const bool.fromEnvironment(
+  static const bool _launchedInMockMode = bool.fromEnvironment(
     'MOCK_API',
     defaultValue: false,
   );
+
+  /// Global developer bypass / mock mode switch.
+  /// Can be activated via --dart-define=MOCK_API=true or at runtime.
+  static bool mockMode = _launchedInMockMode;
 
   /// Demo mode is for developers and the offline web demo, never for release.
   static bool isDemoModeAvailable({bool debugBuild = kDebugMode}) =>
@@ -28,8 +30,10 @@ class ApiService {
 
   String? get token => _token;
 
-  Future<void> setToken(String? token) async {
+  /// Sets the access token. With [persist] false it stays in memory only.
+  Future<void> setToken(String? token, {bool persist = true}) async {
     _token = token;
+    if (!persist) return;
     try {
       if (token != null) {
         await _secureStorage.write(key: _tokenStorageKey, value: token);
@@ -63,8 +67,9 @@ class ApiService {
     mockMode = true;
   }
 
+  /// Ends a runtime mock session; a `MOCK_API=true` launch stays in mock mode.
   void disableMockMode() {
-    mockMode = false;
+    mockMode = _launchedInMockMode;
   }
 
   bool get isAuthenticated => _token != null;
