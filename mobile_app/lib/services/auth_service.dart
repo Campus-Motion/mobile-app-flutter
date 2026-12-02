@@ -20,10 +20,12 @@ class AuthService {
   bool get _inDemoSession => _apiService.token == demoToken;
 
   /// Activates the developer mock bypass and sets up a local demo session.
-  /// Any real session ends first, so its stored token cannot be restored later.
+  /// Any real session ends first and the stored token is always cleared, even
+  /// one that could not be read at startup, so it cannot be restored later.
   /// The demo session ends at [logout] or when a real sign-in starts.
   Future<User> enterDemoMode() async {
     if (_apiService.isAuthenticated && !_inDemoSession) await logout();
+    await _apiService.clearToken();
     _apiService.enableMockMode();
     MockDataService().setMockUserProfile(userId: 1);
     await _apiService.setToken(demoToken, persist: false);

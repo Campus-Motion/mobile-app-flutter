@@ -273,6 +273,21 @@ void main() {
       },
     );
 
+    test(
+      'entering demo mode clears a stored token that was never loaded',
+      () async {
+        FlutterSecureStorage.setMockInitialValues({
+          'access_token': 'real-token',
+        });
+        final api = ApiService();
+        expect(api.isAuthenticated, isFalse);
+
+        await AuthService().enterDemoMode();
+
+        expect(await api.loadStoredToken(), isNull);
+      },
+    );
+
     test('the demo token is never written to secure storage', () async {
       await AuthService().enterDemoMode();
 
