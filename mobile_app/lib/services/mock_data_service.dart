@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import '../models/health.dart';
 import 'fit_decoder.dart';
 
 /// In-memory mock data store providing realistic backend responses
@@ -59,17 +60,20 @@ class MockDataService {
   };
 
   // Mock Health Record (GDPR Article 9 encrypted payload compliant)
-  Map<String, dynamic>? _mockHealth = {
-    'born': '2002-04-12',
-    'weight_kg': 68.5,
-    'height_cm': 178.0,
-    'consent_given_at': DateTime.now()
-        .subtract(const Duration(days: 30))
-        .toIso8601String(),
-    'retain_until': DateTime.now()
-        .add(const Duration(days: 700))
-        .toIso8601String(),
-  };
+  static Map<String, dynamic> _buildInitialHealth() {
+    final consentGivenAt = DateTime.now().toUtc().subtract(
+      const Duration(days: 30),
+    );
+    return {
+      'born': '2002-04-12',
+      'weight_kg': 68.5,
+      'height_cm': 178.0,
+      'consent_given_at': consentGivenAt.toIso8601String(),
+      'retain_until': HealthData.computeRetainUntil(consentGivenAt),
+    };
+  }
+
+  Map<String, dynamic>? _mockHealth = _buildInitialHealth();
 
   // Mock Campus News
   final List<Map<String, dynamic>> _mockNews = [
@@ -1245,14 +1249,19 @@ class MockDataService {
       } else if (body is String) {
         data = json.decode(body);
       }
+      final consentGivenAt =
+          data['consent_given_at'] as String? ??
+          DateTime.now().toUtc().toIso8601String();
       _mockHealth = {
-        'born': data['born'] ?? '2002-04-12',
-        'weight_kg': data['weight_kg'] ?? 68.5,
-        'height_cm': data['height_cm'] ?? 178.0,
-        'consent_given_at': DateTime.now().toIso8601String(),
-        'retain_until': DateTime.now()
-            .add(const Duration(days: 730))
-            .toIso8601String(),
+        if (data['born'] != null) 'born': data['born'],
+        if (data['sensitive_data'] != null)
+          'sensitive_data': data['sensitive_data'],
+        if (data['client_key_version'] != null)
+          'client_key_version': data['client_key_version'],
+        if (data['weight_kg'] != null) 'weight_kg': data['weight_kg'],
+        if (data['height_cm'] != null) 'height_cm': data['height_cm'],
+        'consent_given_at': consentGivenAt,
+        if (data['retain_until'] != null) 'retain_until': data['retain_until'],
       };
       return http.Response(
         json.encode(_mockHealth),
@@ -1608,6 +1617,12 @@ class MockDataService {
         if (ev['id'] == 104) ev['distance_m'] = 5000.0;
       }
     }
+  }
+
+  void resetMockHealth({Map<String, dynamic>? health}) {
+    _mockHealth = health != null
+        ? Map<String, dynamic>.from(health)
+        : _buildInitialHealth();
   }
 
   void resetMockActivities() {
