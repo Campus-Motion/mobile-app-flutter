@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:mobile_app/widgets/master_container.dart';
@@ -291,11 +292,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             ),
           )
         else if (_preferences != null) ...[
-          // Account Section
-          _buildSectionHeader('Account'),
-          _buildListTile('Change Email/Password', Icons.lock_outline, () {}),
-          _buildListTile('Connect Devices', Icons.devices, () {}),
-
           // Sport Preferences Section
           _buildSectionHeader('Sport Preferences'),
           SwitchListTile(
