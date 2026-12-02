@@ -17,6 +17,7 @@ All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version p
 - [ ] No open `priority: P0` issue is left in the release epic (#133).
 - [ ] Application ID and bundle ID are the final ones, not `com.example.*` (#53), and names, icons and web metadata are the Campus Motion ones (#119).
 - [ ] The privacy policy and the Terms of Service match what the app does (#110, #115) and the backend answers in #112 are recorded.
+- [ ] Owners confirm how third-party requests (map tiles, see section 6) are reconciled with `AGENTS.md` section 8 rule 7 ("No third parties. No data leaves the device except to the Campus Motion API."): either serve them through the Campus Motion API or another first-party path, or amend that rule to permit the disclosure and make the privacy policy and the store declarations match.
 - [ ] The privacy policy and the Terms of Service are published at public URLs that open without signing in; both stores ask for them.
 
 ## 3. Android (Google Play)
@@ -41,7 +42,8 @@ All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version p
 - [ ] The API accepts requests from the web origin (CORS) and the hosting path and `--base-href` are decided (#123).
 - [ ] `flutter build web --release --no-web-resources-cdn` (without `MOCK_API`) succeeds and creates `build/web`. In Flutter 3.47.6 the web build loads CanvasKit from `www.gstatic.com` (Google's CDN) unless that flag is given, which would send users' IP addresses to a third party; the flag bundles CanvasKit with the app instead.
 - [ ] Deploy the contents of `build/web` to the chosen host and serve them over HTTPS. The host is not chosen yet (#123); write the exact deploy command or console steps here once it is.
-- [ ] On the deployed site: sign in, reload and stay signed in, open Home, Sport and Profile, and load a map. In the browser network tab, requests go only to the web host itself, `api.campusmotion.ch` and the map tile servers (not to `www.gstatic.com`).
+- [ ] Check for requests to `fonts.gstatic.com`. Flutter web requests fallback fonts from `https://fonts.gstatic.com/s/` (the engine's default `fontFallbackBaseUrl`) whenever a screen shows a glyph that the bundled fonts lack, and the app bundles only SpaceMono, so such a request sends the visitor's IP address to Google. If any appears, bundle fonts that cover those glyphs, or set `fontFallbackBaseUrl` to a self-hosted origin, or declare the host in the privacy answers (section 6).
+- [ ] On the deployed site: sign in, reload and stay signed in, open Home, Sport and Profile, and load a map. In the browser network tab, requests go only to the web host itself, `api.campusmotion.ch` and the map tile servers (not to `www.gstatic.com` or `fonts.gstatic.com`).
 
 ## 6. Privacy declarations
 
@@ -55,7 +57,7 @@ Fill the store forms from what the app does today. Check each row against the ba
 | Social data | Followers and following, the public username and photo of members. |
 | Device location | The Android manifest declares only `INTERNET` and `ACCESS_NETWORK_STATE`, and iOS declares no location usage description. Confirm whether the app reads device location before answering the location questions. |
 | Analytics and advertising | None. No analytics, crash-reporting or advertising SDK. |
-| Third parties | User data goes only to the Campus Motion API. Map screens request tiles from `tile.openstreetmap.org` and `server.arcgisonline.com`, which receive the device IP address and the map area requested. A web build made without `--no-web-resources-cdn` also loads CanvasKit from `www.gstatic.com`. Decision (2026-12-02): accepted for now, because navigation will need external services that are hard to replace locally; revisit when the navigation services are chosen. Declare it in the store forms and mention it in the privacy policy. |
+| Third parties | User data goes only to the Campus Motion API. Map screens request tiles from `tile.openstreetmap.org` and `server.arcgisonline.com`, which receive the device IP address and the map area requested. A web build made without `--no-web-resources-cdn` also loads CanvasKit from `www.gstatic.com`, and any web build requests fallback fonts from `fonts.gstatic.com` for glyphs the bundled fonts lack (section 5). Decision (2026-12-02): accepted for now, although it conflicts with the wording of `AGENTS.md` section 8 rule 7 (see section 2), because navigation will need external services that are hard to replace locally; revisit when the navigation services are chosen. Declare it in the store forms and mention it in the privacy policy. |
 | Data in transit | HTTPS. |
 | Deletion | In-app: Settings, Delete Health Data and Delete Account. Export: Settings, Export My Data. |
 
