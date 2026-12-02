@@ -82,15 +82,8 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   bool get _isOverPlannerLimit =>
       _targetDistanceKm > PlannedRoute.maxDistanceKm;
 
-  /// Sports where a target distance makes sense. Swimming and other
-  /// activities start as free workouts only.
-  static const Set<String> _targetDistanceSports = {
-    'run',
-    'walk',
-    'cycle',
-    'hike',
-  };
-
+  /// Only running and walking offer route selection for now. Every other
+  /// sport starts as a free workout.
   bool get _supportsRouteSuggestions =>
       _selectedSport == 'run' || _selectedSport == 'walk';
 
@@ -531,15 +524,14 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
               onSelected: (type) {
                 setState(() {
                   _selectedSport = type;
-                  if (!_targetDistanceSports.contains(type)) {
+                  if (!_supportsRouteSuggestions) {
                     _isLoopMode = false;
                     _resetPlannedRoutes();
                   }
                 });
               },
             ),
-            if (_status == WorkoutStatus.idle &&
-                _targetDistanceSports.contains(_selectedSport)) ...[
+            if (_status == WorkoutStatus.idle && _supportsRouteSuggestions) ...[
               const SizedBox(height: 12),
               LoopRouteCard(
                 isLoopMode: _isLoopMode,
@@ -547,25 +539,21 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
                 isBusy: _isPlanningRoutes,
                 onModeChanged: _handleLoopModeChanged,
                 onDistanceChanged: _handleTargetDistanceChanged,
-                child: _supportsRouteSuggestions
-                    ? PlannedRouteOptions(
-                        difficulty: _routeDifficulty,
-                        routes: _plannedRoutes,
-                        selectedRoute: _selectedRoute,
-                        isLoading: _isPlanningRoutes,
-                        hasSearched: _hasPlannedRoutes,
-                        errorMessage: _routeErrorMessage,
-                        onDifficultyChanged: (level) => setState(() {
-                          _routeDifficulty = level;
-                          _resetPlannedRoutes();
-                        }),
-                        onFindRoutes: _isOverPlannerLimit ? null : _findRoutes,
-                        onSelect: (route) =>
-                            setState(() => _selectedRoute = route),
-                        onClearSelection: () =>
-                            setState(() => _selectedRoute = null),
-                      )
-                    : null,
+                child: PlannedRouteOptions(
+                  difficulty: _routeDifficulty,
+                  routes: _plannedRoutes,
+                  selectedRoute: _selectedRoute,
+                  isLoading: _isPlanningRoutes,
+                  hasSearched: _hasPlannedRoutes,
+                  errorMessage: _routeErrorMessage,
+                  onDifficultyChanged: (level) => setState(() {
+                    _routeDifficulty = level;
+                    _resetPlannedRoutes();
+                  }),
+                  onFindRoutes: _isOverPlannerLimit ? null : _findRoutes,
+                  onSelect: (route) => setState(() => _selectedRoute = route),
+                  onClearSelection: () => setState(() => _selectedRoute = null),
+                ),
               ),
             ],
             const SizedBox(height: 12),

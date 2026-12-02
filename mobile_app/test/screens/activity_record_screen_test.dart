@@ -802,7 +802,7 @@ void main() {
     });
 
     testWidgets(
-      'toggles Distance loop initialized from UserPreferences and tracks loop progress while recording',
+      'toggles route selection initialized from UserPreferences and tracks progress while recording',
       (tester) async {
         await tester.pumpWidget(
           const MaterialApp(home: ActivityRecordScreen()),
@@ -824,13 +824,6 @@ void main() {
         final findButton = find.widgetWithText(AppButton, 'Find routes');
         expect(tester.widget<AppButton>(findButton).onPressed, isNull);
 
-        // Only running offers route suggestions for now.
-        await tester.tap(
-          find.byKey(const ValueKey<String>('sport_pill_cycle')),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('Find routes'), findsNothing);
-
         final startButton = find.widgetWithText(AppButton, 'Start activity');
         await tester.ensureVisible(startButton);
         await tester.tap(startButton);
@@ -840,7 +833,8 @@ void main() {
         expect(find.text('Loop progress'), findsOneWidget);
         expect(find.text('0.00 / 15.0 km'), findsOneWidget);
 
-        await tester.pump(const Duration(seconds: 9));
+        // Running defaults to 10 km/h.
+        await tester.pump(const Duration(seconds: 18));
         expect(find.text('0.05 / 15.0 km'), findsOneWidget);
       },
     );

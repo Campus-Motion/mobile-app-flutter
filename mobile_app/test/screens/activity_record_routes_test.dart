@@ -87,17 +87,20 @@ void main() {
     expect(find.text('Route 1'), findsOneWidget);
   });
 
-  testWidgets('hides the loop card for swimming and other', (tester) async {
+  testWidgets('hides route selection for every sport except run and walk', (
+    tester,
+  ) async {
     await openDistanceLoop(tester, users: _NoPreferencesUserService());
     expect(find.byType(LoopRouteCard), findsOneWidget);
 
-    for (final sport in ['swim', 'other']) {
+    for (final sport in ['cycle', 'hike', 'swim', 'other']) {
       await selectSport(tester, sport);
       expect(find.byType(LoopRouteCard), findsNothing);
     }
 
-    // Back to a sport with a target distance: the card starts as free workout.
+    // Back to running: the card starts again as a free workout.
     await selectSport(tester, 'run');
+    expect(find.byType(LoopRouteCard), findsOneWidget);
     expect(find.byType(Slider), findsNothing);
   });
 
