@@ -57,6 +57,64 @@ void main() {
       },
     );
 
+    testWidgets('each tab is one selectable button with its name', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            bottomNavigationBar: CampusMotionBottomBar(currentIndex: 1),
+          ),
+        ),
+      );
+
+      for (final label in ['Home', 'Sport', 'Social', 'Profile']) {
+        expect(find.bySemanticsLabel(label), findsOneWidget);
+      }
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Sport')),
+        isSemantics(
+          label: 'Sport',
+          isButton: true,
+          hasSelectedState: true,
+          isSelected: true,
+          hasTapAction: true,
+        ),
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Home')),
+        isSemantics(
+          label: 'Home',
+          isButton: true,
+          hasSelectedState: true,
+          hasTapAction: true,
+        ),
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('each tab is at least 48 by 48 logical pixels', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            bottomNavigationBar: CampusMotionBottomBar(currentIndex: 0),
+          ),
+        ),
+      );
+
+      final tabs = find.descendant(
+        of: find.byType(CampusMotionBottomBar),
+        matching: find.byType(GestureDetector),
+      );
+      expect(tabs, findsNWidgets(4));
+      for (var i = 0; i < 4; i++) {
+        final size = tester.getSize(tabs.at(i));
+        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(48));
+      }
+    });
+
     testWidgets('tapping the active tab does not navigate', (tester) async {
       final observer = _RecordingNavigatorObserver();
 

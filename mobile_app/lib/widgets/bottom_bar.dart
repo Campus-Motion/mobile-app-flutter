@@ -45,23 +45,34 @@ class CampusMotionBottomBar extends StatelessWidget {
     final bool isActive = currentIndex == index;
     final Color color = isActive ? AppColors.primary : AppColors.textMuted;
 
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      selected: isActive,
+      label: label,
+      excludeSemantics: true, // The tab is read once, not icon then text.
       onTap: () => _handleTap(context, index),
-      behavior: HitTestBehavior.opaque, // Makes the whole area clickable
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: color),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 12,
-              fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
-            ),
+      child: GestureDetector(
+        onTap: () => _handleTap(context, index),
+        behavior: HitTestBehavior.opaque, // Makes the whole area clickable
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: color),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 12,
+                  fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
