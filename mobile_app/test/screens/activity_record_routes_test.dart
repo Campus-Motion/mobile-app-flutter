@@ -6,6 +6,7 @@ import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/widgets/app_button.dart';
+import 'package:mobile_app/widgets/loop_route_card.dart';
 
 /// Makes the screen fall back to its 5.0 km default target distance.
 class _NoPreferencesUserService implements UserService {
@@ -84,6 +85,22 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Route 1'), findsOneWidget);
+  });
+
+  testWidgets('hides the loop card for swimming and other', (
+    tester,
+  ) async {
+    await openDistanceLoop(tester, users: _NoPreferencesUserService());
+    expect(find.byType(LoopRouteCard), findsOneWidget);
+
+    for (final sport in ['swim', 'other']) {
+      await selectSport(tester, sport);
+      expect(find.byType(LoopRouteCard), findsNothing);
+    }
+
+    // Back to a sport with a target distance: the card starts as free workout.
+    await selectSport(tester, 'run');
+    expect(find.byType(Slider), findsNothing);
   });
 
   testWidgets('asks for a shorter distance above the planner limit', (

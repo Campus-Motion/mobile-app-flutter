@@ -82,6 +82,15 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   bool get _isOverPlannerLimit =>
       _targetDistanceKm > PlannedRoute.maxDistanceKm;
 
+  /// Sports where a target distance makes sense. Swimming and other
+  /// activities start as free workouts only.
+  static const Set<String> _targetDistanceSports = {
+    'run',
+    'walk',
+    'cycle',
+    'hike',
+  };
+
   bool get _supportsRouteSuggestions =>
       _selectedSport == 'run' || _selectedSport == 'walk';
 
@@ -523,10 +532,15 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
               onSelected: (type) {
                 setState(() {
                   _selectedSport = type;
+                  if (!_targetDistanceSports.contains(type)) {
+                    _isLoopMode = false;
+                    _resetPlannedRoutes();
+                  }
                 });
               },
             ),
-            if (_status == WorkoutStatus.idle) ...[
+            if (_status == WorkoutStatus.idle &&
+                _targetDistanceSports.contains(_selectedSport)) ...[
               const SizedBox(height: 12),
               LoopRouteCard(
                 isLoopMode: _isLoopMode,
