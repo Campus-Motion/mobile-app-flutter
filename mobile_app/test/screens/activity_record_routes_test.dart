@@ -1,0 +1,85 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_app/models/user_preferences.dart';
+import 'package:mobile_app/screens/app/activity/record.dart';
+import 'package:mobile_app/services/api_service.dart';
+import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/services/user_service.dart';
+import 'package:mobile_app/widgets/app_button.dart';
+
+/// Makes the screen fall back to its 5.0 km default target distance.
+class _NoPreferencesUserService implements UserService {
+  @override
+  Future<UserPreferences> getPreferences() =>
+      Future.error(Exception('Preferences unavailable'));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  setUp(() async {
+    ApiService.mockMode = true;
+    await AuthService().enterDemoMode();
+  });
+
+  tearDown(() {
+    ApiService.mockMode = false;
+  });
+
+  Future<void> openDistanceLoop(
+    WidgetTester tester, {
+    UserService? users,
+  }) async {
+    tester.view.physicalSize = const Size(900, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(home: ActivityRecordScreen(userService: users)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('mode_distance_loop')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('finds routes, lists them and shows only the picked one', (
+    tester,
+  ) async {
+    await openDistanceLoop(tester, users: _NoPreferencesUserService());
+
+    await tester.tap(find.widgetWithText(AppButton, 'Find routes'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Route 1'), findsOneWidget);
+    expect(find.text('Route 2'), findsOneWidget);
+    expect(find.text('Route 3'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('route_option_2')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Route 2 selected'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('route_option_1')), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('route_choose_another')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Route 1'), findsOneWidget);
+  });
+
+  testWidgets('asks for a shorter distance above the planner limit', (
+    tester,
+  ) async {
+    // Mock user preferences set the target distance to 15 km.
+    await openDistanceLoop(tester);
+
+    expect(
+      find.textContaining('currently support up to 12 km'),
+      findsOneWidget,
+    );
+    final findButton = find.widgetWithText(AppButton, 'Find routes');
+    expect(tester.widget<AppButton>(findButton).onPressed, isNull);
+    expect(find.text('Route 1'), findsNothing);
+  });
+}

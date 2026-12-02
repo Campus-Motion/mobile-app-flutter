@@ -5,6 +5,7 @@ import 'package:mobile_app/constants/activity_types.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/loop_route.dart';
+import 'package:mobile_app/models/planned_route.dart';
 import 'package:mobile_app/services/activity_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/loop_route_service.dart';
@@ -14,6 +15,7 @@ import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/loop_route_card.dart';
 import 'package:mobile_app/widgets/master_container.dart';
+import 'package:mobile_app/widgets/planned_route_options.dart';
 import 'package:mobile_app/widgets/section_header.dart';
 import 'package:mobile_app/widgets/sport_type_selector.dart';
 import 'package:mobile_app/widgets/stat_item.dart';
@@ -21,7 +23,7 @@ import 'package:mobile_app/widgets/workout_control_bar.dart';
 import 'package:mobile_app/widgets/workout_metrics_panel.dart';
 
 /// Live workout recording screen with sport selection, optional target-distance
-/// loop preview, periodic timer, pause/resume controls, post-workout summary,
+/// route suggestions, periodic timer, pause/resume controls, post-workout summary,
 /// and exit confirmation while active.
 class ActivityRecordScreen extends StatefulWidget {
   final ActivityService? activityService;
@@ -58,9 +60,13 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   bool _isLoopMode = false;
   double _targetDistanceKm = LoopRoute.defaultDistanceKm;
   bool _hasEditedTargetDistance = false;
-  LoopRoute? _generatedLoop;
-  bool _isGeneratingLoop = false;
-  String? _loopErrorMessage;
+
+  String _routeDifficulty = 'moderate';
+  List<PlannedRoute> _plannedRoutes = const [];
+  PlannedRoute? _selectedRoute;
+  bool _isPlanningRoutes = false;
+  bool _hasPlannedRoutes = false;
+  String? _routeErrorMessage;
 
   bool _isSummarizing = false;
   bool _isPublic = false;
@@ -73,8 +79,11 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     return (_elapsed.inSeconds / 60.0) / _distanceKm;
   }
 
+  bool get _isOverPlannerLimit =>
+      _targetDistanceKm > PlannedRoute.maxDistanceKm;
+
   double? get _activeLoopTargetKm => _isLoopMode
-      ? (_generatedLoop?.estimatedDistanceKm ?? _targetDistanceKm)
+      ? (_selectedRoute?.lengthKm ?? _targetDistanceKm)
       : null;
 
   @override
@@ -99,8 +108,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     setState(() {
       _isLoopMode = enabled;
       if (!enabled) {
-        _generatedLoop = null;
-        _loopErrorMessage = null;
+        _resetPlannedRoutes();
       }
     });
   }
@@ -110,34 +118,40 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     setState(() {
       _hasEditedTargetDistance = true;
       _targetDistanceKm = LoopRoute.clampDistanceKm(rounded);
-      _generatedLoop = null;
-      _loopErrorMessage = null;
+      _resetPlannedRoutes();
     });
   }
 
-  Future<void> _generateLoop() async {
-    if (_isGeneratingLoop) return;
+  void _resetPlannedRoutes() {
+    _plannedRoutes = const [];
+    _selectedRoute = null;
+    _hasPlannedRoutes = false;
+    _routeErrorMessage = null;
+  }
+
+  Future<void> _findRoutes() async {
+    if (_isPlanningRoutes || _isOverPlannerLimit) return;
     setState(() {
-      _isGeneratingLoop = true;
-      _loopErrorMessage = null;
+      _isPlanningRoutes = true;
+      _resetPlannedRoutes();
     });
     try {
-      final route = await _loopRouteService.generateLoop(
-        targetDistanceKm: _targetDistanceKm,
-        sportType: _selectedSport,
+      final routes = await _loopRouteService.planRoutes(
+        distanceKm: _targetDistanceKm,
+        difficulty: _routeDifficulty,
       );
       if (!mounted) return;
       setState(() {
-        _generatedLoop = route;
-        _isGeneratingLoop = false;
+        _plannedRoutes = routes;
+        _hasPlannedRoutes = true;
+        _isPlanningRoutes = false;
       });
     } catch (e) {
-      debugPrint('[ActivityRecordScreen] Failed to generate loop: $e');
+      debugPrint('[ActivityRecordScreen] Failed to find routes: $e');
       if (!mounted) return;
       setState(() {
-        _isGeneratingLoop = false;
-        _loopErrorMessage =
-            'Could not generate loop preview. Please try again.';
+        _isPlanningRoutes = false;
+        _routeErrorMessage = 'Could not find routes. Please try again.';
       });
     }
   }
@@ -506,11 +520,6 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
               onSelected: (type) {
                 setState(() {
                   _selectedSport = type;
-                  if (_generatedLoop != null &&
-                      _generatedLoop!.sportType != type) {
-                    _generatedLoop = null;
-                    _loopErrorMessage = null;
-                  }
                 });
               },
             ),
@@ -519,12 +528,28 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
               LoopRouteCard(
                 isLoopMode: _isLoopMode,
                 targetDistanceKm: _targetDistanceKm,
-                generatedLoop: _generatedLoop,
-                isGenerating: _isGeneratingLoop,
-                errorMessage: _loopErrorMessage,
+                isBusy: _isPlanningRoutes,
                 onModeChanged: _handleLoopModeChanged,
                 onDistanceChanged: _handleTargetDistanceChanged,
-                onGenerateLoop: _generateLoop,
+                child: _selectedSport == 'run'
+                    ? PlannedRouteOptions(
+                        difficulty: _routeDifficulty,
+                        routes: _plannedRoutes,
+                        selectedRoute: _selectedRoute,
+                        isLoading: _isPlanningRoutes,
+                        hasSearched: _hasPlannedRoutes,
+                        errorMessage: _routeErrorMessage,
+                        onDifficultyChanged: (level) => setState(() {
+                          _routeDifficulty = level;
+                          _resetPlannedRoutes();
+                        }),
+                        onFindRoutes: _isOverPlannerLimit ? null : _findRoutes,
+                        onSelect: (route) =>
+                            setState(() => _selectedRoute = route),
+                        onClearSelection: () =>
+                            setState(() => _selectedRoute = null),
+                      )
+                    : null,
               ),
             ],
             const SizedBox(height: 12),

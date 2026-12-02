@@ -1,14 +1,10 @@
 import 'dart:convert';
 
-import 'package:mobile_app/models/activity.dart';
-import 'package:mobile_app/models/loop_route.dart';
 import 'package:mobile_app/models/planned_route.dart';
 import 'package:mobile_app/services/api_service.dart';
 
-/// Generates closed-loop routes around a target distance.
-///
-/// [generateLoop] is a local preview estimate with no network call;
-/// [planRoutes] asks the Campus Motion route planner for real running loops.
+/// Asks the Campus Motion route planner for closed-loop routes around a target
+/// distance.
 class LoopRouteService {
   static final LoopRouteService _instance = LoopRouteService._internal();
   factory LoopRouteService() => _instance;
@@ -34,23 +30,5 @@ class LoopRouteService {
       for (final route in data)
         PlannedRoute.fromJson(route as Map<String, dynamic>),
     ];
-  }
-
-  /// Generates a preview loop for [targetDistanceKm] and [sportType].
-  Future<LoopRoute> generateLoop({
-    required double targetDistanceKm,
-    required String sportType,
-  }) async {
-    final clampedDistance = LoopRoute.clampDistanceKm(targetDistanceKm);
-    final speedKmh = Activity.defaultSpeedKmh(sportType);
-    final durationSeconds = ((clampedDistance / speedKmh) * 3600).round();
-
-    return LoopRoute(
-      targetDistanceKm: clampedDistance,
-      estimatedDistanceKm: clampedDistance,
-      estimatedDuration: Duration(seconds: durationSeconds),
-      sportType: sportType,
-      isPreview: true,
-    );
   }
 }

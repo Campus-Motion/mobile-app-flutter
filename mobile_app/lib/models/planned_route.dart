@@ -3,6 +3,11 @@ class PlannedRoute {
   /// Longest loop the planner accepts, in kilometres.
   static const double maxDistanceKm = 12.0;
 
+  /// Shown instead of routes when the target distance is above the limit.
+  static const String distanceLimitMessage =
+      'Route suggestions currently support up to 12 km. '
+      'Lower the target distance.';
+
   final int id;
   final double lengthKm;
   final int gainM;
