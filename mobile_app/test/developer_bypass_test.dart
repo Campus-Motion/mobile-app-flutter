@@ -183,6 +183,9 @@ void main() {
           headers: jsonHeaders,
         );
       }
+      if (r.url.path == '/auth/register') {
+        return http.Response('{}', 201, headers: jsonHeaders);
+      }
       return http.Response(
         json.encode({
           'id': 7,
@@ -247,13 +250,10 @@ void main() {
       await auth.enterDemoMode();
 
       final requests = <http.Request>[];
-      await http.runWithClient(() async {
-        try {
-          await auth.register('real.user', 'real.user@epfl.ch', 'password');
-        } catch (_) {
-          // The fake API answers 200, not 201; only the destination matters.
-        }
-      }, () => realApi(requests));
+      await http.runWithClient(
+        () => auth.register('real.user', 'real.user@epfl.ch', 'password'),
+        () => realApi(requests),
+      );
 
       expect(ApiService.mockMode, isFalse);
       expectOnlyRealApiWithoutDemoToken(requests);
@@ -275,5 +275,23 @@ void main() {
       expect(ApiService().token, isNull);
       expect(await ApiService().loadStoredToken(), isNull);
     });
+
+    for (final stored in [AuthService.demoToken, MockDataService.loginToken]) {
+      test('a stored $stored never reaches the real API on restart', () async {
+        ApiService.mockMode = false;
+        await ApiService().setToken(stored);
+
+        final requests = <http.Request>[];
+        final route = await http.runWithClient(
+          resolveInitialRoute,
+          () => realApi(requests),
+        );
+
+        expect(requests, isEmpty);
+        expect(route, AppRoutes.login);
+        expect(ApiService().token, isNull);
+        expect(await ApiService().loadStoredToken(), isNull);
+      });
+    }
   });
 }

@@ -47,8 +47,10 @@ class AuthService {
     if (storedToken == null || storedToken.isEmpty) {
       return false;
     }
-    if (storedToken == demoToken) {
+    if (storedToken == demoToken ||
+        (!ApiService.mockMode && storedToken == MockDataService.loginToken)) {
       await _apiService.clearToken();
+      _currentUser = null;
       return false;
     }
     final user = await getProfile();
@@ -128,7 +130,7 @@ class AuthService {
   Future<void> logout() async {
     final wasDemoSession = _inDemoSession;
     try {
-      if (_apiService.isAuthenticated) {
+      if (_apiService.isAuthenticated && !wasDemoSession) {
         await _apiService.post('/auth/logout', null);
       }
     } catch (_) {
