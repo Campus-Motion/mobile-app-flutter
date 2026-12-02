@@ -1,0 +1,64 @@
+# Release checklist
+
+One list that takes the team from a merged `main` to a store submission for Android, iOS and the web. Follow it in order and tick each step in the release pull request or issue. Steps that depend on another issue link it by number.
+
+All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version pinned in `mobile_app/pubspec.yaml` and CI.
+
+## 1. Version and changelog
+
+- [ ] Choose the version. `version:` in `mobile_app/pubspec.yaml` is `1.0.0+1` today: the part before `+` is the version name, the number after it is the build number and must grow with every store upload.
+- [ ] Move the entries of `Unreleased` in [../CHANGELOG.md](../CHANGELOG.md) under the new version and date (`YYYY-MM-DD`), following the rules at the top of that file (#126).
+- [ ] Merge that change to `main` through a normal pull request.
+
+## 2. Pre-flight on `main`
+
+- [ ] `dart format --output=none --set-exit-if-changed .`, `flutter analyze --fatal-infos`, `flutter test --coverage` and `dart run tool/check_coverage.dart` pass.
+- [ ] CI is green on `main`, including the release builds once they exist (#128).
+- [ ] No open `priority: P0` issue is left in the release epic (#133).
+- [ ] Application ID and bundle ID are the final ones, not `com.example.*` (#53), and names, icons and web metadata are the Campus Motion ones (#119).
+- [ ] The privacy policy and the Terms of Service match what the app does (#110, #115) and the backend answers in #112 are recorded.
+
+## 3. Android (Google Play)
+
+- [ ] The release keystore exists, is stored outside the repository, and `android/key.properties` points to it (#120). A release build must fail without it.
+- [ ] `flutter build appbundle --release` succeeds and the bundle is signed with the release key (`apksigner verify --print-certs` on an APK built from it, or Play App Signing).
+- [ ] Play Console: store listing, screenshots, content rating questionnaire, target audience, and the **Data safety** form (section 6).
+- [ ] Play Console: the privacy policy URL, and a web link where an account can be deleted (Play asks for one for apps that create accounts).
+- [ ] Upload to an internal or closed test track first, install it from the store on a clean device, then promote with a staged rollout.
+
+## 4. iOS (App Store)
+
+- [ ] In Xcode (`open ios/Runner.xcworkspace`) set the Apple team, the bundle ID and signing for the `Runner` target.
+- [ ] `flutter build ipa --release` succeeds and the archive uploads to App Store Connect.
+- [ ] App Store Connect: listing, screenshots, age rating, support URL, privacy policy URL, and the **App Privacy** labels (section 6).
+- [ ] Review notes: how a reviewer signs in or creates an account, because demo mode does not exist in release builds. If the app shows other members' content, check what Apple requires for reporting and blocking user-generated content.
+- [ ] Test through TestFlight on a clean device before submitting for review.
+
+## 5. Web
+
+- [ ] The API accepts requests from the web origin (CORS) and the hosting path and `--base-href` are decided (#123).
+- [ ] `flutter build web --release` (without `MOCK_API`) succeeds, and the output in `build/web` is served over HTTPS.
+- [ ] On the deployed site: sign in, reload and stay signed in, open Home, Sport and Profile, and load a map. In the browser network tab, requests go only to `api.campusmotion.ch` and the map tile servers.
+
+## 6. Privacy declarations
+
+Fill the store forms from what the app does today. Check each row against the backend answers in #112 before submitting.
+
+| Topic | What the app does |
+|---|---|
+| Account data | Username, email and password, sent to the Campus Motion API over HTTPS. |
+| Health data | Weight, height and birth date, only after explicit consent, sent inside `sensitive_data` with `client_key_version`. Deletable in Settings. |
+| Activity data | Activities (type, title, duration, distance), imported FIT routes and the heatmaps built from them. Private by default. |
+| Social data | Followers and following, the public username and photo of members. |
+| Device location | The Android manifest declares only `INTERNET` and `ACCESS_NETWORK_STATE`, and iOS declares no location usage description. Confirm whether the app reads device location before answering the location questions. |
+| Analytics and advertising | None. No analytics, crash-reporting or advertising SDK. |
+| Third parties | User data goes only to the Campus Motion API. Map screens request tiles from `tile.openstreetmap.org` and `server.arcgisonline.com`, which receive the device IP address and the map area requested. Decide with the team whether and how to declare this, and mention it in the privacy policy. |
+| Data in transit | HTTPS. |
+| Deletion | In-app: Settings, Delete Health Data and Delete Account. Export: Settings, Export My Data. |
+
+## 7. After the release
+
+- [ ] Tag the release commit `vX.Y.Z` and publish GitHub release notes taken from the changelog.
+- [ ] Smoke test the store builds on a clean install: sign up, sign in, log an activity, open the heatmap, export data, log out.
+- [ ] Keep the previous build artifacts. Rollback plan: halt the staged rollout on Google Play, remove the version from sale or submit an expedited fix on the App Store, and redeploy the previous build on the web.
+- [ ] Open issues for anything found in the smoke test, and add the next `Unreleased` section to the changelog.
