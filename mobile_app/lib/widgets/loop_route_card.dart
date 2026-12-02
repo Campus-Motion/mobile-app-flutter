@@ -4,8 +4,8 @@ import 'package:mobile_app/models/loop_route.dart';
 import 'package:mobile_app/models/planned_route.dart';
 import 'package:mobile_app/widgets/app_card.dart';
 
-/// Pre-workout card for choosing between a free workout and a target-distance
-/// loop. In loop mode it shows the distance slider and hosts [child], the
+/// Pre-workout card for choosing between a free workout and route selection.
+/// In route selection mode it shows the distance slider and hosts [child], the
 /// route suggestions for that distance.
 class LoopRouteCard extends StatelessWidget {
   final bool isLoopMode;
@@ -50,8 +50,8 @@ class LoopRouteCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: _buildModeOption(
-                  key: const ValueKey<String>('mode_distance_loop'),
-                  label: 'Distance loop',
+                  key: const ValueKey<String>('mode_route_selection'),
+                  label: 'Route selection',
                   icon: Icons.loop,
                   selected: isLoopMode,
                   onTap: isBusy ? null : () => onModeChanged(true),

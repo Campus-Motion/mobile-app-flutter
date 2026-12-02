@@ -15,7 +15,7 @@ Widget _wrap(Widget child) => MaterialApp(
 
 void main() {
   group('LoopRouteCard', () {
-    testWidgets('toggles between Free workout and Distance loop modes', (
+    testWidgets('toggles between Free workout and Route selection modes', (
       tester,
     ) async {
       bool? latestMode;
@@ -34,12 +34,12 @@ void main() {
 
       expect(find.byType(AppCard), findsOneWidget);
       expect(find.text('Free workout'), findsOneWidget);
-      expect(find.text('Distance loop'), findsOneWidget);
+      expect(find.text('Route selection'), findsOneWidget);
       expect(find.byType(Slider), findsNothing);
       expect(find.text('Route suggestions'), findsNothing);
 
       await tester.tap(
-        find.byKey(const ValueKey<String>('mode_distance_loop')),
+        find.byKey(const ValueKey<String>('mode_route_selection')),
       );
       await tester.pump();
       expect(latestMode, isTrue);
@@ -50,7 +50,7 @@ void main() {
     });
 
     testWidgets(
-      'shows the distance slider and the child in Distance loop mode',
+      'shows the distance slider and the child in Route selection mode',
       (tester) async {
         double? changedDistance;
 
@@ -164,7 +164,7 @@ void main() {
 
         for (final finder in [
           find.byKey(const ValueKey<String>('mode_free_workout')),
-          find.byKey(const ValueKey<String>('mode_distance_loop')),
+          find.byKey(const ValueKey<String>('mode_route_selection')),
         ]) {
           final size = tester.getSize(finder);
           expect(size.width, greaterThanOrEqualTo(48.0));

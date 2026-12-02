@@ -28,7 +28,7 @@ void main() {
     ApiService.mockMode = false;
   });
 
-  Future<void> openDistanceLoop(
+  Future<void> openRouteSelection(
     WidgetTester tester, {
     UserService? users,
   }) async {
@@ -40,7 +40,9 @@ void main() {
       MaterialApp(home: ActivityRecordScreen(userService: users)),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('mode_distance_loop')));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('mode_route_selection')),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -55,7 +57,7 @@ void main() {
   testWidgets('finds routes, lists them and shows only the picked one', (
     tester,
   ) async {
-    await openDistanceLoop(tester, users: _NoPreferencesUserService());
+    await openRouteSelection(tester, users: _NoPreferencesUserService());
 
     await tester.tap(find.widgetWithText(AppButton, 'Find routes'));
     await tester.pumpAndSettle();
@@ -78,7 +80,7 @@ void main() {
   });
 
   testWidgets('offers route suggestions for walking too', (tester) async {
-    await openDistanceLoop(tester, users: _NoPreferencesUserService());
+    await openRouteSelection(tester, users: _NoPreferencesUserService());
 
     await selectSport(tester, 'walk');
     await tester.tap(find.widgetWithText(AppButton, 'Find routes'));
@@ -90,7 +92,7 @@ void main() {
   testWidgets('hides route selection for every sport except run and walk', (
     tester,
   ) async {
-    await openDistanceLoop(tester, users: _NoPreferencesUserService());
+    await openRouteSelection(tester, users: _NoPreferencesUserService());
     expect(find.byType(LoopRouteCard), findsOneWidget);
 
     for (final sport in ['cycle', 'hike', 'swim', 'other']) {
@@ -108,7 +110,7 @@ void main() {
     tester,
   ) async {
     // Mock user preferences set the target distance to 15 km.
-    await openDistanceLoop(tester);
+    await openRouteSelection(tester);
 
     expect(
       find.textContaining('currently support up to 12 km'),

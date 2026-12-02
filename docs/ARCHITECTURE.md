@@ -121,7 +121,7 @@ To add a screen: add a constant, add a `case` in `generateRoute`, navigate with 
 
 ### Route suggestions
 
-Decision record for spike #75. The Distance loop card asks the backend for up to three loops of a target distance and difficulty.
+Decision record for spike #75. The Route selection card asks the backend for up to three loops of a target distance and difficulty.
 
 ```mermaid
 sequenceDiagram

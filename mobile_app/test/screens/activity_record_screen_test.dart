@@ -813,7 +813,7 @@ void main() {
         expect(find.text('Loop progress'), findsNothing);
 
         await tester.tap(
-          find.byKey(const ValueKey<String>('mode_distance_loop')),
+          find.byKey(const ValueKey<String>('mode_route_selection')),
         );
         await tester.pumpAndSettle();
 
@@ -852,7 +852,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.tap(
-          find.byKey(const ValueKey<String>('mode_distance_loop')),
+          find.byKey(const ValueKey<String>('mode_route_selection')),
         );
         await tester.pumpAndSettle();
 
