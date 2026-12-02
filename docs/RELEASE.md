@@ -52,7 +52,7 @@ Fill the store forms from what the app does today. Check each row against the ba
 | Social data | Followers and following, the public username and photo of members. |
 | Device location | The Android manifest declares only `INTERNET` and `ACCESS_NETWORK_STATE`, and iOS declares no location usage description. Confirm whether the app reads device location before answering the location questions. |
 | Analytics and advertising | None. No analytics, crash-reporting or advertising SDK. |
-| Third parties | User data goes only to the Campus Motion API. Map screens request tiles from `tile.openstreetmap.org` and `server.arcgisonline.com`, which receive the device IP address and the map area requested. Decide with the team whether and how to declare this, and mention it in the privacy policy. |
+| Third parties | User data goes only to the Campus Motion API. Map screens request tiles from `tile.openstreetmap.org` and `server.arcgisonline.com`, which receive the device IP address and the map area requested. Decision (2026-12-02): accepted for now, because navigation will need external services that are hard to replace locally; revisit when the navigation services are chosen. Declare it in the store forms and mention it in the privacy policy. |
 | Data in transit | HTTPS. |
 | Deletion | In-app: Settings, Delete Health Data and Delete Account. Export: Settings, Export My Data. |
 
