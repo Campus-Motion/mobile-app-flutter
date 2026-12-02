@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -88,61 +89,62 @@ class ApiService {
     return '$baseUrl$formattedPath';
   }
 
-  Future<http.Response> get(String path) async {
-    final headers = _getHeaders();
+  /// Default limit for a request, so a stalled connection fails instead of
+  /// leaving the user on a spinner.
+  static const Duration requestTimeout = Duration(seconds: 30);
+
+  /// Sends one request. A timeout is always rethrown. In debug builds any other
+  /// failure, or a 5xx answer, falls back to [mock].
+  Future<http.Response> _send(
+    String path,
+    Future<http.Response> Function(Uri uri, Map<String, String> headers) send,
+    http.Response Function() mock, {
+    Duration? timeout,
+  }) async {
     if (mockMode) {
-      return MockDataService().handleGet(path, headers: headers);
+      return mock();
     }
     try {
-      final uri = Uri.parse(_buildUrl(path));
-      final response = await http.get(uri, headers: headers);
+      final response = await send(
+        Uri.parse(_buildUrl(path)),
+        _getHeaders(),
+      ).timeout(timeout ?? requestTimeout);
       if (response.statusCode >= 500 && kDebugMode) {
         debugPrint(
           '[ApiService] Server returned ${response.statusCode} on $path. Falling back to developer mock data.',
         );
-        return MockDataService().handleGet(path, headers: headers);
+        return mock();
       }
       return response;
+    } on TimeoutException {
+      rethrow;
     } catch (e) {
       if (kDebugMode) {
         debugPrint(
           '[ApiService] Request failed on $path ($e). Falling back to developer mock data.',
         );
-        return MockDataService().handleGet(path, headers: headers);
+        return mock();
       }
       rethrow;
     }
   }
 
-  Future<http.Response> post(String path, dynamic body) async {
-    if (mockMode) {
-      return MockDataService().handlePost(path, body);
-    }
-    try {
-      final uri = Uri.parse(_buildUrl(path));
-      final bodyStr = body != null ? json.encode(body) : null;
-      final response = await http.post(
-        uri,
-        headers: _getHeaders(),
-        body: bodyStr,
-      );
-      if (response.statusCode >= 500 && kDebugMode) {
-        debugPrint(
-          '[ApiService] Server returned ${response.statusCode} on $path. Falling back to developer mock data.',
-        );
-        return MockDataService().handlePost(path, body);
-      }
-      return response;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint(
-          '[ApiService] Request failed on $path ($e). Falling back to developer mock data.',
-        );
-        return MockDataService().handlePost(path, body);
-      }
-      rethrow;
-    }
-  }
+  Future<http.Response> get(String path, {Duration? timeout}) => _send(
+    path,
+    (uri, headers) => http.get(uri, headers: headers),
+    () => MockDataService().handleGet(path, headers: _getHeaders()),
+    timeout: timeout,
+  );
+
+  Future<http.Response> post(String path, dynamic body) => _send(
+    path,
+    (uri, headers) => http.post(
+      uri,
+      headers: headers,
+      body: body != null ? json.encode(body) : null,
+    ),
+    () => MockDataService().handlePost(path, body),
+  );
 
   Future<http.Response> uploadFile(
     String path, {
@@ -174,58 +176,19 @@ class ApiService {
     ).timeout(const Duration(seconds: 45));
   }
 
-  Future<http.Response> put(String path, dynamic body) async {
-    if (mockMode) {
-      return MockDataService().handlePut(path, body);
-    }
-    try {
-      final uri = Uri.parse(_buildUrl(path));
-      final bodyStr = body != null ? json.encode(body) : null;
-      final response = await http.put(
-        uri,
-        headers: _getHeaders(),
-        body: bodyStr,
-      );
-      if (response.statusCode >= 500 && kDebugMode) {
-        debugPrint(
-          '[ApiService] Server returned ${response.statusCode} on $path. Falling back to developer mock data.',
-        );
-        return MockDataService().handlePut(path, body);
-      }
-      return response;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint(
-          '[ApiService] Request failed on $path ($e). Falling back to developer mock data.',
-        );
-        return MockDataService().handlePut(path, body);
-      }
-      rethrow;
-    }
-  }
+  Future<http.Response> put(String path, dynamic body) => _send(
+    path,
+    (uri, headers) => http.put(
+      uri,
+      headers: headers,
+      body: body != null ? json.encode(body) : null,
+    ),
+    () => MockDataService().handlePut(path, body),
+  );
 
-  Future<http.Response> delete(String path) async {
-    if (mockMode) {
-      return MockDataService().handleDelete(path);
-    }
-    try {
-      final uri = Uri.parse(_buildUrl(path));
-      final response = await http.delete(uri, headers: _getHeaders());
-      if (response.statusCode >= 500 && kDebugMode) {
-        debugPrint(
-          '[ApiService] Server returned ${response.statusCode} on $path. Falling back to developer mock data.',
-        );
-        return MockDataService().handleDelete(path);
-      }
-      return response;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint(
-          '[ApiService] Request failed on $path ($e). Falling back to developer mock data.',
-        );
-        return MockDataService().handleDelete(path);
-      }
-      rethrow;
-    }
-  }
+  Future<http.Response> delete(String path) => _send(
+    path,
+    (uri, headers) => http.delete(uri, headers: headers),
+    () => MockDataService().handleDelete(path),
+  );
 }
