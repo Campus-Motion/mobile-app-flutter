@@ -136,6 +136,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   Future<void> _findRoutes() async {
     if (_isPlanningRoutes || _isOverPlannerLimit) return;
     setState(() {
+      _hasEditedTargetDistance = true;
       _isPlanningRoutes = true;
       _resetPlannedRoutes();
     });
