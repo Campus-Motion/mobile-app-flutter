@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'user_service.dart';
 import 'api_service.dart';
+import 'error_messages.dart';
 import 'mock_data_service.dart';
 import '../models/user.dart';
 
@@ -16,6 +18,11 @@ class AuthService {
   static const String demoToken = 'mock-demo-session-token';
 
   User? get currentUser => _currentUser;
+
+  /// Clears the cached user when the session expires on the server.
+  void clearCurrentUser() {
+    _currentUser = null;
+  }
 
   bool get _inDemoSession => _apiService.token == demoToken;
 
@@ -94,8 +101,15 @@ class AuthService {
       return user;
     }
     // Rejections such as wrong credentials are shown, never bypassed.
-    final message = _parseErrorMessage(response);
-    throw Exception(message ?? 'Invalid email or password');
+    final message = extractServerErrorMessage(response);
+    if (message != null) {
+      throw UserFacingException(message);
+    }
+    if (response.statusCode >= 400 && response.statusCode < 500) {
+      throw const UserFacingException('Invalid email or password.');
+    }
+    debugPrint('[AuthService] login failed (${response.statusCode})');
+    throw Exception('Failed to sign in');
   }
 
   Future<void> register(
@@ -117,8 +131,12 @@ class AuthService {
     if (response.statusCode == 201) {
       return;
     } else {
-      final message = _parseErrorMessage(response);
-      throw Exception(message ?? 'Registration failed');
+      final message = extractServerErrorMessage(response);
+      if (message != null) {
+        throw UserFacingException(message);
+      }
+      debugPrint('[AuthService] register failed (${response.statusCode})');
+      throw Exception('Registration failed');
     }
   }
 
@@ -134,8 +152,14 @@ class AuthService {
     if (response.statusCode == 200) {
       return;
     } else {
-      final message = _parseErrorMessage(response);
-      throw Exception(message ?? 'Failed to modify password');
+      final message = extractServerErrorMessage(response);
+      if (message != null) {
+        throw UserFacingException(message);
+      }
+      debugPrint(
+        '[AuthService] changePassword failed (${response.statusCode})',
+      );
+      throw Exception('Failed to modify password');
     }
   }
 
@@ -151,15 +175,6 @@ class AuthService {
       await _apiService.clearToken();
       _currentUser = null;
       if (wasDemoSession) _apiService.disableMockMode();
-    }
-  }
-
-  String? _parseErrorMessage(dynamic response) {
-    try {
-      final data = json.decode(response.body);
-      return data['message'] as String?;
-    } catch (_) {
-      return null;
     }
   }
 }

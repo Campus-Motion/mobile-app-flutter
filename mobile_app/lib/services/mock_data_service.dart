@@ -19,6 +19,11 @@ class MockDataService {
     'content-type': 'application/json; charset=utf-8',
   };
 
+  /// Optional request interceptor for tests (for example to return a failing
+  /// HTTP response or throw a network error for a specific method and path).
+  /// Return `null` to fall through to the default mock handler.
+  http.Response? Function(String method, String path)? requestOverride;
+
   // Mock User
   final Map<String, dynamic> _mockUser = {
     'id': 1,
@@ -795,6 +800,8 @@ class MockDataService {
   http.Response handleGet(String path, {Map<String, String>? headers}) {
     final uri = Uri.parse(path.startsWith('/') ? path : '/$path');
     final cleanPath = uri.path;
+    final override = requestOverride?.call('GET', cleanPath);
+    if (override != null) return override;
 
     if (cleanPath == '/activities/export') {
       return http.Response(
@@ -1114,6 +1121,8 @@ class MockDataService {
   http.Response handlePost(String path, dynamic body) {
     final uri = Uri.parse(path.startsWith('/') ? path : '/$path');
     final cleanPath = uri.path;
+    final override = requestOverride?.call('POST', cleanPath);
+    if (override != null) return override;
 
     if (cleanPath == '/auth/login') {
       return http.Response(
@@ -1315,6 +1324,8 @@ class MockDataService {
   http.Response handlePut(String path, dynamic body) {
     final uri = Uri.parse(path.startsWith('/') ? path : '/$path');
     final cleanPath = uri.path;
+    final override = requestOverride?.call('PUT', cleanPath);
+    if (override != null) return override;
 
     Map<String, dynamic> data = {};
     if (body is Map<String, dynamic>) {
@@ -1390,6 +1401,8 @@ class MockDataService {
   http.Response handleDelete(String path) {
     final uri = Uri.parse(path.startsWith('/') ? path : '/$path');
     final cleanPath = uri.path;
+    final override = requestOverride?.call('DELETE', cleanPath);
+    if (override != null) return override;
 
     if (cleanPath == '/users/me') {
       _mockActivities.clear();
@@ -1472,6 +1485,8 @@ class MockDataService {
     Map<String, String>? fields,
   }) async {
     final cleanPath = path.split('?').first;
+    final override = requestOverride?.call('UPLOAD', cleanPath);
+    if (override != null) return override;
 
     if (cleanPath == '/users/me/photo') {
       return http.Response(

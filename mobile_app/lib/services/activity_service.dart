@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart'
-    show kIsWeb, defaultTargetPlatform, TargetPlatform;
+    show debugPrint, kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'api_service.dart';
 import '../models/activity.dart';
 import '../models/activity_type.dart';
@@ -274,12 +274,13 @@ class ActivityService {
       final data = json.decode(response.body);
       return Activity.fromJson(data as Map<String, dynamic>);
     } else {
+      debugPrint('[ActivityService] importFit failed (${response.statusCode})');
       throw FitImportException(switch (response.statusCode) {
         413 => 'This FIT activity exceeds the import limits.',
         400 || 422 =>
           'The file is invalid or has fewer than two supported GPS points.',
         401 => 'Please sign in again before importing.',
-        _ => 'Failed to import FIT activity: ${response.statusCode}',
+        _ => 'Could not import the FIT file. Please try again.',
       });
     }
   }
@@ -293,9 +294,10 @@ class ActivityService {
   }
 
   Future<HeatmapData?> getHeatmap() async {
-    final response = await _apiService
-        .get('/activities/heatmap')
-        .timeout(const Duration(seconds: 40));
+    final response = await _apiService.get(
+      '/activities/heatmap',
+      timeout: const Duration(seconds: 40),
+    );
     if (response.statusCode == 204) return null;
     if (response.statusCode != 200) {
       throw Exception('Unable to load your heatmap');
@@ -353,9 +355,10 @@ class ActivityService {
       final data = json.decode(response.body);
       return Activity.fromJson(data);
     } else {
-      throw Exception(
-        'Failed to create activity: ${response.statusCode} - ${response.body}',
+      debugPrint(
+        '[ActivityService] createActivity failed (${response.statusCode})',
       );
+      throw Exception('Failed to create activity');
     }
   }
 

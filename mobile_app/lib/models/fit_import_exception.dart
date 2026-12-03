@@ -1,8 +1,6 @@
-/// A controlled message suitable for display, never a raw server response.
-class FitImportException implements Exception {
-  const FitImportException(this.message);
-  final String message;
+import 'user_facing_exception.dart';
 
-  @override
-  String toString() => message;
+/// A controlled message suitable for display, never a raw server response.
+class FitImportException extends UserFacingException {
+  const FitImportException(super.message);
 }
