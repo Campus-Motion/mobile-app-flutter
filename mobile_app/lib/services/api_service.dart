@@ -22,18 +22,25 @@ class ApiService {
   /// Can be activated via --dart-define=MOCK_API=true or at runtime.
   static bool mockMode = _launchedInMockMode;
 
+  /// Called once when an authenticated request receives HTTP 401.
+  static VoidCallback? onSessionExpired;
+
   /// Demo mode is for developers and the offline web demo, never for release.
   static bool isDemoModeAvailable({bool debugBuild = kDebugMode}) =>
       debugBuild || mockMode;
 
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
   String? _token;
+  bool _sessionExpired = false;
+  int _sessionGeneration = 0;
 
   String? get token => _token;
 
   /// Sets the access token. With [persist] false it stays in memory only.
   Future<void> setToken(String? token, {bool persist = true}) async {
     _token = token;
+    _sessionGeneration++;
+    _sessionExpired = false;
     if (!persist) return;
     try {
       if (token != null) {
@@ -46,7 +53,7 @@ class ApiService {
     }
   }
 
-  Future<void> clearToken() async {
+  Future<void> _deleteToken() async {
     _token = null;
     try {
       await _secureStorage.delete(key: _tokenStorageKey);
@@ -55,11 +62,27 @@ class ApiService {
     }
   }
 
+  Future<void> clearToken() async {
+    _sessionGeneration++;
+    _sessionExpired = false;
+    await _deleteToken();
+  }
+
   Future<String?> loadStoredToken() async {
+    final generationBeforeRead = _sessionGeneration;
+    String? storedToken;
     try {
-      _token = await _secureStorage.read(key: _tokenStorageKey);
+      storedToken = await _secureStorage.read(key: _tokenStorageKey);
     } catch (_) {
-      _token = null;
+      storedToken = null;
+    }
+    if (_sessionGeneration != generationBeforeRead) {
+      return _token;
+    }
+    _token = storedToken;
+    _sessionGeneration++;
+    if (_token != null) {
+      _sessionExpired = false;
     }
     return _token;
   }
@@ -93,9 +116,32 @@ class ApiService {
   /// leaving the user on a spinner.
   static const Duration requestTimeout = Duration(seconds: 30);
 
+  bool _isExcludedAuthEndpoint(String method, Uri uri) =>
+      method == 'POST' &&
+      (uri.path == '/auth/login' ||
+          uri.path == '/auth/register' ||
+          uri.path == '/auth/logout');
+
+  Future<void> _handleUnauthorized(
+    String method,
+    Uri uri,
+    http.Response response,
+    int requestGeneration,
+  ) async {
+    if (response.statusCode != 401 || _isExcludedAuthEndpoint(method, uri)) {
+      return;
+    }
+    if (requestGeneration != _sessionGeneration || _sessionExpired) return;
+    _sessionExpired = true;
+    await _deleteToken();
+    if (requestGeneration != _sessionGeneration) return;
+    onSessionExpired?.call();
+  }
+
   /// Sends one request. A timeout is always rethrown. In debug builds any other
   /// failure, or a 5xx answer, falls back to [mock].
   Future<http.Response> _send(
+    String method,
     String path,
     Future<http.Response> Function(Uri uri, Map<String, String> headers) send,
     http.Response Function() mock, {
@@ -104,18 +150,18 @@ class ApiService {
     if (mockMode) {
       return mock();
     }
+    final uri = Uri.parse(_buildUrl(path));
+    final requestGeneration = _sessionGeneration;
+    final headers = _getHeaders();
+    final http.Response response;
     try {
-      final response = await send(
-        Uri.parse(_buildUrl(path)),
-        _getHeaders(),
-      ).timeout(timeout ?? requestTimeout);
+      response = await send(uri, headers).timeout(timeout ?? requestTimeout);
       if (response.statusCode >= 500 && kDebugMode) {
         debugPrint(
           '[ApiService] Server returned ${response.statusCode} on $path. Falling back to developer mock data.',
         );
         return mock();
       }
-      return response;
     } on TimeoutException {
       rethrow;
     } catch (e) {
@@ -127,9 +173,12 @@ class ApiService {
       }
       rethrow;
     }
+    await _handleUnauthorized(method, uri, response, requestGeneration);
+    return response;
   }
 
   Future<http.Response> get(String path, {Duration? timeout}) => _send(
+    'GET',
     path,
     (uri, headers) => http.get(uri, headers: headers),
     () => MockDataService().handleGet(path, headers: _getHeaders()),
@@ -137,6 +186,7 @@ class ApiService {
   );
 
   Future<http.Response> post(String path, dynamic body) => _send(
+    'POST',
     path,
     (uri, headers) => http.post(
       uri,
@@ -162,7 +212,9 @@ class ApiService {
         fields: fields,
       );
     }
-    final request = http.MultipartRequest('POST', Uri.parse(_buildUrl(path)));
+    final uri = Uri.parse(_buildUrl(path));
+    final requestGeneration = _sessionGeneration;
+    final request = http.MultipartRequest('POST', uri);
     request.headers.addAll(_getHeaders()..remove('Content-Type'));
     if (fields != null) {
       request.fields.addAll(fields);
@@ -171,12 +223,15 @@ class ApiService {
       http.MultipartFile.fromBytes(field, bytes, filename: filename),
     );
     final streamed = await request.send().timeout(const Duration(seconds: 45));
-    return http.Response.fromStream(
+    final response = await http.Response.fromStream(
       streamed,
     ).timeout(const Duration(seconds: 45));
+    await _handleUnauthorized('POST', uri, response, requestGeneration);
+    return response;
   }
 
   Future<http.Response> put(String path, dynamic body) => _send(
+    'PUT',
     path,
     (uri, headers) => http.put(
       uri,
@@ -187,6 +242,7 @@ class ApiService {
   );
 
   Future<http.Response> delete(String path) => _send(
+    'DELETE',
     path,
     (uri, headers) => http.delete(uri, headers: headers),
     () => MockDataService().handleDelete(path),

@@ -19,6 +19,11 @@ class AuthService {
 
   User? get currentUser => _currentUser;
 
+  /// Clears the cached user when the session expires on the server.
+  void clearCurrentUser() {
+    _currentUser = null;
+  }
+
   bool get _inDemoSession => _apiService.token == demoToken;
 
   /// Activates the developer mock bypass and sets up a local demo session.

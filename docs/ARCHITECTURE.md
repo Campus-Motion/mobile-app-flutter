@@ -93,7 +93,7 @@ A screen folder uses `index.dart` for the tab's root screen and a descriptive na
 
 ### Startup and sign-in
 
-Sign-in calls `AuthService.login`, which posts to `/auth/login`, stores the JWT in platform secure storage via `ApiService.setToken`, and loads the current user. Sign-up calls `/auth/register`. On startup, `main()` reads the stored token and calls `AuthService.getProfile()`; if it succeeds, `MyApp` starts on `AppRoutes.dashboard`, and if no token is stored or the token is rejected/expired, `ApiService.clearToken` deletes it and `MyApp` starts on `AppRoutes.login` (the welcome screen). Signing out (`AuthService.logout`) deletes the stored token.
+Sign-in calls `AuthService.login`, which posts to `/auth/login`, stores the JWT in platform secure storage via `ApiService.setToken`, and loads the current user. Sign-up calls `/auth/register`. On startup, `main()` reads the stored token and calls `AuthService.getProfile()`; if it succeeds, `MyApp` starts on `AppRoutes.dashboard`, and if no token is stored or the token is rejected/expired, `ApiService.clearToken` deletes it and `MyApp` starts on `AppRoutes.login` (the welcome screen). During a session, any HTTP 401 outside `POST /auth/login`, `POST /auth/register` and `POST /auth/logout` clears the token and invokes `ApiService.onSessionExpired` once, which clears `AuthService.currentUser`, returns to `AppRoutes.login` and shows a snack bar. Signing out (`AuthService.logout`) deletes the stored token.
 
 ### Routing
 
