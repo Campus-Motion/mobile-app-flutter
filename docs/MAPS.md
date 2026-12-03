@@ -49,13 +49,13 @@ The current 9 px `© Esri` badge omits `"Powered by Esri"` and all data source c
 
 **Question 2:** Does the OpenStreetMap tile usage policy allow the `standard` style (`tile.openstreetmap.org`) for an app with the expected number of users, and is the current `userAgentPackageName: 'ch.campusmotion.app'` and the `"© OpenStreetMap"` badge enough?
 
-**Answer: Not reliably for a public store release without Operations Working Group permission, and the current `"© OpenStreetMap"` badge is not enough.**
+**Answer: Normal interactive viewing is permitted when technical requirements are met, but OSMF may block access without notice if usage degrades the service (and commercial access can be withdrawn at any time), and the current `"© OpenStreetMap"` badge is not enough.**
 
 ### Usage policy and expected load
 
-- `tile.openstreetmap.org` is run by the OpenStreetMap Foundation (OSMF) on donated resources for mappers and lightweight use. The [OSMF Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/) explicitly states that **heavy use — including distributing an app that uses tiles from `openstreetmap.org` — is forbidden without prior permission from the Operations Working Group**, and that OSMF may block offending clients without notice.
+- `tile.openstreetmap.org` is run by the OpenStreetMap Foundation (OSMF) on donated resources for mappers and lightweight use. The [OSMF Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/) permits normal interactive viewing that meets its technical requirements, but OSMF may block access without notice if usage degrades the service, and commercial services can lose access at any time.
 - The [`flutter_map` tile provider documentation](https://docs.fleaflet.dev/layers/raster-tile-layer/tile-providers) and its runtime [OSM tile server warning](https://docs.fleaflet.dev/osm-warn) (printed during `flutter test` on `route_map_test.dart`) likewise warn against pointing production apps at `tile.openstreetmap.org`.
-- Campus Motion serves EPFL and UNIL (~30,000 students and staff combined, with an initial active user base likely in the hundreds to low thousands). Even if early traffic is modest, shipping a store build hardcoded to `tile.openstreetmap.org` without prior permission leaves every installed app exposed to silent blocking (HTTP 403 or "Access blocked" tiles) until a new store release ships.
+- Campus Motion serves EPFL and UNIL (~30,000 students and staff combined, with an initial active user base likely in the hundreds to low thousands). Even if early traffic is modest, shipping a store build hardcoded to `tile.openstreetmap.org` leaves every installed app exposed to silent blocking (HTTP 403 or "Access blocked" tiles) or service withdrawal until a new store release ships.
 - **Caching check (verified in `flutter_map` `8.4.0`):** OSMF requires caching tiles per HTTP `Expires` / `Cache-Control` headers (or at least 7 days), forbids `Cache-Control: no-cache`, and forbids bulk downloading or offline pre-fetching. `flutter_map` `8.4.0`'s default `NetworkTileProvider` enables `BuiltInMapCachingProvider` on native platforms (on-disk cache respecting HTTP freshness headers, up to 1 GB) and delegates to the browser HTTP cache on web. Campus Motion does no pre-fetching, so caching itself is compliant.
 
 ### `userAgentPackageName: 'ch.campusmotion.app'`
@@ -127,6 +127,7 @@ Whichever option the owners select, `_buildAttributionBadge` in `mobile_app/lib/
   - Satellite: `© MapTiler`
   - Tapping the attribution badge opens an attribution dialog displaying `https://www.maptiler.com/copyright/` and `https://www.openstreetmap.org/copyright` (ODbL).
   - If shipping on MapTiler's Free non-commercial plan rather than Flex, bundle and display the official MapTiler logo before store submission (or upgrade to Flex, which removes the logo requirement).
+- **Key management and rotation:** Treat `MAPTILER_API_KEY` as a public client credential (never commit it to the repository; use a dedicated Campus Motion key with provider-side domain/referrer restrictions and quota caps). Because the key is injected at build time via `--dart-define`, installed builds cannot adopt a new key without an app update: keep the previous key active during a rollout overlap before revoking it, and verify tile loading in release smoke tests.
 - **Third-party alignment:** Fits the #127 third-party exception. Before store submission, disclose `api.maptiler.com` in `docs/RELEASE.md` (#127), the in-app privacy policy (#110) and store privacy answers (#157), and reconcile `AGENTS.md` section 8 rule 7.
 
 ### Follow-up work

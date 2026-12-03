@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/constants/colors.dart';
@@ -6,6 +7,13 @@ import 'package:mobile_app/models/waypoint.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/route_map.dart';
 import '../helpers/fake_tile_provider.dart';
+
+class _FailingTileProvider extends TileProvider {
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
+    return MemoryImage(Uint8List(0));
+  }
+}
 
 void main() {
   group('RouteMap widget tests', () {
@@ -191,6 +199,243 @@ void main() {
         equals(RouteMap.tileCacheKey(base)),
       );
     });
+
+    testWidgets(
+      'isolates owned tile providers across style switches and fullscreen',
+      (tester) async {
+        final waypoints = [
+          Waypoint(
+            id: 1,
+            sequenceOrder: 0,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 0),
+            latitude: 46.52,
+            longitude: 6.57,
+          ),
+          Waypoint(
+            id: 2,
+            sequenceOrder: 1,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 10),
+            latitude: 46.53,
+            longitude: 6.58,
+          ),
+        ];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: RouteMap(waypoints: waypoints, mapTilerApiKey: 'demo-key'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final inlineDarkProvider = tester
+            .widget<TileLayer>(find.byType(TileLayer))
+            .tileProvider;
+
+        // Opening fullscreen mounts a separate TileProvider so closing it
+        // cannot dispose the inline map's provider.
+        await tester.tap(find.byIcon(Icons.fullscreen));
+        await tester.pumpAndSettle();
+
+        final layers = tester.widgetList<TileLayer>(find.byType(TileLayer));
+        expect(layers.length, 2);
+        final fullscreenProvider = layers.last.tileProvider;
+        expect(identical(inlineDarkProvider, fullscreenProvider), isFalse);
+
+        await tester.tap(find.byIcon(Icons.fullscreen_exit));
+        await tester.pumpAndSettle();
+
+        final inlineAfterFullscreen = tester
+            .widget<TileLayer>(find.byType(TileLayer))
+            .tileProvider;
+        expect(identical(inlineDarkProvider, inlineAfterFullscreen), isTrue);
+
+        // Switching map style creates a fresh provider for the new TileLayer.
+        await tester.tap(find.byTooltip('Map style'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Standard').last);
+        await tester.pumpAndSettle();
+
+        final inlineStandardProvider = tester
+            .widget<TileLayer>(find.byType(TileLayer))
+            .tileProvider;
+        expect(identical(inlineDarkProvider, inlineStandardProvider), isFalse);
+      },
+    );
+
+    testWidgets(
+      'tapping copyright links opens the destination URLs and falls back to clipboard on failure',
+      (tester) async {
+        final openedUris = <Uri>[];
+        final copiedUrls = <String>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              final args = call.arguments as Map<Object?, Object?>;
+              copiedUrls.add(args['text'] as String);
+            }
+            return null;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          );
+        });
+
+        final waypoints = [
+          Waypoint(
+            id: 1,
+            sequenceOrder: 0,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 0),
+            latitude: 46.52,
+            longitude: 6.57,
+          ),
+        ];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: RouteMap(
+                waypoints: waypoints,
+                tileProvider: FakeTileProvider(),
+                mapTilerApiKey: 'demo-key',
+                onOpenAttributionUrl: (uri) async {
+                  openedUris.add(uri);
+                  return true;
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('© MapTiler © OpenStreetMap contributors'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('https://www.maptiler.com/copyright/'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('https://www.openstreetmap.org/copyright'));
+        await tester.pumpAndSettle();
+
+        expect(openedUris, [
+          Uri.parse('https://www.maptiler.com/copyright/'),
+          Uri.parse('https://www.openstreetmap.org/copyright'),
+        ]);
+        expect(copiedUrls, isEmpty);
+
+        // Close dialog and verify fallback copy when browser launch fails.
+        await tester.tap(find.text('Close'));
+        await tester.pumpAndSettle();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: RouteMap(
+                waypoints: waypoints,
+                tileProvider: FakeTileProvider(),
+                mapTilerApiKey: 'demo-key',
+                onOpenAttributionUrl: (_) async => false,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('© MapTiler © OpenStreetMap contributors'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('https://www.maptiler.com/copyright/'));
+        await tester.pumpAndSettle();
+
+        expect(copiedUrls, ['https://www.maptiler.com/copyright/']);
+        expect(
+          find.textContaining('Copied MapTiler copyright link'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('updates open fullscreen dialog when mapTilerApiKey changes', (
+      tester,
+    ) async {
+      final waypoints = [
+        Waypoint(
+          id: 1,
+          sequenceOrder: 0,
+          recordedAt: DateTime.utc(2026, 11, 17, 8, 0),
+          latitude: 46.52,
+          longitude: 6.57,
+        ),
+      ];
+      String? apiKey = 'demo-key';
+      late StateSetter setHostState;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                setHostState = setState;
+                return RouteMap(waypoints: waypoints, mapTilerApiKey: apiKey);
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.fullscreen));
+      await tester.pumpAndSettle();
+      expect(find.byType(TileLayer), findsNWidgets(2));
+
+      setHostState(() {
+        apiKey = '';
+      });
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TileLayer), findsNothing);
+      expect(find.text('Map tiles unavailable'), findsNWidgets(2));
+    });
+
+    testWidgets(
+      'shows error badge when tile loading fails and resets on style change',
+      (tester) async {
+        final waypoints = [
+          Waypoint(
+            id: 1,
+            sequenceOrder: 0,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 0),
+            latitude: 46.52,
+            longitude: 6.57,
+          ),
+        ];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: RouteMap(
+                waypoints: waypoints,
+                tileProvider: _FailingTileProvider(),
+                mapTilerApiKey: 'rejected-key',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Map tiles could not be loaded'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Map style'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Standard').last);
+        await tester.pump();
+
+        expect(find.text('Map tiles could not be loaded'), findsNothing);
+      },
+    );
 
     testWidgets(
       'adapts pace scale dynamically for fast cycling and slow swimming workouts',
