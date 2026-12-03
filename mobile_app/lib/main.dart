@@ -48,13 +48,17 @@ class _MyAppState extends State<MyApp> {
 
   void _handleSessionExpired() {
     AuthService().clearCurrentUser();
-    _navigatorKey.currentState?.pushNamedAndRemoveUntil(
-      AppRoutes.login,
-      (_) => false,
-    );
-    _scaffoldMessengerKey.currentState
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text(sessionExpiredMessage)));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ApiService().isAuthenticated) return;
+      _navigatorKey.currentState?.pushNamedAndRemoveUntil(
+        AppRoutes.login,
+        (_) => false,
+      );
+      _scaffoldMessengerKey.currentState
+        ?..clearSnackBars()
+        ..showSnackBar(const SnackBar(content: Text(sessionExpiredMessage)));
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override

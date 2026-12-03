@@ -107,6 +107,60 @@ void main() {
     );
 
     test(
+      '401 on POST /auth/logout does not trigger onSessionExpired',
+      () async {
+        await api.setToken('expired-jwt-token');
+        var expiredCalls = 0;
+        ApiService.onSessionExpired = () => expiredCalls++;
+
+        await http.runWithClient(() => auth.logout(), _unauthorizedClient);
+
+        expect(expiredCalls, 0);
+        expect(api.token, isNull);
+        expect(auth.currentUser, isNull);
+      },
+    );
+
+    test(
+      'stale 401 from a previous session does not clear a newer token or trigger onSessionExpired',
+      () async {
+        await api.setToken('old-token');
+        var expiredCalls = 0;
+        ApiService.onSessionExpired = () => expiredCalls++;
+
+        final requestStarted = Completer<void>();
+        final releaseOldResponse = Completer<void>();
+
+        final oldRequest = http.runWithClient(
+          () => api.get('/users/me'),
+          () => MockClient((_) async {
+            requestStarted.complete();
+            await releaseOldResponse.future;
+            return http.Response('{"message":"Unauthorized"}', 401);
+          }),
+        );
+
+        await requestStarted.future;
+        await api.setToken('new-token');
+        releaseOldResponse.complete();
+
+        final staleResponse = await oldRequest;
+        expect(staleResponse.statusCode, 401);
+        expect(expiredCalls, 0);
+        expect(api.token, 'new-token');
+        expect(await api.loadStoredToken(), 'new-token');
+
+        final currentResponse = await http.runWithClient(
+          () => api.get('/activities'),
+          _unauthorizedClient,
+        );
+        expect(currentResponse.statusCode, 401);
+        expect(expiredCalls, 1);
+        expect(api.token, isNull);
+      },
+    );
+
+    test(
       'two concurrent requests failing with 401 invoke onSessionExpired only once',
       () async {
         await api.setToken('expired-jwt-token');
@@ -296,6 +350,52 @@ void main() {
         expect(find.byType(WelcomeScreen), findsNothing);
         expect(find.text('Invalid email or password'), findsOneWidget);
         expect(find.text(sessionExpiredMessage), findsNothing);
+      },
+    );
+
+    testWidgets(
+      '401 on GET /users/me during sign-in keeps welcome screen mounted after dialog dismissal',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 0.6;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        await tester.pumpWidget(const MyApp(initialRoute: AppRoutes.signin));
+        await tester.pumpAndSettle();
+
+        final fields = find.byType(TextField);
+        await tester.enterText(fields.at(0), 'robin.doe@epfl.ch');
+        await tester.enterText(fields.at(1), 'password123');
+
+        await http.runWithClient(
+          () async {
+            await tester.tap(find.text('Sign In'));
+            await tester.pumpAndSettle();
+          },
+          () => MockClient((request) async {
+            if (request.url.path == '/auth/login') {
+              return http.Response(
+                json.encode({'access_token': 'short-lived-token'}),
+                200,
+                headers: {'content-type': 'application/json'},
+              );
+            }
+            return http.Response(
+              json.encode({'message': 'Unauthorized'}),
+              401,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        );
+
+        expect(api.token, isNull);
+        expect(auth.currentUser, isNull);
+        expect(find.byType(WelcomeScreen), findsOneWidget);
+        expect(find.byType(SignInScreen), findsNothing);
+        expect(
+          Navigator.of(tester.element(find.byType(WelcomeScreen))).canPop(),
+          isFalse,
+        );
+        expect(find.text(sessionExpiredMessage), findsOneWidget);
       },
     );
   });

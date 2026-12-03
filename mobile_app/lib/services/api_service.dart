@@ -32,12 +32,14 @@ class ApiService {
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
   String? _token;
   bool _sessionExpired = false;
+  int _sessionGeneration = 0;
 
   String? get token => _token;
 
   /// Sets the access token. With [persist] false it stays in memory only.
   Future<void> setToken(String? token, {bool persist = true}) async {
     _token = token;
+    _sessionGeneration++;
     _sessionExpired = false;
     if (!persist) return;
     try {
@@ -61,16 +63,24 @@ class ApiService {
   }
 
   Future<void> clearToken() async {
+    _sessionGeneration++;
     _sessionExpired = false;
     await _deleteToken();
   }
 
   Future<String?> loadStoredToken() async {
+    final generationBeforeRead = _sessionGeneration;
+    String? storedToken;
     try {
-      _token = await _secureStorage.read(key: _tokenStorageKey);
+      storedToken = await _secureStorage.read(key: _tokenStorageKey);
     } catch (_) {
-      _token = null;
+      storedToken = null;
     }
+    if (_sessionGeneration != generationBeforeRead) {
+      return _token;
+    }
+    _token = storedToken;
+    _sessionGeneration++;
     if (_token != null) {
       _sessionExpired = false;
     }
@@ -106,21 +116,25 @@ class ApiService {
   /// leaving the user on a spinner.
   static const Duration requestTimeout = Duration(seconds: 30);
 
-  bool _isPublicAuthEndpoint(String method, Uri uri) =>
+  bool _isExcludedAuthEndpoint(String method, Uri uri) =>
       method == 'POST' &&
-      (uri.path == '/auth/login' || uri.path == '/auth/register');
+      (uri.path == '/auth/login' ||
+          uri.path == '/auth/register' ||
+          uri.path == '/auth/logout');
 
   Future<void> _handleUnauthorized(
     String method,
     Uri uri,
     http.Response response,
+    int requestGeneration,
   ) async {
-    if (response.statusCode != 401 || _isPublicAuthEndpoint(method, uri)) {
+    if (response.statusCode != 401 || _isExcludedAuthEndpoint(method, uri)) {
       return;
     }
-    if (_sessionExpired) return;
+    if (requestGeneration != _sessionGeneration || _sessionExpired) return;
     _sessionExpired = true;
     await _deleteToken();
+    if (requestGeneration != _sessionGeneration) return;
     onSessionExpired?.call();
   }
 
@@ -137,12 +151,11 @@ class ApiService {
       return mock();
     }
     final uri = Uri.parse(_buildUrl(path));
+    final requestGeneration = _sessionGeneration;
+    final headers = _getHeaders();
     final http.Response response;
     try {
-      response = await send(
-        uri,
-        _getHeaders(),
-      ).timeout(timeout ?? requestTimeout);
+      response = await send(uri, headers).timeout(timeout ?? requestTimeout);
       if (response.statusCode >= 500 && kDebugMode) {
         debugPrint(
           '[ApiService] Server returned ${response.statusCode} on $path. Falling back to developer mock data.',
@@ -160,7 +173,7 @@ class ApiService {
       }
       rethrow;
     }
-    await _handleUnauthorized(method, uri, response);
+    await _handleUnauthorized(method, uri, response, requestGeneration);
     return response;
   }
 
@@ -200,6 +213,7 @@ class ApiService {
       );
     }
     final uri = Uri.parse(_buildUrl(path));
+    final requestGeneration = _sessionGeneration;
     final request = http.MultipartRequest('POST', uri);
     request.headers.addAll(_getHeaders()..remove('Content-Type'));
     if (fields != null) {
@@ -212,7 +226,7 @@ class ApiService {
     final response = await http.Response.fromStream(
       streamed,
     ).timeout(const Duration(seconds: 45));
-    await _handleUnauthorized('POST', uri, response);
+    await _handleUnauthorized('POST', uri, response, requestGeneration);
     return response;
   }
 
