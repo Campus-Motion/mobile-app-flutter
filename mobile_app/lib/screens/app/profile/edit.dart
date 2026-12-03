@@ -433,7 +433,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
                 // 3. Physical Data (Private)
                 const Text(
-                  'Physical Data (Private & Encrypted)',
+                  'Physical Data (Private)',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
