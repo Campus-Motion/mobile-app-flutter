@@ -6,6 +6,7 @@ import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
 import 'package:mobile_app/widgets/privacy_policy_dialog.dart';
@@ -165,7 +166,14 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         if (!mounted) return;
         Navigator.pop(context); // Dismiss loading dialog
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to delete health data: $e')),
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(
+                e,
+                action: 'Could not delete your health data',
+              ),
+            ),
+          ),
         );
       }
     }
@@ -230,9 +238,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       } catch (e) {
         if (!mounted) return;
         Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed to delete account: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, action: 'Could not delete your account'),
+            ),
+          ),
+        );
       }
     }
   }
