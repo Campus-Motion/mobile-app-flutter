@@ -4,6 +4,7 @@ import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/screens/auth/demo_mode_button.dart';
 import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/services/error_messages.dart';
 
 class SignInScreen extends StatefulWidget {
   final String? postAuthRoute;
@@ -64,7 +65,9 @@ class _SignInScreenState extends State<SignInScreen> {
         Navigator.pop(context); // Dismiss loading dialog
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(error.toString().replaceAll('Exception: ', '')),
+            content: Text(
+              friendlyErrorMessage(error, action: 'Could not sign in'),
+            ),
           ),
         );
       }

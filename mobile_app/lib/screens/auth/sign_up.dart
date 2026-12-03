@@ -5,6 +5,7 @@ import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/privacy_policy_dialog.dart';
 import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/services/error_messages.dart';
 
 class SignUpScreen extends StatefulWidget {
   final String? postAuthRoute;
@@ -98,7 +99,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
         Navigator.pop(context); // Dismiss loading dialog
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(error.toString().replaceAll('Exception: ', '')),
+            content: Text(
+              friendlyErrorMessage(
+                error,
+                action: 'Could not create your account',
+              ),
+            ),
           ),
         );
       }

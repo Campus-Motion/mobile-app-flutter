@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import '../models/health.dart';
 import 'fit_decoder.dart';
 
 /// In-memory mock data store providing realistic backend responses
@@ -19,6 +20,11 @@ class MockDataService {
   static const Map<String, String> _jsonHeaders = {
     'content-type': 'application/json; charset=utf-8',
   };
+
+  /// Optional request interceptor for tests (for example to return a failing
+  /// HTTP response or throw a network error for a specific method and path).
+  /// Return `null` to fall through to the default mock handler.
+  http.Response? Function(String method, String path)? requestOverride;
 
   // Mock User
   final Map<String, dynamic> _mockUser = {
@@ -65,17 +71,20 @@ class MockDataService {
   };
 
   // Mock Health Record (GDPR Article 9 encrypted payload compliant)
-  Map<String, dynamic>? _mockHealth = {
-    'born': '2002-04-12',
-    'weight_kg': 68.5,
-    'height_cm': 178.0,
-    'consent_given_at': DateTime.now()
-        .subtract(const Duration(days: 30))
-        .toIso8601String(),
-    'retain_until': DateTime.now()
-        .add(const Duration(days: 700))
-        .toIso8601String(),
-  };
+  static Map<String, dynamic> _buildInitialHealth() {
+    final consentGivenAt = DateTime.now().toUtc().subtract(
+      const Duration(days: 30),
+    );
+    return {
+      'born': '2002-04-12',
+      'weight_kg': 68.5,
+      'height_cm': 178.0,
+      'consent_given_at': consentGivenAt.toIso8601String(),
+      'retain_until': HealthData.computeRetainUntil(consentGivenAt),
+    };
+  }
+
+  Map<String, dynamic>? _mockHealth = _buildInitialHealth();
 
   // Mock Campus News
   final List<Map<String, dynamic>> _mockNews = [
@@ -791,6 +800,8 @@ class MockDataService {
   http.Response handleGet(String path, {Map<String, String>? headers}) {
     final uri = Uri.parse(path.startsWith('/') ? path : '/$path');
     final cleanPath = uri.path;
+    final override = requestOverride?.call('GET', cleanPath);
+    if (override != null) return override;
 
     if (cleanPath == '/activities/export') {
       return http.Response(
@@ -1104,6 +1115,8 @@ class MockDataService {
   http.Response handlePost(String path, dynamic body) {
     final uri = Uri.parse(path.startsWith('/') ? path : '/$path');
     final cleanPath = uri.path;
+    final override = requestOverride?.call('POST', cleanPath);
+    if (override != null) return override;
 
     if (cleanPath == '/auth/login') {
       return http.Response(
@@ -1249,14 +1262,19 @@ class MockDataService {
       } else if (body is String) {
         data = json.decode(body);
       }
+      final consentGivenAt =
+          data['consent_given_at'] as String? ??
+          DateTime.now().toUtc().toIso8601String();
       _mockHealth = {
-        'born': data['born'] ?? '2002-04-12',
-        'weight_kg': data['weight_kg'] ?? 68.5,
-        'height_cm': data['height_cm'] ?? 178.0,
-        'consent_given_at': DateTime.now().toIso8601String(),
-        'retain_until': DateTime.now()
-            .add(const Duration(days: 730))
-            .toIso8601String(),
+        if (data['born'] != null) 'born': data['born'],
+        if (data['sensitive_data'] != null)
+          'sensitive_data': data['sensitive_data'],
+        if (data['client_key_version'] != null)
+          'client_key_version': data['client_key_version'],
+        if (data['weight_kg'] != null) 'weight_kg': data['weight_kg'],
+        if (data['height_cm'] != null) 'height_cm': data['height_cm'],
+        'consent_given_at': consentGivenAt,
+        if (data['retain_until'] != null) 'retain_until': data['retain_until'],
       };
       return http.Response(
         json.encode(_mockHealth),
@@ -1276,6 +1294,8 @@ class MockDataService {
   http.Response handlePut(String path, dynamic body) {
     final uri = Uri.parse(path.startsWith('/') ? path : '/$path');
     final cleanPath = uri.path;
+    final override = requestOverride?.call('PUT', cleanPath);
+    if (override != null) return override;
 
     Map<String, dynamic> data = {};
     if (body is Map<String, dynamic>) {
@@ -1351,6 +1371,8 @@ class MockDataService {
   http.Response handleDelete(String path) {
     final uri = Uri.parse(path.startsWith('/') ? path : '/$path');
     final cleanPath = uri.path;
+    final override = requestOverride?.call('DELETE', cleanPath);
+    if (override != null) return override;
 
     if (cleanPath == '/users/me') {
       _mockActivities.clear();
@@ -1433,6 +1455,8 @@ class MockDataService {
     Map<String, String>? fields,
   }) async {
     final cleanPath = path.split('?').first;
+    final override = requestOverride?.call('UPLOAD', cleanPath);
+    if (override != null) return override;
 
     if (cleanPath == '/users/me/photo') {
       return http.Response(
@@ -1612,6 +1636,12 @@ class MockDataService {
         if (ev['id'] == 104) ev['distance_m'] = 5000.0;
       }
     }
+  }
+
+  void resetMockHealth({Map<String, dynamic>? health}) {
+    _mockHealth = health != null
+        ? Map<String, dynamic>.from(health)
+        : _buildInitialHealth();
   }
 
   void resetMockActivities() {
