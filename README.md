@@ -11,6 +11,7 @@ This README is the entry point. Each document below has one job.
 | Document | What it covers |
 |---|---|
 | [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) | From a fresh clone to a running app: prerequisites, mock mode, running the checks. |
+| [docs/RELEASE.md](docs/RELEASE.md) | The release checklist: version, pre-flight, Android, iOS, web, store privacy declarations, rollback. |
 | [docs/FUNCTIONAL_OVERVIEW.md](docs/FUNCTIONAL_OVERVIEW.md) | What the product does and for whom: users, tabs, privacy promise, current status (non-technical). |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the app is built: tech stack, layers, repository layout, routing, services, mock mode, privacy architecture. |
 | [docs/DESIGN.md](docs/DESIGN.md) | How the interface looks: colour tokens, spacing, the shared widget catalog, copy rules, accessibility floor. |
