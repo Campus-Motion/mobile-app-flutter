@@ -84,17 +84,9 @@ final Uint8List _kTransparentPng = Uint8List.fromList([
 ]);
 
 class _TestTileProvider extends TileProvider {
-  bool isDisposed = false;
-
   @override
   ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
     return MemoryImage(_kTransparentPng);
-  }
-
-  @override
-  void dispose() {
-    isDisposed = true;
-    super.dispose();
   }
 }
 
@@ -1276,7 +1268,7 @@ class _RouteMapState extends State<RouteMap> {
   }
 
   void _selectMapStyle(_MapBaseStyle style) {
-    if (_selectedStyle == style) return;
+    if (!mounted || _selectedStyle == style) return;
     setState(() {
       _selectedStyle = style;
       _tileLoadFailed = false;
@@ -1662,6 +1654,12 @@ class _RouteMapState extends State<RouteMap> {
     );
   }
 
+  static const Widget _emptyMapState = EmptyState(
+    title: 'No GPS data',
+    subtitle: 'No GPS track recorded for this workout.',
+    icon: Icons.map_outlined,
+  );
+
   void _openFullscreenMap(BuildContext context) {
     showDialog<void>(
       context: context,
@@ -1675,7 +1673,8 @@ class _RouteMapState extends State<RouteMap> {
                 setDialogState(() {});
               }
             };
-            final showTileLayer = _shouldLoadTiles;
+            final hasMapData = mounted && _allPoints.isNotEmpty;
+            final showTileLayer = hasMapData && _shouldLoadTiles;
             final singleAnalysis = _singleAnalysis;
             final heatmapRaster = _heatmapRaster;
             return MasterContainer(
@@ -1686,17 +1685,19 @@ class _RouteMapState extends State<RouteMap> {
                   child: Stack(
                     children: [
                       Positioned.fill(
-                        child: _buildFlutterMap(
-                          cameraFit: _currentCameraFit(),
-                          externalTileProvider: widget.tileProvider,
-                          showTileLayer: showTileLayer,
-                          apiKey: _resolvedApiKey,
-                          style: _selectedStyle,
-                          interactive: true,
-                          heatmapRaster: heatmapRaster,
-                          polylines: _polylines,
-                          markers: _markers,
-                        ),
+                        child: hasMapData
+                            ? _buildFlutterMap(
+                                cameraFit: _currentCameraFit(),
+                                externalTileProvider: widget.tileProvider,
+                                showTileLayer: showTileLayer,
+                                apiKey: _resolvedApiKey,
+                                style: _selectedStyle,
+                                interactive: true,
+                                heatmapRaster: heatmapRaster,
+                                polylines: _polylines,
+                                markers: _markers,
+                              )
+                            : _emptyMapState,
                       ),
                       Positioned(
                         top: 16,
@@ -1721,41 +1722,43 @@ class _RouteMapState extends State<RouteMap> {
                           ),
                         ),
                       ),
-                      Positioned(
-                        top: 16,
-                        right: 16,
-                        child: SafeArea(
-                          child: _buildStyleSelectorButton(
-                            selectedStyle: _selectedStyle,
-                            onSelected: (style) {
-                              _selectMapStyle(style);
-                              setDialogState(() {});
-                            },
+                      if (hasMapData)
+                        Positioned(
+                          top: 16,
+                          right: 16,
+                          child: SafeArea(
+                            child: _buildStyleSelectorButton(
+                              selectedStyle: _selectedStyle,
+                              onSelected: (style) {
+                                _selectMapStyle(style);
+                                setDialogState(() {});
+                              },
+                            ),
                           ),
                         ),
-                      ),
-                      Positioned(
-                        left: 16,
-                        right: 16,
-                        bottom: 16,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            _buildAttributionBadge(
-                              dialogContext,
-                              _selectedStyle,
-                              showTileLayer: showTileLayer,
-                              tileLoadFailed: _tileLoadFailed,
-                            ),
-                            if (singleAnalysis != null &&
-                                singleAnalysis.records.length > 1)
-                              _buildSingleCoursePaceCard(singleAnalysis),
-                            if (heatmapRaster != null)
-                              _buildHeatmapInfoBox(heatmapRaster),
-                          ],
+                      if (hasMapData)
+                        Positioned(
+                          left: 16,
+                          right: 16,
+                          bottom: 16,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              _buildAttributionBadge(
+                                dialogContext,
+                                _selectedStyle,
+                                showTileLayer: showTileLayer,
+                                tileLoadFailed: _tileLoadFailed,
+                              ),
+                              if (singleAnalysis != null &&
+                                  singleAnalysis.records.length > 1)
+                                _buildSingleCoursePaceCard(singleAnalysis),
+                              if (heatmapRaster != null)
+                                _buildHeatmapInfoBox(heatmapRaster),
+                            ],
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -1772,14 +1775,7 @@ class _RouteMapState extends State<RouteMap> {
   @override
   Widget build(BuildContext context) {
     if (_allPoints.isEmpty) {
-      return SizedBox(
-        height: widget.height,
-        child: const EmptyState(
-          title: 'No GPS data',
-          subtitle: 'No GPS track recorded for this workout.',
-          icon: Icons.map_outlined,
-        ),
-      );
+      return SizedBox(height: widget.height, child: _emptyMapState);
     }
 
     final singleAnalysis = _singleAnalysis;

@@ -405,6 +405,57 @@ void main() {
     });
 
     testWidgets(
+      'shows EmptyState in open fullscreen dialog when waypoints become empty',
+      (tester) async {
+        List<Waypoint> waypoints = [
+          Waypoint(
+            id: 1,
+            sequenceOrder: 0,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 0),
+            latitude: 46.52,
+            longitude: 6.57,
+          ),
+        ];
+        late StateSetter setHostState;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  setHostState = setState;
+                  return RouteMap(
+                    waypoints: waypoints,
+                    tileProvider: FakeTileProvider(),
+                    mapTilerApiKey: 'demo-key',
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byIcon(Icons.fullscreen));
+        await tester.pumpAndSettle();
+        expect(find.byType(FlutterMap), findsNWidgets(2));
+
+        setHostState(() {
+          waypoints = const [];
+        });
+        await tester.pumpAndSettle();
+
+        expect(find.byType(FlutterMap), findsNothing);
+        expect(find.byType(EmptyState), findsNWidgets(2));
+        expect(find.byIcon(Icons.fullscreen_exit), findsOneWidget);
+
+        await tester.tap(find.byIcon(Icons.fullscreen_exit));
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.fullscreen_exit), findsNothing);
+      },
+    );
+
+    testWidgets(
       'shows error badge when tile loading fails and resets on style change',
       (tester) async {
         final waypoints = [
