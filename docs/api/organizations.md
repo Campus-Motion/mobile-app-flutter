@@ -76,7 +76,7 @@ Admin responses also include `is_hidden` (boolean).
 | GET | `/organizations/{id}/events?after=` | 200, its visible events, by start time | 404 unknown or not active |
 | POST | `/organizations/{id}/followers` | 201 `{ "follower_count": 43 }` | 404, 409 already following |
 | DELETE | `/organizations/{id}/followers` | 200 `{ "follower_count": 42 }` | 404 unknown or not following. Works on a paused organization, so a user can always unfollow. |
-| GET | `/users/me/organizations` | 200, the organizations the user follows | |
+| GET | `/users/me/organizations` | 200, the organizations the user follows, paused ones included (with their `status`), so the data export is complete | |
 | POST | `/organization-proposals` | 201, the proposal (`status: pending`) | 400 missing field or consent, 409 the club is already proposed or a partner |
 
 `GET /events` gains two query parameters:

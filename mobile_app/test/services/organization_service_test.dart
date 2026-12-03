@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/models/organization_proposal.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
@@ -66,6 +67,8 @@ void main() {
     test('a paused organization can still be unfollowed', () async {
       mock.mockRole = 'admin';
       mock.handlePut('/admin/organizations/1', {'status': 'paused'});
+      final followed = await service.getFollowedOrganizations();
+      expect(followed.single.status, OrganizationStatus.paused);
       expect(await service.unfollow(1), 41);
     });
 

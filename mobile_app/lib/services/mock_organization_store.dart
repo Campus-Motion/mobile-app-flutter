@@ -292,7 +292,7 @@ class MockOrganizationStore {
     if (method == 'GET' && path == '/users/me/organizations') {
       return _list(
         _organizations
-            .where((o) => _isActive(o) && _followed.contains(o['id']))
+            .where((o) => _followed.contains(o['id']))
             .map(_organizationJson)
             .toList(),
       );

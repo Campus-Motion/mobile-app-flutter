@@ -14,6 +14,7 @@ import 'package:mobile_app/widgets/screen_header.dart';
 import 'package:mobile_app/services/organization_service.dart';
 import 'package:mobile_app/models/user_preferences.dart';
 import 'package:mobile_app/models/health.dart';
+import 'package:mobile_app/models/organization.dart';
 
 class ProfileSettingsScreen extends StatefulWidget {
   const ProfileSettingsScreen({super.key});
@@ -95,9 +96,12 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         health = null;
       }
 
-      final activitiesJson = await ActivityService().exportActivities();
-      final followedOrganizations = await OrganizationService()
-          .getFollowedOrganizations();
+      final results = await Future.wait<Object>([
+        ActivityService().exportActivities(),
+        OrganizationService().getFollowedOrganizations(),
+      ]);
+      final activitiesJson = results[0] as List<Map<String, dynamic>>;
+      final followedOrganizations = results[1] as List<Organization>;
 
       final exportMap = {
         'exported_at': DateTime.now().toUtc().toIso8601String(),

@@ -66,6 +66,8 @@ class OrganizationService {
     return json.decode(response.body)['follower_count'] as int?;
   }
 
+  /// The organizations the user follows, paused ones included (check
+  /// [Organization.status] before showing them).
   Future<List<Organization>> getFollowedOrganizations() async => _list(
     await _apiService.get('/users/me/organizations'),
     Organization.fromJson,
