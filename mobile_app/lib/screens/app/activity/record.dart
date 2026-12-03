@@ -65,6 +65,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   List<PlannedRoute> _plannedRoutes = const [];
   PlannedRoute? _selectedRoute;
   bool _isPlanningRoutes = false;
+  int _routeRequestId = 0;
   bool _hasPlannedRoutes = false;
   String? _routeErrorMessage;
 
@@ -127,6 +128,9 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   }
 
   void _resetPlannedRoutes() {
+    // Drop any search still running: its answer must not come back later.
+    _routeRequestId++;
+    _isPlanningRoutes = false;
     _plannedRoutes = const [];
     _selectedRoute = null;
     _hasPlannedRoutes = false;
@@ -135,17 +139,19 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
 
   Future<void> _findRoutes() async {
     if (_isPlanningRoutes || _isOverPlannerLimit) return;
+    late final int requestId;
     setState(() {
       _hasEditedTargetDistance = true;
-      _isPlanningRoutes = true;
       _resetPlannedRoutes();
+      _isPlanningRoutes = true;
+      requestId = _routeRequestId;
     });
     try {
       final routes = await _loopRouteService.planRoutes(
         distanceKm: _targetDistanceKm,
         difficulty: _routeDifficulty,
       );
-      if (!mounted) return;
+      if (!mounted || requestId != _routeRequestId) return;
       setState(() {
         _plannedRoutes = routes;
         _hasPlannedRoutes = true;
@@ -153,7 +159,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       });
     } catch (e) {
       debugPrint('[ActivityRecordScreen] Failed to find routes: $e');
-      if (!mounted) return;
+      if (!mounted || requestId != _routeRequestId) return;
       setState(() {
         _isPlanningRoutes = false;
         _routeErrorMessage = 'Could not find routes. Please try again.';

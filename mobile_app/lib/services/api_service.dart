@@ -10,14 +10,18 @@ class ApiService {
   ApiService._internal();
 
   static const String _productionBaseUrl = 'https://api.campusmotion.ch';
-  static const String _baseUrlOverride = String.fromEnvironment('API_BASE_URL');
+  static const String _baseUrlOverride = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: _productionBaseUrl,
+  );
 
   /// The production API. A debug or profile build can point at another server
   /// with `--dart-define=API_BASE_URL=...`; release builds ignore the override
   /// so credentials and tokens only ever go to the production API.
-  static const String baseUrl = (kReleaseMode || _baseUrlOverride.isEmpty)
+  static const String baseUrl = kReleaseMode
       ? _productionBaseUrl
       : _baseUrlOverride;
+
   static const String _tokenStorageKey = 'access_token';
 
   /// Global developer bypass / mock mode switch.
