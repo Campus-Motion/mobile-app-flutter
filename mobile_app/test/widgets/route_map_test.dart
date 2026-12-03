@@ -639,6 +639,7 @@ void main() {
           ),
         ];
         var showMap = true;
+        final openedUris = <Uri>[];
         late StateSetter setHostState;
 
         await tester.pumpWidget(
@@ -652,6 +653,10 @@ void main() {
                           waypoints: waypoints,
                           tileProvider: FakeTileProvider(),
                           mapTilerApiKey: 'demo-key',
+                          onOpenAttributionUrl: (uri) async {
+                            openedUris.add(uri);
+                            return true;
+                          },
                         )
                       : const Text('Host removed');
                 },
@@ -680,6 +685,11 @@ void main() {
 
         expect(find.byIcon(Icons.fullscreen_exit), findsNothing);
         expect(find.text('Map attribution'), findsOneWidget);
+
+        // Links in the surviving attribution dialog still use the captured launcher.
+        await tester.tap(find.text('https://www.maptiler.com/copyright/'));
+        await tester.pumpAndSettle();
+        expect(openedUris, [Uri.parse('https://www.maptiler.com/copyright/')]);
 
         await tester.tap(find.text('Close'));
         await tester.pumpAndSettle();

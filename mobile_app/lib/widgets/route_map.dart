@@ -1505,15 +1505,15 @@ class _RouteMapState extends State<RouteMap> {
     );
   }
 
-  Future<void> _openCopyrightUrl(
+  static Future<void> _openCopyrightUrl(
     BuildContext context,
     String label,
-    String url,
-  ) async {
+    String url, {
+    required Future<bool> Function(Uri uri)? launcher,
+  }) async {
     final uri = Uri.parse(url);
     var launched = false;
     try {
-      final launcher = widget.onOpenAttributionUrl;
       launched = launcher != null
           ? await launcher(uri)
           : await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -1535,17 +1535,18 @@ class _RouteMapState extends State<RouteMap> {
     );
   }
 
-  Widget _buildCopyrightLinkRow(
+  static Widget _buildCopyrightLinkRow(
     BuildContext context, {
     required String label,
     required String url,
+    required Future<bool> Function(Uri uri)? launcher,
   }) {
     return Semantics(
       link: true,
       label: 'Open $label copyright page: $url',
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
-        onTap: () => _openCopyrightUrl(context, label, url),
+        onTap: () => _openCopyrightUrl(context, label, url, launcher: launcher),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Padding(
@@ -1578,6 +1579,7 @@ class _RouteMapState extends State<RouteMap> {
   }
 
   void _showAttributionDialog(BuildContext context, _MapBaseStyle style) {
+    final launcher = widget.onOpenAttributionUrl;
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1607,6 +1609,7 @@ class _RouteMapState extends State<RouteMap> {
                 dialogContext,
                 label: 'MapTiler',
                 url: _kMapTilerCopyrightUrl,
+                launcher: launcher,
               ),
               if (style.usesOsmData) ...[
                 const SizedBox(height: 8),
@@ -1619,6 +1622,7 @@ class _RouteMapState extends State<RouteMap> {
                   dialogContext,
                   label: 'OpenStreetMap',
                   url: _kOsmCopyrightUrl,
+                  launcher: launcher,
                 ),
               ],
             ],
