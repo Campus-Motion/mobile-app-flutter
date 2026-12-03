@@ -293,9 +293,10 @@ class ActivityService {
   }
 
   Future<HeatmapData?> getHeatmap() async {
-    final response = await _apiService
-        .get('/activities/heatmap')
-        .timeout(const Duration(seconds: 40));
+    final response = await _apiService.get(
+      '/activities/heatmap',
+      timeout: const Duration(seconds: 40),
+    );
     if (response.statusCode == 204) return null;
     if (response.statusCode != 200) {
       throw Exception('Unable to load your heatmap');
