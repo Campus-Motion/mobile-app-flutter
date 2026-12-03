@@ -742,28 +742,38 @@ class _PngEncoder {
   }
 }
 
+const String _kDefaultMapTilerApiKey = String.fromEnvironment(
+  'MAPTILER_API_KEY',
+);
+const String _kMapTilerCopyrightUrl = 'https://www.maptiler.com/copyright/';
+const String _kOsmCopyrightUrl = 'https://www.openstreetmap.org/copyright';
+
 enum _MapBaseStyle {
   dark(
     label: 'Dark',
     urlTemplate:
-        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-    maxNativeZoom: 16,
-    attribution: '© Esri',
+        'https://api.maptiler.com/maps/streets-v2-dark/256/{z}/{x}/{y}.png?key={apiKey}',
+    maxNativeZoom: 19,
+    attribution: '© MapTiler © OpenStreetMap contributors',
+    usesOsmData: true,
     icon: Icons.dark_mode_outlined,
   ),
   standard(
     label: 'Standard',
-    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    urlTemplate:
+        'https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key={apiKey}',
     maxNativeZoom: 19,
-    attribution: '© OpenStreetMap',
+    attribution: '© MapTiler © OpenStreetMap contributors',
+    usesOsmData: true,
     icon: Icons.map_outlined,
   ),
   satellite(
     label: 'Satellite',
     urlTemplate:
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    maxNativeZoom: 17,
-    attribution: '© Esri',
+        'https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg?key={apiKey}',
+    maxNativeZoom: 19,
+    attribution: '© MapTiler',
+    usesOsmData: false,
     icon: Icons.satellite_alt_outlined,
   );
 
@@ -771,6 +781,7 @@ enum _MapBaseStyle {
   final String urlTemplate;
   final int maxNativeZoom;
   final String attribution;
+  final bool usesOsmData;
   final IconData icon;
 
   const _MapBaseStyle({
@@ -778,6 +789,7 @@ enum _MapBaseStyle {
     required this.urlTemplate,
     required this.maxNativeZoom,
     required this.attribution,
+    required this.usesOsmData,
     required this.icon,
   });
 }
@@ -789,8 +801,8 @@ enum _MapBaseStyle {
 ///   Campus Motion styled Pace Scale card).
 /// - A multi-activity Strava-style raster heatmap in the style of
 ///   `Trail/heatmap_v2.py` (Gaussian-blurred continuous raster overlay colored
-///   by discipline `routeColor` on top of selectable base map tiles — Dark by
-///   default, Standard OpenStreetMap, or Satellite — with a Campus Motion
+///   by discipline `routeColor` on top of selectable MapTiler Cloud base map
+///   tiles — Dark by default, Standard, or Satellite — with a Campus Motion
 ///   styled summary card showing workouts, min intensity, and max intensity).
 class RouteMap extends StatefulWidget {
   final List<Waypoint> waypoints;
@@ -800,6 +812,7 @@ class RouteMap extends StatefulWidget {
   final String? activityType;
   final bool interactive;
   final TileProvider? tileProvider;
+  final String? mapTilerApiKey;
 
   const RouteMap({
     super.key,
@@ -810,7 +823,30 @@ class RouteMap extends StatefulWidget {
     this.activityType,
     this.interactive = true,
     this.tileProvider,
+    this.mapTilerApiKey,
   });
+
+  /// Strips the volatile `key` query parameter before hashing a tile URL into
+  /// a cache key so the API key is not stored in cache keys and cached tiles
+  /// stay reusable across key rotations.
+  static String tileCacheKey(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.queryParameters.containsKey('key')) {
+      return BuiltInMapCachingProvider.uuidTileKeyGenerator(url);
+    }
+    final filteredParams = Map<String, String>.from(uri.queryParameters)
+      ..remove('key');
+    final sanitized = Uri(
+      scheme: uri.scheme,
+      userInfo: uri.userInfo,
+      host: uri.host,
+      port: uri.hasPort ? uri.port : null,
+      path: uri.path,
+      queryParameters: filteredParams.isEmpty ? null : filteredParams,
+      fragment: uri.hasFragment ? uri.fragment : null,
+    ).toString();
+    return BuiltInMapCachingProvider.uuidTileKeyGenerator(sanitized);
+  }
 
   @override
   State<RouteMap> createState() => _RouteMapState();
@@ -823,11 +859,26 @@ class _RouteMapState extends State<RouteMap> {
   List<Polyline> _polylines = const [];
   List<Marker> _markers = const [];
   List<LatLng> _allPoints = const [];
+  NetworkTileProvider? _networkTileProvider;
 
   @override
   void initState() {
     super.initState();
     _recomputeMapData();
+  }
+
+  @override
+  void dispose() {
+    _networkTileProvider?.dispose();
+    super.dispose();
+  }
+
+  NetworkTileProvider _getOrCreateNetworkTileProvider() {
+    return _networkTileProvider ??= NetworkTileProvider(
+      cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
+        tileKeyGenerator: RouteMap.tileCacheKey,
+      ),
+    );
   }
 
   @override
@@ -1099,6 +1150,8 @@ class _RouteMapState extends State<RouteMap> {
   Widget _buildFlutterMap({
     required CameraFit cameraFit,
     required TileProvider? effectiveTileProvider,
+    required bool showTileLayer,
+    required String apiKey,
     required _MapBaseStyle style,
     required bool interactive,
     required _HeatmapRasterResult? heatmapRaster,
@@ -1116,13 +1169,15 @@ class _RouteMapState extends State<RouteMap> {
         ),
       ),
       children: [
-        TileLayer(
-          key: ValueKey(style),
-          urlTemplate: style.urlTemplate,
-          maxNativeZoom: style.maxNativeZoom,
-          userAgentPackageName: 'ch.campusmotion.app',
-          tileProvider: effectiveTileProvider,
-        ),
+        if (showTileLayer)
+          TileLayer(
+            key: ValueKey(style),
+            urlTemplate: style.urlTemplate,
+            additionalOptions: {'apiKey': apiKey},
+            maxNativeZoom: style.maxNativeZoom,
+            userAgentPackageName: 'ch.campusmotion.app',
+            tileProvider: effectiveTileProvider,
+          ),
         if (heatmapRaster != null)
           OverlayImageLayer(
             overlayImages: [
@@ -1217,16 +1272,154 @@ class _RouteMapState extends State<RouteMap> {
     );
   }
 
-  Widget _buildAttributionBadge(_MapBaseStyle style) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(4),
+  void _showAttributionDialog(BuildContext context, _MapBaseStyle style) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.cardBackground,
+        title: const Text(
+          'Map attribution',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Map tiles © MapTiler',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const SelectableText(
+                _kMapTilerCopyrightUrl,
+                style: TextStyle(fontSize: 13, color: AppColors.primaryDark),
+              ),
+              if (style.usesOsmData) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Map data © OpenStreetMap contributors, available under the '
+                  'Open Database License (ODbL).',
+                  style: TextStyle(fontSize: 14, color: AppColors.textPrimary),
+                ),
+                const SizedBox(height: 4),
+                const SelectableText(
+                  _kOsmCopyrightUrl,
+                  style: TextStyle(fontSize: 13, color: AppColors.primaryDark),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text(
+              'Close',
+              style: TextStyle(color: AppColors.primaryDark),
+            ),
+          ),
+        ],
       ),
-      child: Text(
-        style.attribution,
-        style: const TextStyle(fontSize: 9, color: AppColors.textSecondary),
+    );
+  }
+
+  Widget _buildAttributionBadge(
+    BuildContext context,
+    _MapBaseStyle style, {
+    required bool showTileLayer,
+  }) {
+    if (!showTileLayer) {
+      return Tooltip(
+        message: 'Build with --dart-define=MAPTILER_API_KEY to load map tiles.',
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.cardBackground.withValues(alpha: 0.92),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.layers_clear_outlined,
+                size: 13,
+                color: AppColors.textPrimary,
+              ),
+              SizedBox(width: 4),
+              Text(
+                'Map tiles unavailable',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Semantics(
+      button: true,
+      label: 'Map attribution: ${style.attribution}',
+      child: Tooltip(
+        message: 'View map attribution and licence',
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => _showAttributionDialog(context, style),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: Align(
+                alignment: Alignment.bottomRight,
+                widthFactor: 1.0,
+                heightFactor: 1.0,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.cardBackground.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.info_outline,
+                        size: 12,
+                        color: AppColors.textPrimary,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          style.attribution,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1235,6 +1428,8 @@ class _RouteMapState extends State<RouteMap> {
     BuildContext context, {
     required CameraFit cameraFit,
     required TileProvider? effectiveTileProvider,
+    required bool showTileLayer,
+    required String apiKey,
     required _HeatmapRasterResult? heatmapRaster,
     required List<Polyline> polylines,
     required List<Marker> markers,
@@ -1258,6 +1453,8 @@ class _RouteMapState extends State<RouteMap> {
                         child: _buildFlutterMap(
                           cameraFit: cameraFit,
                           effectiveTileProvider: effectiveTileProvider,
+                          showTileLayer: showTileLayer,
+                          apiKey: apiKey,
                           style: _selectedStyle,
                           interactive: true,
                           heatmapRaster: heatmapRaster,
@@ -1309,7 +1506,11 @@ class _RouteMapState extends State<RouteMap> {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            _buildAttributionBadge(_selectedStyle),
+                            _buildAttributionBadge(
+                              dialogContext,
+                              _selectedStyle,
+                              showTileLayer: showTileLayer,
+                            ),
                             if (singleAnalysis != null &&
                                 singleAnalysis.records.length > 1)
                               _buildSingleCoursePaceCard(singleAnalysis),
@@ -1362,8 +1563,23 @@ class _RouteMapState extends State<RouteMap> {
     final isTest = WidgetsBinding.instance.runtimeType.toString().contains(
       'TestWidgetsFlutterBinding',
     );
-    final effectiveTileProvider =
-        widget.tileProvider ?? (isTest ? _TestTileProvider() : null);
+    final apiKey = (widget.mapTilerApiKey ?? _kDefaultMapTilerApiKey).trim();
+    final useImplicitTestTiles =
+        isTest && widget.tileProvider == null && widget.mapTilerApiKey == null;
+    final showTileLayer =
+        widget.tileProvider != null ||
+        apiKey.isNotEmpty ||
+        useImplicitTestTiles;
+    final TileProvider? effectiveTileProvider;
+    if (!showTileLayer) {
+      effectiveTileProvider = null;
+    } else if (widget.tileProvider != null) {
+      effectiveTileProvider = widget.tileProvider;
+    } else if (isTest) {
+      effectiveTileProvider = _TestTileProvider();
+    } else {
+      effectiveTileProvider = _getOrCreateNetworkTileProvider();
+    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1389,6 +1605,8 @@ class _RouteMapState extends State<RouteMap> {
                 _buildFlutterMap(
                   cameraFit: cameraFit,
                   effectiveTileProvider: effectiveTileProvider,
+                  showTileLayer: showTileLayer,
+                  apiKey: apiKey,
                   style: _selectedStyle,
                   interactive: widget.interactive,
                   heatmapRaster: heatmapRaster,
@@ -1416,6 +1634,8 @@ class _RouteMapState extends State<RouteMap> {
                         context,
                         cameraFit: cameraFit,
                         effectiveTileProvider: effectiveTileProvider,
+                        showTileLayer: showTileLayer,
+                        apiKey: apiKey,
                         heatmapRaster: heatmapRaster,
                         polylines: polylines,
                         markers: markers,
@@ -1436,9 +1656,17 @@ class _RouteMapState extends State<RouteMap> {
                   ),
                 ),
                 Positioned(
+                  left: 56,
                   right: 8,
                   bottom: 4,
-                  child: _buildAttributionBadge(_selectedStyle),
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: _buildAttributionBadge(
+                      context,
+                      _selectedStyle,
+                      showTileLayer: showTileLayer,
+                    ),
+                  ),
                 ),
               ],
             ),

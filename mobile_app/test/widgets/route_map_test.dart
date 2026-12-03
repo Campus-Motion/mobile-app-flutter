@@ -50,6 +50,7 @@ void main() {
             body: RouteMap(
               waypoints: waypoints,
               tileProvider: FakeTileProvider(),
+              mapTilerApiKey: 'demo-key',
             ),
           ),
         ),
@@ -59,27 +60,50 @@ void main() {
       expect(find.byType(FlutterMap), findsOneWidget);
       expect(find.byIcon(Icons.play_arrow), findsOneWidget);
       expect(find.byIcon(Icons.flag), findsOneWidget);
-      // Dark style is the default
+      // Dark style is the default (MapTiler Cloud)
       expect(find.text('Dark'), findsOneWidget);
-      expect(find.text('© Esri'), findsOneWidget);
+      expect(
+        find.text('© MapTiler © OpenStreetMap contributors'),
+        findsOneWidget,
+      );
       TileLayer currentTileLayer() =>
           tester.widget<TileLayer>(find.byType(TileLayer));
-      expect(currentTileLayer().urlTemplate, contains('World_Dark_Gray_Base'));
+      expect(
+        currentTileLayer().urlTemplate,
+        contains('api.maptiler.com/maps/streets-v2-dark/256/'),
+      );
+      expect(currentTileLayer().additionalOptions['apiKey'], 'demo-key');
       expect(find.text('Pace Scale (min/km)'), findsOneWidget);
       expect(find.text('Workout Summary'), findsNothing);
       expect(find.byIcon(Icons.fullscreen), findsOneWidget);
 
-      // Switch to Standard (OpenStreetMap)
+      // Tap attribution badge to open copyright and ODbL dialog
+      await tester.tap(find.text('© MapTiler © OpenStreetMap contributors'));
+      await tester.pumpAndSettle();
+      expect(find.text('Map attribution'), findsOneWidget);
+      expect(find.text('https://www.maptiler.com/copyright/'), findsOneWidget);
+      expect(
+        find.text('https://www.openstreetmap.org/copyright'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Map attribution'), findsNothing);
+
+      // Switch to Standard (MapTiler Streets)
       await tester.tap(find.byTooltip('Map style'));
       await tester.pumpAndSettle();
       expect(find.text('Standard'), findsOneWidget);
       expect(find.text('Satellite'), findsOneWidget);
       await tester.tap(find.text('Standard').last);
       await tester.pumpAndSettle();
-      expect(find.text('© OpenStreetMap'), findsOneWidget);
+      expect(
+        find.text('© MapTiler © OpenStreetMap contributors'),
+        findsOneWidget,
+      );
       expect(
         currentTileLayer().urlTemplate,
-        contains('tile.openstreetmap.org'),
+        contains('api.maptiler.com/maps/streets-v2/256/'),
       );
 
       // Tap fullscreen button to open phone-sized fullscreen map
@@ -100,8 +124,72 @@ void main() {
 
       expect(find.byIcon(Icons.fullscreen_exit), findsNothing);
       expect(find.text('Satellite'), findsOneWidget);
-      expect(find.text('© Esri'), findsOneWidget);
-      expect(currentTileLayer().urlTemplate, contains('World_Imagery'));
+      expect(find.text('© MapTiler'), findsOneWidget);
+      expect(
+        currentTileLayer().urlTemplate,
+        contains('api.maptiler.com/maps/satellite/256/'),
+      );
+
+      // Satellite attribution dialog lists MapTiler without OSM ODbL notice
+      await tester.tap(find.text('© MapTiler'));
+      await tester.pumpAndSettle();
+      expect(find.text('https://www.maptiler.com/copyright/'), findsOneWidget);
+      expect(
+        find.text('https://www.openstreetmap.org/copyright'),
+        findsNothing,
+      );
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+      'omits TileLayer and shows unavailable badge when API key is missing',
+      (tester) async {
+        final waypoints = [
+          Waypoint(
+            id: 1,
+            sequenceOrder: 0,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 0),
+            latitude: 46.52,
+            longitude: 6.57,
+          ),
+          Waypoint(
+            id: 2,
+            sequenceOrder: 1,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 10),
+            latitude: 46.53,
+            longitude: 6.58,
+          ),
+        ];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: RouteMap(waypoints: waypoints, mapTilerApiKey: ''),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(FlutterMap), findsOneWidget);
+        expect(find.byType(TileLayer), findsNothing);
+        expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+        expect(find.byIcon(Icons.flag), findsOneWidget);
+        expect(find.text('Map tiles unavailable'), findsOneWidget);
+      },
+    );
+
+    test('tileCacheKey strips the key query parameter', () {
+      const base =
+          'https://api.maptiler.com/maps/streets-v2/256/14/8491/5794.png';
+      expect(
+        RouteMap.tileCacheKey('$base?key=first-key'),
+        equals(RouteMap.tileCacheKey('$base?key=second-key')),
+      );
+      expect(
+        RouteMap.tileCacheKey('$base?key=first-key'),
+        equals(RouteMap.tileCacheKey(base)),
+      );
     });
 
     testWidgets(
