@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/colors.dart';
+import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/privacy_policy_dialog.dart';
+import 'package:mobile_app/widgets/terms_dialog.dart';
 import 'package:mobile_app/services/auth_service.dart';
 
 class SignUpScreen extends StatefulWidget {
@@ -25,6 +27,20 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
+  bool _acceptedTerms = false;
+  bool _isSubmitting = false;
+
+  late final TapGestureRecognizer _termsRecognizer;
+  late final TapGestureRecognizer _privacyRecognizer;
+
+  @override
+  void initState() {
+    super.initState();
+    _termsRecognizer = TapGestureRecognizer()
+      ..onTap = () => TermsDialog.show(context);
+    _privacyRecognizer = TapGestureRecognizer()
+      ..onTap = () => PrivacyPolicyDialog.show(context);
+  }
 
   void _togglePasswordVisibility() {
     setState(() {
@@ -45,6 +61,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
   }
 
   Future<void> _handleSignUp() async {
+    if (!_acceptedTerms) return;
+
     final username = _usernameController.text;
     final email = _emailController.text;
     final password = _passwordController.text;
@@ -67,40 +85,45 @@ class _SignUpScreenState extends State<SignUpScreen> {
       return;
     }
 
-    // Show loading dialog
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      ),
-    );
+    setState(() {
+      _isSubmitting = true;
+    });
 
     try {
-      await AuthService().register(username, email, password);
+      await AuthService().register(
+        username,
+        email,
+        password,
+        termsAcceptedAt: DateTime.now().toUtc(),
+        termsVersion: TermsDialog.version,
+      );
       // Auto-login after successful registration
       await AuthService().login(email, password);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Welcome to Campus Motion!')),
+      );
+      Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not create your account. Please try again.'),
+        ),
+      );
+    } finally {
       if (mounted) {
-        Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Welcome to Campus Motion!")),
-        );
-        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
-      }
-    } catch (error) {
-      if (mounted) {
-        Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(error.toString().replaceAll('Exception: ', '')),
-          ),
-        );
+        setState(() {
+          _isSubmitting = false;
+        });
       }
     }
   }
 
   @override
   void dispose() {
+    _termsRecognizer.dispose();
+    _privacyRecognizer.dispose();
     _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -130,6 +153,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    const legalLinkStyle = TextStyle(
+      color: AppColors.primary,
+      fontWeight: FontWeight.bold,
+      decoration: TextDecoration.underline,
+      decorationColor: AppColors.primary,
+    );
+
     return MasterContainer(
       padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 40.0),
       children: [
@@ -246,49 +276,55 @@ class _SignUpScreenState extends State<SignUpScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        Center(
-          child: Text.rich(
-            TextSpan(
-              text: 'By creating an account, you agree to our ',
-              style: const TextStyle(color: Colors.grey, fontSize: 13),
-              children: [
-                const TextSpan(text: 'Terms of Service'),
-                const TextSpan(text: ' and '),
-                TextSpan(
-                  text: 'Privacy Policy',
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
-                    decoration: TextDecoration.underline,
-                  ),
-                  recognizer: TapGestureRecognizer()
-                    ..onTap = () {
-                      PrivacyPolicyDialog.show(context);
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Checkbox(
+              value: _acceptedTerms,
+              activeColor: AppColors.primary,
+              semanticLabel: 'Accept Terms of Service and Privacy Policy',
+              onChanged: _isSubmitting
+                  ? null
+                  : (value) {
+                      setState(() {
+                        _acceptedTerms = value ?? false;
+                      });
                     },
-                ),
-                const TextSpan(text: '.'),
-              ],
             ),
-            textAlign: TextAlign.center,
-          ),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  text: 'I accept the ',
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                  children: [
+                    TextSpan(
+                      text: 'Terms of Service',
+                      style: legalLinkStyle,
+                      recognizer: _termsRecognizer,
+                    ),
+                    const TextSpan(text: ' and the '),
+                    TextSpan(
+                      text: 'Privacy Policy',
+                      style: legalLinkStyle,
+                      recognizer: _privacyRecognizer,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 16),
 
-        ElevatedButton(
-          onPressed: _handleSignUp,
-          style: ElevatedButton.styleFrom(
-            minimumSize: const Size(double.infinity, 54),
-            elevation: 0,
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12.0),
-            ),
-          ),
-          child: const Text(
-            'Create Account',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
+        AppButton(
+          text: 'Create Account',
+          height: 54,
+          isLoading: _isSubmitting,
+          onPressed: _acceptedTerms ? _handleSignUp : null,
         ),
 
         const SizedBox(height: 32),

@@ -98,12 +98,20 @@ class AuthService {
     throw Exception(message ?? 'Invalid email or password');
   }
 
-  Future<void> register(String username, String email, String password) async {
+  Future<void> register(
+    String username,
+    String email,
+    String password, {
+    required DateTime termsAcceptedAt,
+    required String termsVersion,
+  }) async {
     if (_inDemoSession) await logout();
     final response = await _apiService.post('/auth/register', {
       'username': username,
       'email': email,
       'password': password,
+      'terms_accepted_at': termsAcceptedAt.toUtc().toIso8601String(),
+      'terms_version': termsVersion,
     });
 
     if (response.statusCode == 201) {
