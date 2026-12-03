@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/main.dart';
+import 'package:mobile_app/screens/app/home/index.dart';
 import 'package:mobile_app/screens/app/profile/index.dart';
 import 'package:mobile_app/screens/app/social/index.dart';
 import 'package:mobile_app/screens/app/social/user_profile.dart';
@@ -328,8 +330,96 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(UserProfileScreen), findsNothing);
+        expect(find.byType(HomeIndexScreen), findsOneWidget);
         // Restore initial following state
         await UserService().unfollowUser(2);
+      },
+    );
+
+    testWidgets(
+      'blocks Back navigation while a follow request is in flight and pops true once settled',
+      (tester) async {
+        ApiService.mockMode = false;
+        final followCompleter = Completer<http.Response>();
+        final client = MockClient((request) async {
+          if (request.url.path == '/users/2' && request.method == 'GET') {
+            return http.Response(
+              json.encode({
+                'id': 2,
+                'username': 'Camille.B',
+                'role': 'student',
+                'created_at': '2026-01-01T00:00:00Z',
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/users/1/following') {
+            return http.Response(
+              json.encode({'data': []}),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/users/2/follow' &&
+              request.method == 'POST') {
+            return followCompleter.future;
+          }
+          return http.Response('{}', 404);
+        });
+
+        Object? popResult;
+        await http.runWithClient(() async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: ElevatedButton(
+                    onPressed: () async {
+                      popResult = await Navigator.pushNamed(
+                        context,
+                        AppRoutes.userProfilePath(2),
+                      );
+                    },
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+              onGenerateRoute: AppRoutes.generateRoute,
+            ),
+          );
+
+          await tester.tap(find.text('Open'));
+          await tester.pumpAndSettle();
+          expect(find.byType(UserProfileScreen), findsOneWidget);
+
+          // Start Follow request and leave it in flight
+          await tester.tap(find.text('Follow'));
+          await tester.pump();
+
+          // Both in-app Back and system Back are blocked until request finishes
+          await tester.tap(find.byTooltip('Back'));
+          await tester.pump();
+          await tester.binding.handlePopRoute();
+          await tester.pump();
+          expect(find.byType(UserProfileScreen), findsOneWidget);
+          expect(popResult, isNull);
+
+          // Finish Follow request -> Back now pops with true
+          followCompleter.complete(
+            http.Response(
+              json.encode({'message': 'Followed user'}),
+              201,
+              headers: {'content-type': 'application/json'},
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byTooltip('Back'));
+          await tester.pumpAndSettle();
+          expect(find.byType(UserProfileScreen), findsNothing);
+          expect(popResult, isTrue);
+        }, () => client);
       },
     );
 

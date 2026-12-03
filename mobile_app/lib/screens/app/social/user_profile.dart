@@ -118,10 +118,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         _isRequestInFlight) {
       return;
     }
-    setState(() {
-      _isFollowLoading = true;
-      _followChanged = true;
-    });
+    setState(() => _isFollowLoading = true);
 
     try {
       if (wasFollowing) {
@@ -132,6 +129,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       if (!mounted) return;
       setState(() {
         _isFollowing = !wasFollowing;
+        _followChanged = true;
         _isFollowLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -148,6 +146,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       if (!mounted) return;
       setState(() {
         _isFollowing = reconciled;
+        if (reconciled != wasFollowing) _followChanged = true;
         _isFollowLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -159,6 +158,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   void _handleBack() {
+    if (_isFollowLoading) return;
     if (Navigator.canPop(context)) {
       Navigator.pop(context, _followChanged);
     } else {
@@ -169,7 +169,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !_followChanged,
+      canPop: !_followChanged && !_isFollowLoading,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _handleBack();
       },
@@ -184,7 +184,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   color: AppColors.textPrimary,
                 ),
                 tooltip: 'Back',
-                onPressed: _handleBack,
+                onPressed: _isFollowLoading ? null : _handleBack,
               ),
               const SizedBox(width: 8),
               const Expanded(
