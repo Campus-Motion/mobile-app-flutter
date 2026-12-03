@@ -6,6 +6,13 @@ import '../models/user.dart';
 import '../models/user_preferences.dart';
 import '../models/health.dart';
 
+class UserNotFoundException implements Exception {
+  const UserNotFoundException();
+
+  @override
+  String toString() => 'User not found';
+}
+
 class UserService {
   static final UserService _instance = UserService._internal();
   factory UserService() => _instance;
@@ -30,6 +37,8 @@ class UserService {
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
       return User.fromJson(data);
+    } else if (response.statusCode == 404) {
+      throw const UserNotFoundException();
     } else {
       throw Exception('Failed to load user');
     }

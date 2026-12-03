@@ -110,6 +110,7 @@ Every screen is registered in `AppRoutes`:
 | `recordActivity` | `/activity/record` | `ActivityRecordScreen` |
 | `social` | `/social` | `SocialIndexScreen` (Social tab) |
 | `profile` | `/profile` | `ProfileIndexScreen` (Profile tab) |
+| `userProfile` | `/users` (matched as `/users/<id>`) | `UserProfileScreen` (another member's public profile; own ID redirects to `profile`, signed-out links go through `signin`) |
 | `editProfile` | `/profile/edit` | `ProfileEditScreen` |
 | `settings` | `/profile/settings` | `ProfileSettingsScreen` |
 | `changePassword` | `/profile/password` | `ChangePasswordScreen` |

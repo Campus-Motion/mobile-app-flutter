@@ -9,12 +9,18 @@ import 'package:mobile_app/widgets/app_button.dart';
 /// [ApiService.isDemoModeAvailable], so release builds never show it.
 class DemoModeButton extends StatelessWidget {
   final double? width;
+  final String? postAuthRoute;
 
   /// Overrides the build mode so tests can exercise the release case.
   @visibleForTesting
   final bool debugBuild;
 
-  const DemoModeButton({super.key, this.width, this.debugBuild = kDebugMode});
+  const DemoModeButton({
+    super.key,
+    this.width,
+    this.postAuthRoute,
+    this.debugBuild = kDebugMode,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +37,11 @@ class DemoModeButton extends StatelessWidget {
         onPressed: () async {
           await AuthService().enterDemoMode();
           if (!context.mounted) return;
-          Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+          Navigator.pushNamedAndRemoveUntil(
+            context,
+            postAuthRoute ?? AppRoutes.dashboard,
+            (route) => false,
+          );
         },
       ),
     );

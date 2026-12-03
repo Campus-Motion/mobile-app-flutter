@@ -7,7 +7,9 @@ import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key});
+  final String? postAuthRoute;
+
+  const SignInScreen({super.key, this.postAuthRoute});
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -52,7 +54,11 @@ class _SignInScreenState extends State<SignInScreen> {
       await AuthService().login(email, password);
       if (mounted) {
         Navigator.pop(context); // Dismiss loading dialog
-        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          widget.postAuthRoute ?? AppRoutes.dashboard,
+          (route) => false,
+        );
       }
     } catch (error) {
       if (mounted) {
@@ -180,7 +186,7 @@ class _SignInScreenState extends State<SignInScreen> {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
         ),
-        const DemoModeButton(),
+        DemoModeButton(postAuthRoute: widget.postAuthRoute),
         const SizedBox(height: 32),
 
         Row(
@@ -191,7 +197,11 @@ class _SignInScreenState extends State<SignInScreen> {
               style: TextStyle(color: Colors.grey, fontSize: 15),
             ),
             GestureDetector(
-              onTap: () => Navigator.pushNamed(context, AppRoutes.signup),
+              onTap: () => Navigator.pushNamed(
+                context,
+                AppRoutes.signup,
+                arguments: widget.postAuthRoute,
+              ),
               child: const Text(
                 "Sign up",
                 style: TextStyle(

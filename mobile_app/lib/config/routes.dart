@@ -11,9 +11,12 @@ import 'package:mobile_app/screens/app/profile/edit.dart';
 import 'package:mobile_app/screens/app/profile/index.dart';
 import 'package:mobile_app/screens/app/profile/settings.dart';
 import 'package:mobile_app/screens/app/social/index.dart';
+import 'package:mobile_app/screens/app/social/user_profile.dart';
 import 'package:mobile_app/screens/auth/sign_in.dart';
 import 'package:mobile_app/screens/auth/sign_up.dart';
 import 'package:mobile_app/screens/auth/welcome.dart';
+import 'package:mobile_app/services/api_service.dart';
+import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 
@@ -28,12 +31,54 @@ class AppRoutes {
   static const String recordActivity = '/activity/record';
   static const String social = '/social';
   static const String profile = '/profile';
+  static const String userProfile = '/users';
   static const String editProfile = '/profile/edit';
   static const String settings = '/profile/settings';
   static const String changePassword = '/profile/password';
   static const String eventDetails = '/events/details';
   static const String activityDetails = '/activities/details';
   static const String heatmaps = '/heatmaps';
+
+  /// Builds the app route path for a member profile (`/users/<id>`).
+  static String userProfilePath(int userId) => '$userProfile/$userId';
+
+  static List<String>? _parseUserProfileSegments(String? routeName) {
+    if (routeName == null || routeName.isEmpty) return null;
+    final uri = Uri.tryParse(routeName);
+    if (uri == null) return null;
+    try {
+      final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+      if (segments.isEmpty ||
+          segments.first != 'users' ||
+          segments.length > 2) {
+        return null;
+      }
+      return segments;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Returns true when [routeName] targets `/users` or `/users/<segment>`.
+  static bool isUserProfileRoute(String? routeName) =>
+      _parseUserProfileSegments(routeName) != null;
+
+  /// Extracts a positive member ID from `/users/<id>`, or null if invalid.
+  static int? parseUserProfileId(String? routeName) {
+    final segments = _parseUserProfileSegments(routeName);
+    if (segments == null || segments.length != 2) return null;
+    final parsed = int.tryParse(segments[1]);
+    return (parsed != null && parsed > 0) ? parsed : null;
+  }
+
+  static String? _validatedPostAuthRoute(Object? arg) {
+    if (arg is String && isUserProfileRoute(arg)) return arg;
+    return null;
+  }
+
+  static List<Route<dynamic>> generateInitialRoutes(String initialRouteName) {
+    return [generateRoute(RouteSettings(name: initialRouteName))];
+  }
 
   static String tabRoute(int index) {
     switch (index) {
@@ -51,13 +96,50 @@ class AppRoutes {
   }
 
   static Route<dynamic> generateRoute(RouteSettings routeSettings) {
-    switch (routeSettings.name) {
+    final routeName = routeSettings.name;
+    if (isUserProfileRoute(routeName)) {
+      final isSignedIn =
+          ApiService().isAuthenticated || AuthService().currentUser != null;
+      final userId = parseUserProfileId(routeName);
+
+      if (!isSignedIn) {
+        final targetRoute = userId != null
+            ? userProfilePath(userId)
+            : (routeName ?? userProfile);
+        return MaterialPageRoute(
+          builder: (_) => SignInScreen(postAuthRoute: targetRoute),
+          settings: const RouteSettings(name: signin),
+        );
+      }
+
+      if (userId != null && AuthService().currentUser?.id == userId) {
+        return MaterialPageRoute(
+          builder: (_) => const ProfileIndexScreen(),
+          settings: const RouteSettings(name: profile),
+        );
+      }
+
+      return MaterialPageRoute(
+        builder: (_) => UserProfileScreen(userId: userId),
+        settings: routeSettings,
+      );
+    }
+
+    switch (routeName) {
       case login:
         return MaterialPageRoute(builder: (_) => const WelcomeScreen());
       case signup:
-        return MaterialPageRoute(builder: (_) => const SignUpScreen());
+        final postAuthRoute = _validatedPostAuthRoute(routeSettings.arguments);
+        return MaterialPageRoute(
+          builder: (_) => SignUpScreen(postAuthRoute: postAuthRoute),
+          settings: routeSettings,
+        );
       case signin:
-        return MaterialPageRoute(builder: (_) => const SignInScreen());
+        final postAuthRoute = _validatedPostAuthRoute(routeSettings.arguments);
+        return MaterialPageRoute(
+          builder: (_) => SignInScreen(postAuthRoute: postAuthRoute),
+          settings: routeSettings,
+        );
       case dashboard:
         return MaterialPageRoute(builder: (_) => const HomeIndexScreen());
       case trail:

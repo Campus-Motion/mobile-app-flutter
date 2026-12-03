@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/config/routes.dart';
+import 'package:mobile_app/main.dart';
 import 'package:mobile_app/screens/app/activity/details.dart';
 import 'package:mobile_app/screens/app/activity/index.dart';
 import 'package:mobile_app/screens/app/activity/record.dart';
@@ -12,6 +13,7 @@ import 'package:mobile_app/screens/app/profile/edit.dart';
 import 'package:mobile_app/screens/app/profile/index.dart';
 import 'package:mobile_app/screens/app/profile/settings.dart';
 import 'package:mobile_app/screens/app/social/index.dart';
+import 'package:mobile_app/screens/app/social/user_profile.dart';
 import 'package:mobile_app/screens/auth/sign_in.dart';
 import 'package:mobile_app/screens/auth/sign_up.dart';
 import 'package:mobile_app/screens/auth/welcome.dart';
@@ -25,7 +27,8 @@ void main() {
     await AuthService().enterDemoMode();
   });
 
-  tearDown(() {
+  tearDown(() async {
+    await AuthService().logout();
     ApiService.mockMode = false;
   });
 
@@ -39,6 +42,7 @@ void main() {
       AppRoutes.recordActivity: ActivityRecordScreen,
       AppRoutes.social: SocialIndexScreen,
       AppRoutes.profile: ProfileIndexScreen,
+      AppRoutes.userProfile: UserProfileScreen,
       AppRoutes.editProfile: ProfileEditScreen,
       AppRoutes.settings: ProfileSettingsScreen,
       AppRoutes.changePassword: ChangePasswordScreen,
@@ -106,6 +110,105 @@ void main() {
         expect(find.byType(HomeIndexScreen), findsOneWidget);
       },
     );
+
+    test(
+      'parses /users/<id> routes and handles malformed percent-encoding',
+      () {
+        expect(AppRoutes.isUserProfileRoute('/users/2'), isTrue);
+        expect(AppRoutes.isUserProfileRoute('/users/2/'), isTrue);
+        expect(AppRoutes.isUserProfileRoute('/users/2?ref=share'), isTrue);
+        expect(AppRoutes.isUserProfileRoute('/users/%FF'), isFalse);
+        expect(AppRoutes.parseUserProfileId('/users/2'), 2);
+        expect(AppRoutes.parseUserProfileId('/users/2/'), 2);
+        expect(AppRoutes.parseUserProfileId('/users/2?ref=share'), 2);
+        expect(AppRoutes.parseUserProfileId('/users/abc'), isNull);
+        expect(AppRoutes.parseUserProfileId('/users/0'), isNull);
+        expect(AppRoutes.parseUserProfileId('/users/%FF'), isNull);
+        expect(AppRoutes.userProfilePath(2), '/users/2');
+      },
+    );
+
+    test(
+      'resolves /users/<id> for another user, own user, and signed out without global state',
+      () async {
+        final context = _DummyBuildContext();
+
+        // Another member (user 2) while signed in as user 1
+        final otherRoute =
+            AppRoutes.generateRoute(const RouteSettings(name: '/users/2'))
+                as MaterialPageRoute<dynamic>;
+        final otherWidget = otherRoute.builder(context);
+        expect(otherWidget, isA<UserProfileScreen>());
+        expect((otherWidget as UserProfileScreen).userId, 2);
+
+        // Own link (user 1) redirects to ProfileIndexScreen
+        final ownRoute =
+            AppRoutes.generateRoute(const RouteSettings(name: '/users/1'))
+                as MaterialPageRoute<dynamic>;
+        expect(ownRoute.builder(context), isA<ProfileIndexScreen>());
+
+        // Signed out redirects to SignInScreen with postAuthRoute bound locally
+        await AuthService().logout();
+        final signedOutRoute =
+            AppRoutes.generateRoute(const RouteSettings(name: '/users/2'))
+                as MaterialPageRoute<dynamic>;
+        final signInWidget = signedOutRoute.builder(context);
+        expect(signInWidget, isA<SignInScreen>());
+        expect((signInWidget as SignInScreen).postAuthRoute, '/users/2');
+
+        // A separate direct SignInScreen does not inherit the earlier link
+        final plainSignInRoute =
+            AppRoutes.generateRoute(const RouteSettings(name: AppRoutes.signin))
+                as MaterialPageRoute<dynamic>;
+        final plainSignIn = plainSignInRoute.builder(context) as SignInScreen;
+        expect(plainSignIn.postAuthRoute, isNull);
+
+        // SignUpScreen accepts only validated user-profile postAuthRoute args
+        final signUpWithProfile =
+            AppRoutes.generateRoute(
+                  const RouteSettings(
+                    name: AppRoutes.signup,
+                    arguments: '/users/2',
+                  ),
+                )
+                as MaterialPageRoute<dynamic>;
+        expect(
+          (signUpWithProfile.builder(context) as SignUpScreen).postAuthRoute,
+          '/users/2',
+        );
+
+        final signUpWithOther =
+            AppRoutes.generateRoute(
+                  const RouteSettings(
+                    name: AppRoutes.signup,
+                    arguments: '/settings',
+                  ),
+                )
+                as MaterialPageRoute<dynamic>;
+        expect(
+          (signUpWithOther.builder(context) as SignUpScreen).postAuthRoute,
+          isNull,
+        );
+      },
+    );
+
+    test(
+      'resolveInitialRoute handles malformed percent-encoded profile route',
+      () async {
+        await AuthService().logout();
+        final route = await resolveInitialRoute(requestedRoute: '/users/%FF');
+        expect(route, AppRoutes.login);
+      },
+    );
+
+    testWidgets('MyApp preserves a non-dashboard initialRoute when signed in', (
+      tester,
+    ) async {
+      await tester.pumpWidget(const MyApp(initialRoute: AppRoutes.profile));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ProfileIndexScreen), findsOneWidget);
+    });
   });
 }
 
