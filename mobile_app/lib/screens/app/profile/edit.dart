@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/constants/colors.dart';
+import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/models/user.dart';
 import 'package:mobile_app/models/user_preferences.dart';
@@ -139,7 +140,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         _isLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load profile data: $e')),
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(e, action: 'Could not load your profile'),
+          ),
+        ),
       );
     }
   }
@@ -202,7 +207,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       if (_hasHealthConsent) {
         final born = HealthData.normalizeDate(_bornController.text);
         if (born == null) {
-          throw const FormatException('Date of birth is required');
+          throw const UserFacingException('Date of birth is required');
         }
         final weight = double.tryParse(_weightController.text);
         final height = double.tryParse(_heightController.text);
@@ -241,9 +246,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     } catch (e) {
       if (mounted) {
         Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed to save profile: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, action: 'Could not save your profile'),
+            ),
+          ),
+        );
       }
     }
   }
