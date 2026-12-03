@@ -308,6 +308,31 @@ void main() {
       },
     );
 
+    testWidgets(
+      'system Back on a root profile route falls back to dashboard after follow change',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            initialRoute: '/users/2',
+            onGenerateInitialRoutes: AppRoutes.generateInitialRoutes,
+            onGenerateRoute: AppRoutes.generateRoute,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Follow'));
+        await tester.pumpAndSettle();
+
+        // Simulate system Back when UserProfileScreen is the root route
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(UserProfileScreen), findsNothing);
+        // Restore initial following state
+        await UserService().unfollowUser(2);
+      },
+    );
+
     testWidgets('redirects to own profile when opening own user ID', (
       tester,
     ) async {

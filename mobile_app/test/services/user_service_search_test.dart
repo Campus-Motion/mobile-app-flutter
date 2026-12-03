@@ -10,6 +10,13 @@ void main() {
   tearDown(() => ApiService.mockMode = false);
 
   group('UserService.getUser', () {
+    test('keeps unfollowed initial member reachable via getUser', () async {
+      await UserService().unfollowUser(4);
+      final user = await UserService().getUser(4);
+      expect(user.username, 'Sarah.L');
+      await UserService().followUser(4);
+    });
+
     test('returns public fields only for a known member', () async {
       final user = await UserService().getUser(2);
       expect(user.id, 2);

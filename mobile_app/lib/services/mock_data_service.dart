@@ -8,7 +8,9 @@ import 'fit_decoder.dart';
 class MockDataService {
   static final MockDataService _instance = MockDataService._internal();
   factory MockDataService() => _instance;
-  MockDataService._internal();
+  MockDataService._internal() {
+    _mockUsers = [..._mockFollowers, ..._mockFollowing];
+  }
 
   /// Token returned by the mock login. Older demo sessions also stored it, so
   /// [AuthService] must not send it to the real API after a restart.
@@ -719,12 +721,9 @@ class MockDataService {
     },
   ];
 
-  // Snapshot of initial social members so unfollowing one does not erase them
-  // from GET /users/{id} or a subsequent re-follow.
-  late final List<Map<String, dynamic>> _mockUsers = [
-    ..._mockFollowers,
-    ..._mockFollowing,
-  ];
+  // Initialized eagerly in the constructor so unfollowing a member before the
+  // first GET /users/{id} call does not erase them from the directory.
+  late final List<Map<String, dynamic>> _mockUsers;
 
   final Map<int, List<Map<String, dynamic>>> _mockEventParticipants = {
     101: [

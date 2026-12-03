@@ -57,7 +57,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Future<void> _loadProfile() async {
-    if (_isRequestInFlight) return;
+    if (_isRequestInFlight || _isFollowLoading) return;
     final targetId = widget.userId;
     if (targetId == null || targetId <= 0) {
       setState(() => _state = _ProfileState.notFound);
@@ -97,13 +97,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   Future<void> _refreshFollowStatus() async {
     final user = _user;
-    if (user == null || _isFollowLoading) return;
+    if (user == null || _isFollowLoading || _isRequestInFlight) return;
     setState(() => _isFollowLoading = true);
 
     final following = await _fetchIsFollowing(user.id);
     if (!mounted) return;
     setState(() {
       _isFollowing = following;
+      if (following != null) _followChanged = true;
       _isFollowLoading = false;
     });
   }
@@ -111,8 +112,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   Future<void> _toggleFollow() async {
     final user = _user;
     final wasFollowing = _isFollowing;
-    if (user == null || wasFollowing == null || _isFollowLoading) return;
-    setState(() => _isFollowLoading = true);
+    if (user == null ||
+        wasFollowing == null ||
+        _isFollowLoading ||
+        _isRequestInFlight) {
+      return;
+    }
+    setState(() {
+      _isFollowLoading = true;
+      _followChanged = true;
+    });
 
     try {
       if (wasFollowing) {
@@ -123,7 +132,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       if (!mounted) return;
       setState(() {
         _isFollowing = !wasFollowing;
-        _followChanged = true;
         _isFollowLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -140,9 +148,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       if (!mounted) return;
       setState(() {
         _isFollowing = reconciled;
-        if (reconciled != null && reconciled != wasFollowing) {
-          _followChanged = true;
-        }
         _isFollowLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -166,7 +171,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     return PopScope(
       canPop: !_followChanged,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) Navigator.pop(context, true);
+        if (!didPop) _handleBack();
       },
       child: MasterContainer(
         onRefresh: _loadProfile,
