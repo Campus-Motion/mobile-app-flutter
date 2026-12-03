@@ -864,7 +864,7 @@ class _MapTileLayer extends StatefulWidget {
   final TileProvider? externalTileProvider;
   final bool useTestTiles;
   final ErrorTileCallBack? errorTileCallback;
-  final VoidCallback? onTileLoadSuccess;
+  final ValueChanged<DateTime>? onTileLoadSuccess;
 
   const _MapTileLayer({
     super.key,
@@ -882,6 +882,9 @@ class _MapTileLayer extends StatefulWidget {
 
 class _MapTileLayerState extends State<_MapTileLayer> {
   TileProvider? _ownedProvider;
+  final Expando<DateTime> _lastReportedFinish = Expando<DateTime>(
+    'lastReportedTileFinish',
+  );
 
   TileProvider _resolveProvider() {
     if (widget.externalTileProvider != null) {
@@ -925,8 +928,12 @@ class _MapTileLayerState extends State<_MapTileLayer> {
               listenable: tile,
               child: tileWidget,
               builder: (context, child) {
-                if (tile.loadFinishedAt != null && !tile.loadError) {
-                  widget.onTileLoadSuccess!();
+                final finishedAt = tile.loadFinishedAt;
+                if (finishedAt != null &&
+                    !tile.loadError &&
+                    _lastReportedFinish[tile] != finishedAt) {
+                  _lastReportedFinish[tile] = finishedAt;
+                  widget.onTileLoadSuccess!(finishedAt);
                 }
                 return child!;
               },
@@ -942,7 +949,10 @@ class _RouteMapState extends State<RouteMap> {
   List<Polyline> _polylines = const [];
   List<Marker> _markers = const [];
   List<LatLng> _allPoints = const [];
-  bool _tileLoadFailed = false;
+  bool _inlineTileLoadFailed = false;
+  DateTime? _inlineTileFailedAt;
+  bool _fullscreenTileLoadFailed = false;
+  DateTime? _fullscreenTileFailedAt;
   int _tileConfigGeneration = 0;
   VoidCallback? _refreshFullscreenDialog;
   VoidCallback? _closeFullscreenDialog;
@@ -964,14 +974,21 @@ class _RouteMapState extends State<RouteMap> {
     super.dispose();
   }
 
+  void _resetTileFailureState() {
+    _tileConfigGeneration++;
+    _inlineTileLoadFailed = false;
+    _inlineTileFailedAt = null;
+    _fullscreenTileLoadFailed = false;
+    _fullscreenTileFailedAt = null;
+  }
+
   @override
   void didUpdateWidget(covariant RouteMap oldWidget) {
     super.didUpdateWidget(oldWidget);
     final apiKeyChanged = oldWidget.mapTilerApiKey != widget.mapTilerApiKey;
     final tileProviderChanged = oldWidget.tileProvider != widget.tileProvider;
     if (apiKeyChanged || tileProviderChanged) {
-      _tileConfigGeneration++;
-      _tileLoadFailed = false;
+      _resetTileFailureState();
     }
     final mapDataChanged =
         oldWidget.routeColor != widget.routeColor ||
@@ -1026,38 +1043,76 @@ class _RouteMapState extends State<RouteMap> {
     );
   }
 
-  void _handleTileLoadError(
-    int generation,
-    TileImage tile,
-    Object error,
-    StackTrace? stackTrace,
-  ) {
-    if (!mounted || generation != _tileConfigGeneration || _tileLoadFailed) {
+  void _handleTileLoadError(int generation, {required bool isFullscreen}) {
+    if (!mounted || generation != _tileConfigGeneration) {
       return;
     }
+    final failedAt = DateTime.now();
+    if (isFullscreen) {
+      _fullscreenTileFailedAt = failedAt;
+      if (_fullscreenTileLoadFailed) return;
+    } else {
+      _inlineTileFailedAt = failedAt;
+      if (_inlineTileLoadFailed) return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || generation != _tileConfigGeneration || _tileLoadFailed) {
+      if (!mounted || generation != _tileConfigGeneration) {
         return;
       }
-      setState(() {
-        _tileLoadFailed = true;
-      });
-      _refreshFullscreenDialog?.call();
+      if (isFullscreen) {
+        if (_fullscreenTileFailedAt != failedAt || _fullscreenTileLoadFailed) {
+          return;
+        }
+        _fullscreenTileLoadFailed = true;
+        _refreshFullscreenDialog?.call();
+      } else {
+        if (_inlineTileFailedAt != failedAt || _inlineTileLoadFailed) {
+          return;
+        }
+        setState(() {
+          _inlineTileLoadFailed = true;
+        });
+      }
     });
   }
 
-  void _handleTileLoadSuccess(int generation) {
-    if (!mounted || generation != _tileConfigGeneration || !_tileLoadFailed) {
+  void _handleTileLoadSuccess(
+    int generation,
+    DateTime finishedAt, {
+    required bool isFullscreen,
+  }) {
+    if (!mounted || generation != _tileConfigGeneration) {
       return;
     }
+    final failedAt = isFullscreen
+        ? _fullscreenTileFailedAt
+        : _inlineTileFailedAt;
+    if (failedAt == null || finishedAt.isBefore(failedAt)) {
+      return;
+    }
+    if (isFullscreen) {
+      _fullscreenTileFailedAt = null;
+    } else {
+      _inlineTileFailedAt = null;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || generation != _tileConfigGeneration || !_tileLoadFailed) {
+      if (!mounted || generation != _tileConfigGeneration) {
         return;
       }
-      setState(() {
-        _tileLoadFailed = false;
-      });
-      _refreshFullscreenDialog?.call();
+      if (isFullscreen) {
+        if (_fullscreenTileFailedAt != null || !_fullscreenTileLoadFailed) {
+          return;
+        }
+        _fullscreenTileLoadFailed = false;
+        _refreshFullscreenDialog?.call();
+      } else {
+        if (_inlineTileFailedAt != null || !_inlineTileLoadFailed) {
+          return;
+        }
+        setState(() {
+          _inlineTileLoadFailed = false;
+        });
+      }
     });
   }
 
@@ -1313,8 +1368,7 @@ class _RouteMapState extends State<RouteMap> {
     if (!mounted || _selectedStyle == style) return;
     setState(() {
       _selectedStyle = style;
-      _tileConfigGeneration++;
-      _tileLoadFailed = false;
+      _resetTileFailureState();
     });
   }
 
@@ -1325,6 +1379,7 @@ class _RouteMapState extends State<RouteMap> {
     required String apiKey,
     required _MapBaseStyle style,
     required bool interactive,
+    required bool isFullscreen,
     required _HeatmapRasterResult? heatmapRaster,
     required List<Polyline> polylines,
     required List<Marker> markers,
@@ -1348,9 +1403,13 @@ class _RouteMapState extends State<RouteMap> {
             apiKey: apiKey,
             externalTileProvider: externalTileProvider,
             useTestTiles: _isTestBinding,
-            errorTileCallback: (tile, error, stackTrace) =>
-                _handleTileLoadError(generation, tile, error, stackTrace),
-            onTileLoadSuccess: () => _handleTileLoadSuccess(generation),
+            errorTileCallback: (_, _, _) =>
+                _handleTileLoadError(generation, isFullscreen: isFullscreen),
+            onTileLoadSuccess: (finishedAt) => _handleTileLoadSuccess(
+              generation,
+              finishedAt,
+              isFullscreen: isFullscreen,
+            ),
           ),
         if (heatmapRaster != null)
           OverlayImageLayer(
@@ -1707,11 +1766,15 @@ class _RouteMapState extends State<RouteMap> {
   );
 
   void _openFullscreenMap(BuildContext context) {
+    _fullscreenTileLoadFailed = false;
+    _fullscreenTileFailedAt = null;
     showDialog<void>(
       context: context,
       useSafeArea: false,
       barrierColor: AppColors.background,
       builder: (dialogContext) {
+        final fullscreenRoute = ModalRoute.of(dialogContext);
+        final navigator = Navigator.of(dialogContext);
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) {
             _refreshFullscreenDialog = () {
@@ -1720,9 +1783,10 @@ class _RouteMapState extends State<RouteMap> {
               }
             };
             _closeFullscreenDialog = () {
-              if (dialogContext.mounted &&
-                  Navigator.of(dialogContext).canPop()) {
-                Navigator.of(dialogContext).pop();
+              if (fullscreenRoute != null &&
+                  fullscreenRoute.isActive &&
+                  navigator.mounted) {
+                navigator.removeRoute(fullscreenRoute);
               }
             };
             final hasMapData = mounted && _allPoints.isNotEmpty;
@@ -1745,6 +1809,7 @@ class _RouteMapState extends State<RouteMap> {
                                 apiKey: _resolvedApiKey,
                                 style: _selectedStyle,
                                 interactive: true,
+                                isFullscreen: true,
                                 heatmapRaster: heatmapRaster,
                                 polylines: _polylines,
                                 markers: _markers,
@@ -1801,7 +1866,7 @@ class _RouteMapState extends State<RouteMap> {
                                 dialogContext,
                                 _selectedStyle,
                                 showTileLayer: showTileLayer,
-                                tileLoadFailed: _tileLoadFailed,
+                                tileLoadFailed: _fullscreenTileLoadFailed,
                               ),
                               if (singleAnalysis != null &&
                                   singleAnalysis.records.length > 1)
@@ -1822,6 +1887,8 @@ class _RouteMapState extends State<RouteMap> {
     ).whenComplete(() {
       _refreshFullscreenDialog = null;
       _closeFullscreenDialog = null;
+      _fullscreenTileLoadFailed = false;
+      _fullscreenTileFailedAt = null;
     });
   }
 
@@ -1865,6 +1932,7 @@ class _RouteMapState extends State<RouteMap> {
                   apiKey: _resolvedApiKey,
                   style: _selectedStyle,
                   interactive: widget.interactive,
+                  isFullscreen: false,
                   heatmapRaster: heatmapRaster,
                   polylines: polylines,
                   markers: markers,
@@ -1911,7 +1979,7 @@ class _RouteMapState extends State<RouteMap> {
                       context,
                       _selectedStyle,
                       showTileLayer: showTileLayer,
-                      tileLoadFailed: _tileLoadFailed,
+                      tileLoadFailed: _inlineTileLoadFailed,
                     ),
                   ),
                 ),

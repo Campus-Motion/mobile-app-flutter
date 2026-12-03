@@ -541,6 +541,43 @@ void main() {
     );
 
     testWidgets(
+      'keeps tile error badge when previously loaded tiles remain visible during a later failure',
+      (tester) async {
+        final waypoints = [
+          Waypoint(
+            id: 1,
+            sequenceOrder: 0,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 0),
+            latitude: 46.52,
+            longitude: 6.57,
+          ),
+        ];
+        final provider = _FailingTileProvider()..shouldFail = false;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: RouteMap(
+                waypoints: waypoints,
+                tileProvider: provider,
+                mapTilerApiKey: 'demo-key',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Map tiles could not be loaded'), findsNothing);
+
+        // Fail newly requested tiles while previously loaded tiles stay in view.
+        provider.shouldFail = true;
+        await tester.drag(find.byType(FlutterMap), const Offset(300, 0));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Map tiles could not be loaded'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'closes open fullscreen dialog cleanly when host RouteMap is disposed',
       (tester) async {
         final waypoints = [
@@ -585,6 +622,69 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byIcon(Icons.fullscreen_exit), findsNothing);
+        expect(find.text('Host removed'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'removes fullscreen route by identity when attribution dialog is open above it',
+      (tester) async {
+        final waypoints = [
+          Waypoint(
+            id: 1,
+            sequenceOrder: 0,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 0),
+            latitude: 46.52,
+            longitude: 6.57,
+          ),
+        ];
+        var showMap = true;
+        late StateSetter setHostState;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  setHostState = setState;
+                  return showMap
+                      ? RouteMap(
+                          waypoints: waypoints,
+                          tileProvider: FakeTileProvider(),
+                          mapTilerApiKey: 'demo-key',
+                        )
+                      : const Text('Host removed');
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byIcon(Icons.fullscreen));
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.fullscreen_exit), findsOneWidget);
+
+        // Open attribution dialog above the fullscreen route.
+        await tester.tap(
+          find.text('© MapTiler © OpenStreetMap contributors').last,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Map attribution'), findsOneWidget);
+
+        // Disposing host removes only the fullscreen route, leaving attribution intact.
+        setHostState(() {
+          showMap = false;
+        });
+        await tester.pumpAndSettle();
+
+        expect(find.byIcon(Icons.fullscreen_exit), findsNothing);
+        expect(find.text('Map attribution'), findsOneWidget);
+
+        await tester.tap(find.text('Close'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Map attribution'), findsNothing);
         expect(find.text('Host removed'), findsOneWidget);
       },
     );
