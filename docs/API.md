@@ -30,7 +30,7 @@ List endpoints accept optional pagination and filter parameters, for example `GE
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/auth/register` | Create an account (`username`, `email`, `password`). |
+| POST | `/auth/register` | Create an account (`username`, `email`, `password`, `terms_accepted_at` in UTC ISO 8601, `terms_version`). |
 | POST | `/auth/login` | Sign in; returns the access token. |
 | POST | `/auth/logout` | Invalidate the session. |
 | PUT | `/auth/password` | Change password (current and new password). |
