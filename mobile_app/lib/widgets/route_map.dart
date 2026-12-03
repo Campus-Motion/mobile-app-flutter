@@ -1150,10 +1150,12 @@ class _RouteMapState extends State<RouteMap> {
     return true;
   }
 
-  /// Start badge on the first point and finish badge on the last one.
+  /// Start badge on the first point and finish badge on the last one. A loop
+  /// that ends where it started only gets the start badge, which the finish
+  /// badge would otherwise cover.
   static List<Marker> _endpointMarkers(List<LatLng> points) => [
     _endpointMarker(points.first, AppColors.paceFast, Icons.play_arrow),
-    if (points.length > 1)
+    if (points.last != points.first)
       _endpointMarker(points.last, AppColors.paceSlow, Icons.flag),
   ];
 
