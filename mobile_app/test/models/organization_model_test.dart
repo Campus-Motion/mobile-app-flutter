@@ -65,7 +65,7 @@ void main() {
         isOrganizer: true,
       );
 
-      expect(proposal.toJson(), {
+      expect(proposal.toRequestJson(), {
         'club_name': 'Dorigny Cycling Club',
         'strava_url': 'https://www.strava.com/clubs/dorigny-cc',
         'description': '',
@@ -87,6 +87,11 @@ void main() {
       expect(proposal.status, ProposalStatus.rejected);
       expect(proposal.rejectionReason, 'No public Strava page.');
       expect(proposal.submittedAt.toUtc(), DateTime.utc(2026, 12, 1, 9, 30));
+      expect(proposal.toJson(), containsPair('status', 'rejected'));
+      expect(
+        proposal.toJson(),
+        containsPair('submitted_at', '2026-12-01T09:30:00.000Z'),
+      );
     });
   });
 

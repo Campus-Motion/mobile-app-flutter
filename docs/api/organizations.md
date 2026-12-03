@@ -61,7 +61,8 @@ Admin responses also include `is_hidden` (boolean).
   "is_organizer": true,
   "status": "pending",
   "rejection_reason": null,
-  "submitted_at": "2026-12-01T09:30:00Z"
+  "submitted_at": "2026-12-01T09:30:00Z",
+  "submitted_by": 1
 }
 ```
 
@@ -77,7 +78,8 @@ Admin responses also include `is_hidden` (boolean).
 | POST | `/organizations/{id}/followers` | 201 `{ "follower_count": 43 }` | 404, 409 already following |
 | DELETE | `/organizations/{id}/followers` | 200 `{ "follower_count": 42 }` | 404 unknown or not following. Works on a paused organization, so a user can always unfollow. |
 | GET | `/users/me/organizations` | 200, the organizations the user follows, paused ones included (with their `status`), so the data export is complete | |
-| POST | `/organization-proposals` | 201, the proposal (`status: pending`) | 400 missing field or consent, 409 the club is already proposed or a partner |
+| GET | `/users/me/organization-proposals` | 200, the proposals the user submitted, for the data export | |
+| POST | `/organization-proposals` | 201, the proposal (`status: pending`) | 400 missing or non-text field, or no consent, 409 the club is already proposed or a partner |
 
 `GET /events` gains two query parameters:
 

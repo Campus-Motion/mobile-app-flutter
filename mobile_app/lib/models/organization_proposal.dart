@@ -52,8 +52,8 @@ class OrganizationProposal {
     );
   }
 
-  /// The body of `POST /organization-proposals`.
-  Map<String, dynamic> toJson() {
+  /// The body of `POST /organization-proposals`: the fields the form fills in.
+  Map<String, dynamic> toRequestJson() {
     return {
       'club_name': clubName,
       'strava_url': stravaUrl,
@@ -61,6 +61,17 @@ class OrganizationProposal {
       'contact_name': contactName,
       'contact_email': contactEmail,
       'is_organizer': isOrganizer,
+    };
+  }
+
+  /// The full record, as in the data export.
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      ...toRequestJson(),
+      'status': status.name,
+      'rejection_reason': rejectionReason,
+      'submitted_at': submittedAt.toUtc().toIso8601String(),
     };
   }
 }

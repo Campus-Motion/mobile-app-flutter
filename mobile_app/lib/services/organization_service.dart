@@ -73,12 +73,18 @@ class OrganizationService {
     Organization.fromJson,
   );
 
+  /// The proposals the user submitted, for the data export.
+  Future<List<OrganizationProposal>> getMyProposals() async => _list(
+    await _apiService.get('/users/me/organization-proposals'),
+    OrganizationProposal.fromJson,
+  );
+
   Future<OrganizationProposal> submitProposal(
     OrganizationProposal proposal,
   ) async {
     final response = await _apiService.post(
       '/organization-proposals',
-      proposal.toJson(),
+      proposal.toRequestJson(),
     );
     _check(response, 'send the proposal');
     return OrganizationProposal.fromJson(json.decode(response.body));

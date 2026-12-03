@@ -102,6 +102,7 @@ Partner clubs whose Strava events are relayed into the feed. Full contract, incl
 | POST | `/organizations/{id}/followers` | Follow. |
 | DELETE | `/organizations/{id}/followers` | Unfollow. |
 | GET | `/users/me/organizations` | Organizations the user follows. |
+| GET | `/users/me/organization-proposals` | Proposals the user submitted (data export). |
 | POST | `/organization-proposals` | Propose a club. |
 
 ## Models

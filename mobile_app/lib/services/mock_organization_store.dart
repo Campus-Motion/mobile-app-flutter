@@ -298,6 +298,12 @@ class MockOrganizationStore {
       );
     }
 
+    if (method == 'GET' && path == '/users/me/organization-proposals') {
+      return _list(
+        _proposals.where((p) => p['submitted_by'] == _userId).toList(),
+      );
+    }
+
     if (method == 'POST' && path == '/organization-proposals') {
       return _submitProposal(body);
     }
@@ -360,6 +366,17 @@ class MockOrganizationStore {
   }
 
   http.Response _submitProposal(Map<String, dynamic> body) {
+    for (final key in [
+      'club_name',
+      'strava_url',
+      'description',
+      'contact_name',
+      'contact_email',
+    ]) {
+      if (body[key] != null && body[key] is! String) {
+        return _error('$key must be text', 400);
+      }
+    }
     String field(String key) => (body[key] as String? ?? '').trim();
     const required = [
       'club_name',
@@ -393,6 +410,7 @@ class MockOrganizationStore {
       'status': 'pending',
       'rejection_reason': null,
       'submitted_at': DateTime.now().toUtc().toIso8601String(),
+      'submitted_by': _userId,
     };
     _proposals.add(proposal);
     return _ok(proposal, 201);

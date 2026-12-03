@@ -72,6 +72,17 @@ void main() {
       expect(await service.unfollow(1), 41);
     });
 
+    test('a non-text proposal field is a 400, not a crash', () {
+      final res = mock.handlePost('/organization-proposals', {
+        'club_name': 42,
+        'strava_url': 'https://www.strava.com/clubs/x',
+        'contact_name': 'A',
+        'contact_email': 'a@epfl.ch',
+        'is_organizer': true,
+      });
+      expect(res.statusCode, 400);
+    });
+
     test('relayed events cannot be joined in the app', () {
       expect(mock.handlePost('/events/201/participants', null).statusCode, 409);
       expect(mock.handleDelete('/events/201/participants').statusCode, 409);
@@ -90,6 +101,11 @@ void main() {
         final sent = await service.submitProposal(proposal());
         expect(sent.id, greaterThan(0));
         expect(sent.status, ProposalStatus.pending);
+        final mine = await service.getMyProposals();
+        expect(mine.single.contactEmail, 'alex.martin@epfl.ch');
+        mock.setMockUserProfile(userId: 2);
+        expect(await service.getMyProposals(), isEmpty);
+        mock.setMockUserProfile(userId: 1);
 
         expect(
           service.submitProposal(proposal()),
