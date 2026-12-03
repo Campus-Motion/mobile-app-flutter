@@ -39,6 +39,9 @@ class User {
     };
   }
 
+  /// Backend roles are `user`, `moderator` and `admin` (docs/API.md).
+  bool get isAdmin => role == 'admin';
+
   String? get fullPhotoUrl {
     if (photoUrl == null) return null;
     if (photoUrl!.startsWith('http')) return photoUrl;

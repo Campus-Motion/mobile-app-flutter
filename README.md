@@ -40,6 +40,7 @@ All Flutter commands run from `mobile_app/` (Flutter SDK `3.47.6`, pinned in `mo
 cd mobile_app
 flutter pub get
 flutter run -d chrome --dart-define=MOCK_API=true   # run without the backend
+flutter run -d chrome --dart-define=MOCK_API=true --dart-define=MOCK_ROLE=admin   # same, signed in as an admin
 ```
 
 The checks and builds CI runs on every pull request:

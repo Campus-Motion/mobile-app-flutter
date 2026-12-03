@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/screens/app/activity/details.dart';
+import 'package:mobile_app/screens/app/admin/index.dart';
 import 'package:mobile_app/screens/app/activity/index.dart';
 import 'package:mobile_app/screens/app/activity/record.dart';
 import 'package:mobile_app/screens/app/events/details.dart';
@@ -13,6 +14,7 @@ import 'package:mobile_app/screens/app/social/index.dart';
 import 'package:mobile_app/screens/auth/sign_in.dart';
 import 'package:mobile_app/screens/auth/sign_up.dart';
 import 'package:mobile_app/screens/auth/welcome.dart';
+import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 
@@ -32,6 +34,7 @@ class AppRoutes {
   static const String eventDetails = '/events/details';
   static const String activityDetails = '/activities/details';
   static const String heatmaps = '/heatmaps';
+  static const String admin = '/admin';
 
   static String tabRoute(int index) {
     switch (index) {
@@ -98,19 +101,30 @@ class AppRoutes {
           builder: (_) => const HeatmapScreen(),
           settings: routeSettings,
         );
+      case admin:
+        if (AuthService().currentUser?.isAdmin ?? false) {
+          return MaterialPageRoute(
+            builder: (_) => const AdminIndexScreen(),
+            settings: routeSettings,
+          );
+        }
+        return _errorRoute('You are not authorized to open this page.');
       default:
-        return MaterialPageRoute(
-          builder: (context) => MasterContainer(
-            children: [
-              ErrorState(
-                message: 'No route defined for ${routeSettings.name}',
-                retryLabel: 'Back to dashboard',
-                onRetry: () =>
-                    Navigator.pushReplacementNamed(context, dashboard),
-              ),
-            ],
-          ),
-        );
+        return _errorRoute('No route defined for ${routeSettings.name}');
     }
+  }
+
+  static Route<dynamic> _errorRoute(String message) {
+    return MaterialPageRoute(
+      builder: (context) => MasterContainer(
+        children: [
+          ErrorState(
+            message: message,
+            retryLabel: 'Back to dashboard',
+            onRetry: () => Navigator.pushReplacementNamed(context, dashboard),
+          ),
+        ],
+      ),
+    );
   }
 }

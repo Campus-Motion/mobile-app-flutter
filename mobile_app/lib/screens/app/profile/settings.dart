@@ -415,6 +415,15 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             () => _confirmDeleteAccount(),
           ),
 
+          if (AuthService().currentUser?.isAdmin ?? false) ...[
+            _buildSectionHeader('Administration'),
+            _buildListTile(
+              'Admin tools',
+              Icons.admin_panel_settings_outlined,
+              () => Navigator.pushNamed(context, AppRoutes.admin),
+            ),
+          ],
+
           const SizedBox(height: 40),
 
           // Logout Button

@@ -1,0 +1,80 @@
+/// A partner club whose Strava events are relayed into Campus Motion.
+/// Contract: docs/api/organizations.md.
+enum OrganizationStatus {
+  pending,
+  active,
+  paused;
+
+  static OrganizationStatus fromJson(Object? value) =>
+      OrganizationStatus.values.firstWhere(
+        (s) => s.name == value,
+        orElse: () => OrganizationStatus.active,
+      );
+}
+
+class Organization {
+  final int id;
+  final String name;
+  final String description;
+  final String? logoUrl;
+  final String? stravaClubId;
+  final String? stravaUrl;
+  final List<String> sportTypes;
+  final String? city;
+  final int followerCount;
+  final bool isFollowed;
+  final OrganizationStatus status;
+
+  const Organization({
+    required this.id,
+    required this.name,
+    this.description = '',
+    this.logoUrl,
+    this.stravaClubId,
+    this.stravaUrl,
+    this.sportTypes = const [],
+    this.city,
+    this.followerCount = 0,
+    this.isFollowed = false,
+    this.status = OrganizationStatus.active,
+  });
+
+  factory Organization.fromJson(Map<String, dynamic> json) {
+    return Organization(
+      id: json['id'] as int? ?? 0,
+      name: json['name'] as String? ?? '',
+      description: json['description'] as String? ?? '',
+      logoUrl: json['logo_url'] as String?,
+      stravaClubId: json['strava_club_id']?.toString(),
+      stravaUrl: json['strava_url'] as String?,
+      sportTypes: (json['sport_types'] as List<dynamic>? ?? const [])
+          .whereType<String>()
+          .toList(),
+      city: json['city'] as String?,
+      followerCount: json['follower_count'] as int? ?? 0,
+      isFollowed: json['is_followed'] as bool? ?? false,
+      status: OrganizationStatus.fromJson(json['status']),
+    );
+  }
+}
+
+/// The organization shown on an event card.
+class OrganizationSummary {
+  final int id;
+  final String name;
+  final String? logoUrl;
+
+  const OrganizationSummary({
+    required this.id,
+    required this.name,
+    this.logoUrl,
+  });
+
+  factory OrganizationSummary.fromJson(Map<String, dynamic> json) {
+    return OrganizationSummary(
+      id: json['id'] as int? ?? 0,
+      name: json['name'] as String? ?? '',
+      logoUrl: json['logo_url'] as String?,
+    );
+  }
+}
