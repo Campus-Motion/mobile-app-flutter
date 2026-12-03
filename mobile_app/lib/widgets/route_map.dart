@@ -864,6 +864,7 @@ class _MapTileLayer extends StatefulWidget {
   final TileProvider? externalTileProvider;
   final bool useTestTiles;
   final ErrorTileCallBack? errorTileCallback;
+  final VoidCallback? onTileLoadSuccess;
 
   const _MapTileLayer({
     super.key,
@@ -872,6 +873,7 @@ class _MapTileLayer extends StatefulWidget {
     required this.externalTileProvider,
     required this.useTestTiles,
     required this.errorTileCallback,
+    required this.onTileLoadSuccess,
   });
 
   @override
@@ -917,6 +919,18 @@ class _MapTileLayerState extends State<_MapTileLayer> {
       userAgentPackageName: 'ch.campusmotion.app',
       tileProvider: _resolveProvider(),
       errorTileCallback: widget.errorTileCallback,
+      tileBuilder: widget.onTileLoadSuccess == null
+          ? null
+          : (context, tileWidget, tile) => ListenableBuilder(
+              listenable: tile,
+              child: tileWidget,
+              builder: (context, child) {
+                if (tile.loadFinishedAt != null && !tile.loadError) {
+                  widget.onTileLoadSuccess!();
+                }
+                return child!;
+              },
+            ),
     );
   }
 }
@@ -929,7 +943,9 @@ class _RouteMapState extends State<RouteMap> {
   List<Marker> _markers = const [];
   List<LatLng> _allPoints = const [];
   bool _tileLoadFailed = false;
+  int _tileConfigGeneration = 0;
   VoidCallback? _refreshFullscreenDialog;
+  VoidCallback? _closeFullscreenDialog;
 
   @override
   void initState() {
@@ -939,7 +955,12 @@ class _RouteMapState extends State<RouteMap> {
 
   @override
   void dispose() {
+    final closeDialog = _closeFullscreenDialog;
     _refreshFullscreenDialog = null;
+    _closeFullscreenDialog = null;
+    if (closeDialog != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => closeDialog());
+    }
     super.dispose();
   }
 
@@ -949,6 +970,7 @@ class _RouteMapState extends State<RouteMap> {
     final apiKeyChanged = oldWidget.mapTilerApiKey != widget.mapTilerApiKey;
     final tileProviderChanged = oldWidget.tileProvider != widget.tileProvider;
     if (apiKeyChanged || tileProviderChanged) {
+      _tileConfigGeneration++;
       _tileLoadFailed = false;
     }
     final mapDataChanged =
@@ -1005,15 +1027,35 @@ class _RouteMapState extends State<RouteMap> {
   }
 
   void _handleTileLoadError(
+    int generation,
     TileImage tile,
     Object error,
     StackTrace? stackTrace,
   ) {
-    if (_tileLoadFailed || !mounted) return;
+    if (!mounted || generation != _tileConfigGeneration || _tileLoadFailed) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _tileLoadFailed) return;
+      if (!mounted || generation != _tileConfigGeneration || _tileLoadFailed) {
+        return;
+      }
       setState(() {
         _tileLoadFailed = true;
+      });
+      _refreshFullscreenDialog?.call();
+    });
+  }
+
+  void _handleTileLoadSuccess(int generation) {
+    if (!mounted || generation != _tileConfigGeneration || !_tileLoadFailed) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || generation != _tileConfigGeneration || !_tileLoadFailed) {
+        return;
+      }
+      setState(() {
+        _tileLoadFailed = false;
       });
       _refreshFullscreenDialog?.call();
     });
@@ -1271,6 +1313,7 @@ class _RouteMapState extends State<RouteMap> {
     if (!mounted || _selectedStyle == style) return;
     setState(() {
       _selectedStyle = style;
+      _tileConfigGeneration++;
       _tileLoadFailed = false;
     });
   }
@@ -1286,6 +1329,7 @@ class _RouteMapState extends State<RouteMap> {
     required List<Polyline> polylines,
     required List<Marker> markers,
   }) {
+    final generation = _tileConfigGeneration;
     return FlutterMap(
       options: MapOptions(
         initialCameraFit: cameraFit,
@@ -1304,7 +1348,9 @@ class _RouteMapState extends State<RouteMap> {
             apiKey: apiKey,
             externalTileProvider: externalTileProvider,
             useTestTiles: _isTestBinding,
-            errorTileCallback: _handleTileLoadError,
+            errorTileCallback: (tile, error, stackTrace) =>
+                _handleTileLoadError(generation, tile, error, stackTrace),
+            onTileLoadSuccess: () => _handleTileLoadSuccess(generation),
           ),
         if (heatmapRaster != null)
           OverlayImageLayer(
@@ -1673,6 +1719,12 @@ class _RouteMapState extends State<RouteMap> {
                 setDialogState(() {});
               }
             };
+            _closeFullscreenDialog = () {
+              if (dialogContext.mounted &&
+                  Navigator.of(dialogContext).canPop()) {
+                Navigator.of(dialogContext).pop();
+              }
+            };
             final hasMapData = mounted && _allPoints.isNotEmpty;
             final showTileLayer = hasMapData && _shouldLoadTiles;
             final singleAnalysis = _singleAnalysis;
@@ -1769,6 +1821,7 @@ class _RouteMapState extends State<RouteMap> {
       },
     ).whenComplete(() {
       _refreshFullscreenDialog = null;
+      _closeFullscreenDialog = null;
     });
   }
 

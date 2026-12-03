@@ -9,8 +9,14 @@ import 'package:mobile_app/widgets/route_map.dart';
 import '../helpers/fake_tile_provider.dart';
 
 class _FailingTileProvider extends TileProvider {
+  bool shouldFail = true;
+  final FakeTileProvider _fallback = FakeTileProvider();
+
   @override
   ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
+    if (!shouldFail) {
+      return _fallback.getImage(coordinates, options);
+    }
     return MemoryImage(Uint8List(0));
   }
 }
@@ -493,6 +499,93 @@ void main() {
         await tester.pump();
 
         expect(find.text('Map tiles could not be loaded'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'clears tile error badge after subsequent tiles load successfully',
+      (tester) async {
+        final waypoints = [
+          Waypoint(
+            id: 1,
+            sequenceOrder: 0,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 0),
+            latitude: 46.52,
+            longitude: 6.57,
+          ),
+        ];
+        final provider = _FailingTileProvider();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: RouteMap(
+                waypoints: waypoints,
+                tileProvider: provider,
+                mapTilerApiKey: 'demo-key',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Map tiles could not be loaded'), findsOneWidget);
+
+        // Simulate recovery on subsequent tiles fetched by panning past the
+        // tile buffer so FlutterMap requests new tile coordinates.
+        provider.shouldFail = false;
+        await tester.drag(find.byType(FlutterMap), const Offset(600, 0));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Map tiles could not be loaded'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'closes open fullscreen dialog cleanly when host RouteMap is disposed',
+      (tester) async {
+        final waypoints = [
+          Waypoint(
+            id: 1,
+            sequenceOrder: 0,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 0),
+            latitude: 46.52,
+            longitude: 6.57,
+          ),
+        ];
+        var showMap = true;
+        late StateSetter setHostState;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  setHostState = setState;
+                  return showMap
+                      ? RouteMap(
+                          waypoints: waypoints,
+                          tileProvider: FakeTileProvider(),
+                          mapTilerApiKey: 'demo-key',
+                        )
+                      : const Text('Host removed');
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byIcon(Icons.fullscreen));
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.fullscreen_exit), findsOneWidget);
+
+        setHostState(() {
+          showMap = false;
+        });
+        await tester.pumpAndSettle();
+
+        expect(find.byIcon(Icons.fullscreen_exit), findsNothing);
+        expect(find.text('Host removed'), findsOneWidget);
       },
     );
 
