@@ -10,7 +10,9 @@ import 'mock_organization_store.dart';
 class MockDataService {
   static final MockDataService _instance = MockDataService._internal();
   factory MockDataService() => _instance;
-  MockDataService._internal();
+  MockDataService._internal() {
+    _mockUsers = [..._mockFollowers, ..._mockFollowing];
+  }
 
   /// Token returned by the mock login. Older demo sessions also stored it, so
   /// [AuthService] must not send it to the real API after a restart.
@@ -753,6 +755,10 @@ class MockDataService {
     },
   ];
 
+  // Initialized eagerly in the constructor so unfollowing a member before the
+  // first GET /users/{id} call does not erase them from the directory.
+  late final List<Map<String, dynamic>> _mockUsers;
+
   final Map<int, List<Map<String, dynamic>>> _mockEventParticipants = {
     101: [
       {
@@ -1118,28 +1124,22 @@ class MockDataService {
     final singleUserMatch = RegExp(r'^/users/(\d+)$').firstMatch(cleanPath);
     if (singleUserMatch != null) {
       final userId = int.parse(singleUserMatch.group(1)!);
-      if (userId == 1) {
+      final match = [
+        _mockUser,
+        ..._mockUsers,
+      ].where((u) => u['id'] == userId).firstOrNull;
+      if (match == null) {
         return http.Response(
-          json.encode(_mockUser),
-          200,
+          json.encode({'message': 'User not found'}),
+          404,
           headers: _jsonHeaders,
         );
       }
-      final other = _mockFollowers
-          .followedBy(_mockFollowing)
-          .firstWhere(
-            (u) => u['id'] == userId,
-            orElse: () => {
-              'id': userId,
-              'username': 'Student_$userId',
-              'email': 'student$userId@epfl.ch',
-              'role': 'student',
-              'created_at': DateTime.now()
-                  .subtract(const Duration(days: 10))
-                  .toIso8601String(),
-            },
-          );
-      return http.Response(json.encode(other), 200, headers: _jsonHeaders);
+      return http.Response(
+        json.encode(Map.of(match)..remove('email')),
+        200,
+        headers: _jsonHeaders,
+      );
     }
 
     return http.Response(json.encode({'data': []}), 200, headers: _jsonHeaders);
@@ -1276,7 +1276,7 @@ class MockDataService {
       if (!_mockFollowing.any((u) => u['id'] == targetId)) {
         // Reuse a known mock user (for example one found by search).
         _mockFollowing.add(
-          _mockFollowers.firstWhere(
+          _mockUsers.firstWhere(
             (u) => u['id'] == targetId,
             orElse: () => {
               'id': targetId,

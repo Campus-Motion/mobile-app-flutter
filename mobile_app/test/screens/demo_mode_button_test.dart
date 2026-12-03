@@ -64,6 +64,21 @@ void main() {
       expect(find.text('route:/dashboard'), findsOneWidget);
       expect(AuthService().currentUser?.username, 'Robin.Doe');
     });
+
+    testWidgets('continues to postAuthRoute when one is provided', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          const DemoModeButton(debugBuild: true, postAuthRoute: '/users/2'),
+        ),
+      );
+
+      await tester.tap(find.text(_label));
+      await tester.pumpAndSettle();
+
+      expect(find.text('route:/users/2'), findsOneWidget);
+    });
   });
 
   group('AuthService.login', () {

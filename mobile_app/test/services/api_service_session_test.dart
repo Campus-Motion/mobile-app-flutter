@@ -122,6 +122,29 @@ void main() {
     );
 
     test(
+      '401 on PUT /auth/password does not clear token or trigger onSessionExpired',
+      () async {
+        await api.setToken('valid-jwt-token');
+        var expiredCalls = 0;
+        ApiService.onSessionExpired = () => expiredCalls++;
+
+        final response = await http.runWithClient(
+          () => api.put('/auth/password', {
+            'current_password': 'wrong-password',
+            'new_password': 'new-password-123',
+          }),
+          () => _unauthorizedClient(
+            body: json.encode({'message': 'Current password is incorrect'}),
+          ),
+        );
+
+        expect(response.statusCode, 401);
+        expect(expiredCalls, 0);
+        expect(api.token, 'valid-jwt-token');
+      },
+    );
+
+    test(
       'stale 401 from a previous session does not clear a newer token or trigger onSessionExpired',
       () async {
         await api.setToken('old-token');

@@ -302,6 +302,14 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             ),
           )
         else if (_preferences != null) ...[
+          // Account Section
+          _buildSectionHeader('Account'),
+          _buildListTile(
+            'Change Password',
+            Icons.lock_outline,
+            () => Navigator.pushNamed(context, AppRoutes.changePassword),
+          ),
+
           // Sport Preferences Section
           _buildSectionHeader('Sport Preferences'),
           SwitchListTile(
