@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
@@ -45,6 +46,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         _newPasswordController.text,
       );
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      TextInput.finishAutofillContext();
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
       messenger.showSnackBar(
@@ -112,6 +114,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         ),
         const SizedBox(height: 24),
         AutofillGroup(
+          onDisposeAction: AutofillContextAction.cancel,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

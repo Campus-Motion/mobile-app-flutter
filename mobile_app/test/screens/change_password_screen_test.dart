@@ -122,6 +122,14 @@ void main() {
         expect(find.text('Password changed successfully.'), findsOneWidget);
         expect(ApiService().isAuthenticated, isTrue);
         expect(AuthService().currentUser, isNotNull);
+        expect(
+          tester.testTextInput.log.where(
+            (call) =>
+                call.method == 'TextInput.finishAutofillContext' &&
+                call.arguments == true,
+          ),
+          hasLength(1),
+        );
       },
     );
 
@@ -427,6 +435,60 @@ void main() {
         expect(find.byType(ProfileSettingsScreen), findsOneWidget);
         expect(find.text('Password changed successfully.'), findsNothing);
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'leaving after a rejected password change cancels autofill instead of committing',
+      (tester) async {
+        await tester.pumpWidget(hostApp(initialRoute: AppRoutes.settings));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Change Password'));
+        await tester.pumpAndSettle();
+
+        ApiService.mockMode = false;
+
+        await http.runWithClient(
+          () async {
+            await tester.enterText(
+              fieldByHint('Current password'),
+              'WrongPass!',
+            );
+            await tester.enterText(fieldByHint('New password'), 'NewPass456!');
+            await tester.enterText(
+              fieldByHint('Confirm new password'),
+              'NewPass456!',
+            );
+            await tester.pump();
+
+            await tester.tap(find.byType(AppButton));
+            await tester.pumpAndSettle();
+
+            expect(find.text('Current password is incorrect'), findsOneWidget);
+
+            await tester.tap(find.byTooltip('Back'));
+            await tester.pumpAndSettle();
+          },
+          () => MockClient((request) async {
+            if (request.method == 'PUT' &&
+                request.url.path == '/auth/password') {
+              return http.Response(
+                json.encode({'message': 'Current password is incorrect'}),
+                401,
+                headers: _jsonHeaders,
+              );
+            }
+            return http.Response('', 404);
+          }),
+        );
+
+        final autofillCalls = tester.testTextInput.log
+            .where((call) => call.method == 'TextInput.finishAutofillContext')
+            .toList();
+        expect(autofillCalls, isNotEmpty);
+        expect(autofillCalls.any((call) => call.arguments == true), isFalse);
+        expect(autofillCalls.every((call) => call.arguments == false), isTrue);
       },
     );
   });
