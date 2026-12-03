@@ -1585,7 +1585,7 @@ class _RouteMapState extends State<RouteMap> {
       return _buildStatusPill(
         icon: Icons.layers_clear_outlined,
         message: 'Map tiles unavailable',
-        tooltip: 'Build with --dart-define=MAPTILER_API_KEY to load map tiles.',
+        tooltip: 'Background map tiles are currently unavailable.',
       );
     }
 
@@ -1654,7 +1654,7 @@ class _RouteMapState extends State<RouteMap> {
         _buildStatusPill(
           icon: Icons.cloud_off_outlined,
           message: 'Map tiles could not be loaded',
-          tooltip: 'Check network connection or MapTiler API key.',
+          tooltip: 'Check your internet connection and try again.',
         ),
         const SizedBox(height: 4),
         attributionButton,

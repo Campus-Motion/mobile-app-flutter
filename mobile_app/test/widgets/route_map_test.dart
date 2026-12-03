@@ -184,6 +184,10 @@ void main() {
         expect(find.byIcon(Icons.play_arrow), findsOneWidget);
         expect(find.byIcon(Icons.flag), findsOneWidget);
         expect(find.text('Map tiles unavailable'), findsOneWidget);
+        expect(
+          find.byTooltip('Background map tiles are currently unavailable.'),
+          findsOneWidget,
+        );
       },
     );
 
@@ -427,6 +431,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Map tiles could not be loaded'), findsOneWidget);
+        expect(
+          find.byTooltip('Check your internet connection and try again.'),
+          findsOneWidget,
+        );
 
         await tester.tap(find.byTooltip('Map style'));
         await tester.pumpAndSettle();
