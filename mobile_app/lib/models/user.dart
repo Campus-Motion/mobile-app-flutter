@@ -44,4 +44,10 @@ class User {
     if (photoUrl!.startsWith('http')) return photoUrl;
     return 'https://api.campusmotion.ch$photoUrl';
   }
+
+  /// Capitalized display label for [role], defaulting to `Member` if empty.
+  String get formattedRole {
+    if (role.isEmpty) return 'Member';
+    return role[0].toUpperCase() + role.substring(1);
+  }
 }

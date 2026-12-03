@@ -686,7 +686,7 @@ class MockDataService {
   final Map<int, List<Map<String, dynamic>>> _mockEventWaypoints = {};
 
   // Mock Followers & Following
-  static List<Map<String, dynamic>> _buildInitialFollowers() => [
+  final List<Map<String, dynamic>> _mockFollowers = [
     {
       'id': 2,
       'username': 'Camille.B',
@@ -707,7 +707,7 @@ class MockDataService {
     },
   ];
 
-  static List<Map<String, dynamic>> _buildInitialFollowing() => [
+  final List<Map<String, dynamic>> _mockFollowing = [
     {
       'id': 4,
       'username': 'Sarah.L',
@@ -719,51 +719,12 @@ class MockDataService {
     },
   ];
 
-  late final List<Map<String, dynamic>> _mockFollowers =
-      _buildInitialFollowers();
-
-  late final List<Map<String, dynamic>> _mockFollowing =
-      _buildInitialFollowing();
-
-  late final List<Map<String, dynamic>> _mockKnownUsers = [
-    ..._buildInitialFollowers(),
-    ..._buildInitialFollowing(),
+  // Snapshot of initial social members so unfollowing one does not erase them
+  // from GET /users/{id} or a subsequent re-follow.
+  late final List<Map<String, dynamic>> _mockUsers = [
+    ..._mockFollowers,
+    ..._mockFollowing,
   ];
-
-  /// Restores the mock social lists to their initial state for tests.
-  void resetMockSocial() {
-    _mockFollowers
-      ..clear()
-      ..addAll(_buildInitialFollowers());
-    _mockFollowing
-      ..clear()
-      ..addAll(_buildInitialFollowing());
-  }
-
-  Map<String, dynamic>? _findMockUserById(int userId) {
-    if (userId == _mockUser['id']) {
-      return _mockUser;
-    }
-    for (final user
-        in _mockFollowers
-            .followedBy(_mockFollowing)
-            .followedBy(_mockKnownUsers)) {
-      if (user['id'] == userId) {
-        return user;
-      }
-    }
-    return null;
-  }
-
-  Map<String, dynamic> _toPublicProfile(Map<String, dynamic> user) {
-    return {
-      'id': user['id'],
-      'username': user['username'],
-      if (user['photo_url'] != null) 'photo_url': user['photo_url'],
-      'role': user['role'],
-      'created_at': user['created_at'],
-    };
-  }
 
   final Map<int, List<Map<String, dynamic>>> _mockEventParticipants = {
     101: [
@@ -1119,8 +1080,11 @@ class MockDataService {
     final singleUserMatch = RegExp(r'^/users/(\d+)$').firstMatch(cleanPath);
     if (singleUserMatch != null) {
       final userId = int.parse(singleUserMatch.group(1)!);
-      final user = _findMockUserById(userId);
-      if (user == null) {
+      final match = [
+        _mockUser,
+        ..._mockUsers,
+      ].where((u) => u['id'] == userId).firstOrNull;
+      if (match == null) {
         return http.Response(
           json.encode({'message': 'User not found'}),
           404,
@@ -1128,7 +1092,7 @@ class MockDataService {
         );
       }
       return http.Response(
-        json.encode(_toPublicProfile(user)),
+        json.encode(Map.of(match)..remove('email')),
         200,
         headers: _jsonHeaders,
       );
@@ -1257,16 +1221,20 @@ class MockDataService {
     final followMatch = RegExp(r'^/users/(\d+)/follow$').firstMatch(cleanPath);
     if (followMatch != null) {
       final targetId = int.parse(followMatch.group(1)!);
-      final existing = _findMockUserById(targetId);
-      if (existing == null) {
-        return http.Response(
-          json.encode({'message': 'User not found'}),
-          404,
-          headers: _jsonHeaders,
-        );
-      }
       if (!_mockFollowing.any((u) => u['id'] == targetId)) {
-        _mockFollowing.add(_toPublicProfile(existing));
+        // Reuse a known mock user (for example one found by search).
+        _mockFollowing.add(
+          _mockUsers.firstWhere(
+            (u) => u['id'] == targetId,
+            orElse: () => {
+              'id': targetId,
+              'username': 'Student_$targetId',
+              'email': 'student$targetId@epfl.ch',
+              'role': 'student',
+              'created_at': DateTime.now().toIso8601String(),
+            },
+          ),
+        );
       }
       return http.Response(
         json.encode({'message': 'Followed user'}),

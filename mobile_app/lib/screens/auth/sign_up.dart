@@ -7,7 +7,9 @@ import 'package:mobile_app/widgets/privacy_policy_dialog.dart';
 import 'package:mobile_app/services/auth_service.dart';
 
 class SignUpScreen extends StatefulWidget {
-  const SignUpScreen({super.key});
+  final String? postAuthRoute;
+
+  const SignUpScreen({super.key, this.postAuthRoute});
 
   @override
   State<SignUpScreen> createState() => _SignUpScreenState();
@@ -87,7 +89,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         );
         Navigator.pushNamedAndRemoveUntil(
           context,
-          AppRoutes.consumePostAuthRoute(),
+          widget.postAuthRoute ?? AppRoutes.dashboard,
           (route) => false,
         );
       }

@@ -10,6 +10,9 @@ import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/loading_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
+import 'package:mobile_app/widgets/user_list_tile.dart';
+
+enum _ProfileState { loading, loaded, notFound, error }
 
 /// Displays another member's public profile with a one-tap Follow / Unfollow
 /// button.
@@ -26,12 +29,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   final UserService _userService = UserService();
   final AuthService _authService = AuthService();
 
+  _ProfileState _state = _ProfileState.loading;
   User? _user;
-  bool _isFollowing = false;
-  bool _isLoading = true;
-  bool _isNotFound = false;
-  bool _hasError = false;
+
+  /// Null when the current following status could not be loaded.
+  bool? _isFollowing;
+  bool _isRequestInFlight = false;
   bool _isFollowLoading = false;
+  bool _followChanged = false;
 
   @override
   void initState() {
@@ -39,78 +44,75 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     _loadProfile();
   }
 
-  Future<void> _loadProfile() async {
-    final targetId = widget.userId;
-    if (targetId == null || targetId <= 0) {
-      setState(() {
-        _isLoading = false;
-        _isNotFound = true;
-        _hasError = false;
-      });
-      return;
-    }
-
-    setState(() {
-      _isLoading = true;
-      _isNotFound = false;
-      _hasError = false;
-    });
-
+  Future<bool?> _fetchIsFollowing(int targetId) async {
     try {
       final currentUser =
           _authService.currentUser ?? await _authService.getProfile();
-      if (!mounted) return;
+      if (currentUser == null) return null;
+      final following = await _userService.getFollowing(currentUser.id);
+      return following.any((u) => u.id == targetId);
+    } catch (_) {
+      return null;
+    }
+  }
 
-      final followingFuture = currentUser != null
-          ? _userService
-                .getFollowing(currentUser.id)
-                .catchError((_) => <User>[])
-          : Future<List<User>>.value(<User>[]);
+  Future<void> _loadProfile() async {
+    if (_isRequestInFlight) return;
+    final targetId = widget.userId;
+    if (targetId == null || targetId <= 0) {
+      setState(() => _state = _ProfileState.notFound);
+      return;
+    }
 
-      final results = await Future.wait<Object>([
+    _isRequestInFlight = true;
+    setState(() => _state = _ProfileState.loading);
+
+    try {
+      final results = await Future.wait<Object?>([
         _userService.getUser(targetId),
-        followingFuture,
+        _fetchIsFollowing(targetId),
       ]);
-
       if (!mounted) return;
-
-      final user = results[0] as User;
-      final following = results[1] as List<User>;
-
       setState(() {
-        _user = user;
-        _isFollowing = following.any((u) => u.id == user.id);
-        _isLoading = false;
-        _isNotFound = false;
-        _hasError = false;
+        _user = results[0] as User;
+        _isFollowing = results[1] as bool?;
+        _state = _ProfileState.loaded;
       });
     } on UserNotFoundException {
       if (!mounted) return;
       setState(() {
         _user = null;
-        _isLoading = false;
-        _isNotFound = true;
-        _hasError = false;
+        _state = _ProfileState.notFound;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _user = null;
-        _isLoading = false;
-        _isNotFound = false;
-        _hasError = true;
+        _state = _ProfileState.error;
       });
+    } finally {
+      _isRequestInFlight = false;
     }
+  }
+
+  Future<void> _refreshFollowStatus() async {
+    final user = _user;
+    if (user == null || _isFollowLoading) return;
+    setState(() => _isFollowLoading = true);
+
+    final following = await _fetchIsFollowing(user.id);
+    if (!mounted) return;
+    setState(() {
+      _isFollowing = following;
+      _isFollowLoading = false;
+    });
   }
 
   Future<void> _toggleFollow() async {
     final user = _user;
-    if (user == null || _isFollowLoading) return;
-
     final wasFollowing = _isFollowing;
-    setState(() {
-      _isFollowLoading = true;
-    });
+    if (user == null || wasFollowing == null || _isFollowLoading) return;
+    setState(() => _isFollowLoading = true);
 
     try {
       if (wasFollowing) {
@@ -118,10 +120,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       } else {
         await _userService.followUser(user.id);
       }
-
       if (!mounted) return;
       setState(() {
         _isFollowing = !wasFollowing;
+        _followChanged = true;
         _isFollowLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -134,8 +136,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         ),
       );
     } catch (_) {
+      final reconciled = await _fetchIsFollowing(user.id);
       if (!mounted) return;
       setState(() {
+        _isFollowing = reconciled;
+        if (reconciled != null && reconciled != wasFollowing) {
+          _followChanged = true;
+        }
         _isFollowLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -148,87 +155,84 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   void _handleBack() {
     if (Navigator.canPop(context)) {
-      Navigator.pop(context);
+      Navigator.pop(context, _followChanged);
     } else {
       Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
     }
   }
 
-  String _formatRole(String role) {
-    if (role.isEmpty) return 'Member';
-    return role[0].toUpperCase() + role.substring(1);
-  }
-
   @override
   Widget build(BuildContext context) {
-    return MasterContainer(
-      onRefresh: _loadProfile,
-      children: [
-        Row(
-          children: [
-            IconButton(
-              icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
-              tooltip: 'Back',
-              onPressed: _handleBack,
-            ),
-            const SizedBox(width: 8),
-            const Expanded(
-              child: Text(
-                'Member profile',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
+    return PopScope(
+      canPop: !_followChanged,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.pop(context, true);
+      },
+      child: MasterContainer(
+        onRefresh: _loadProfile,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                icon: const Icon(
+                  Icons.arrow_back,
                   color: AppColors.textPrimary,
                 ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        if (_isLoading)
-          const LoadingState(height: 240)
-        else if (_isNotFound)
-          Column(
-            children: [
-              const EmptyState(
-                icon: Icons.person_off_outlined,
-                title: 'Member not found',
-                subtitle:
-                    'This profile link may be invalid or the member no longer exists.',
-              ),
-              const SizedBox(height: 16),
-              AppButton(
-                text: 'Go back',
-                variant: AppButtonVariant.outline,
+                tooltip: 'Back',
                 onPressed: _handleBack,
-                width: 180,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Member profile',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
-          )
-        else if (_hasError || _user == null)
-          ErrorState(
-            message: 'Could not load this profile. Please try again.',
-            onRetry: _loadProfile,
-          )
-        else
-          _buildProfileCard(_user!),
-      ],
+          ),
+          const SizedBox(height: 24),
+          switch (_state) {
+            _ProfileState.loading => const LoadingState(height: 240),
+            _ProfileState.notFound => Column(
+              children: [
+                const EmptyState(
+                  icon: Icons.person_off_outlined,
+                  title: 'Member not found',
+                  subtitle:
+                      'This profile link may be invalid or the member no longer exists.',
+                ),
+                const SizedBox(height: 16),
+                AppButton(
+                  text: 'Go back',
+                  variant: AppButtonVariant.outline,
+                  onPressed: _handleBack,
+                  width: 180,
+                ),
+              ],
+            ),
+            _ProfileState.error => ErrorState(
+              message: 'Could not load this profile. Please try again.',
+              onRetry: _loadProfile,
+            ),
+            _ProfileState.loaded => _buildProfileCard(_user!),
+          },
+        ],
+      ),
     );
   }
 
   Widget _buildProfileCard(User user) {
-    final ImageProvider avatarImage =
-        (user.photoUrl != null && user.photoUrl!.isNotEmpty)
-        ? NetworkImage(user.fullPhotoUrl!)
-        : const AssetImage('assets/images/splash-icon.png') as ImageProvider;
-
     return AppCard(
       padding: const EdgeInsets.all(24),
       child: Column(
         children: [
           CircleAvatar(
-            backgroundImage: avatarImage,
+            backgroundImage: UserListTile.avatarImage(user),
             onBackgroundImageError: (_, _) {},
             radius: 48,
             backgroundColor: AppColors.surfaceLight,
@@ -261,7 +265,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    '${_formatRole(user.role)} • Campus Motion',
+                    '${user.formattedRole} • Campus Motion',
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -274,17 +278,32 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          AppButton(
-            text: _isFollowing ? 'Unfollow' : 'Follow',
-            icon: _isFollowing
-                ? Icons.person_remove_outlined
-                : Icons.person_add_outlined,
-            variant: _isFollowing
-                ? AppButtonVariant.outline
-                : AppButtonVariant.primary,
-            isLoading: _isFollowLoading,
-            onPressed: _toggleFollow,
-          ),
+          if (_isFollowing == null) ...[
+            const Text(
+              'Could not check follow status.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 12),
+            AppButton(
+              text: 'Retry',
+              icon: Icons.refresh,
+              variant: AppButtonVariant.outline,
+              isLoading: _isFollowLoading,
+              onPressed: _refreshFollowStatus,
+            ),
+          ] else
+            AppButton(
+              text: _isFollowing! ? 'Unfollow' : 'Follow',
+              icon: _isFollowing!
+                  ? Icons.person_remove_outlined
+                  : Icons.person_add_outlined,
+              variant: _isFollowing!
+                  ? AppButtonVariant.outline
+                  : AppButtonVariant.primary,
+              isLoading: _isFollowLoading,
+              onPressed: _toggleFollow,
+            ),
         ],
       ),
     );

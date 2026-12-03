@@ -16,14 +16,7 @@ import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/user_preferences.dart';
 
 class ProfileIndexScreen extends StatefulWidget {
-  final Future<void> Function(String text)? onShare;
-
-  const ProfileIndexScreen({super.key, this.onShare});
-
-  static String buildShareProfileMessage(User user) {
-    return 'Check out ${user.username}\'s Campus Motion profile! '
-        'Join me and track your campus activities.';
-  }
+  const ProfileIndexScreen({super.key});
 
   @override
   State<ProfileIndexScreen> createState() => _ProfileIndexScreenState();
@@ -81,15 +74,14 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
     }
   }
 
-  Future<void> _shareProfile() async {
-    final user = _user;
-    if (user == null) return;
-    final message = ProfileIndexScreen.buildShareProfileMessage(user);
-    if (widget.onShare != null) {
-      await widget.onShare!(message);
-      return;
-    }
-    await SharePlus.instance.share(ShareParams(text: message));
+  void _shareProfile() {
+    final username = _user?.username ?? 'a Campus Motion member';
+    SharePlus.instance.share(
+      ShareParams(
+        text:
+            'Check out $username\'s Campus Motion profile! Join me and track your campus activities.',
+      ),
+    );
   }
 
   IconData _getActivityIcon(String type) {
@@ -159,8 +151,7 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
               children: [
                 IconButton(
                   icon: const Icon(Icons.ios_share),
-                  tooltip: 'Share profile',
-                  onPressed: _user == null ? null : _shareProfile,
+                  onPressed: _shareProfile,
                   color: AppColors.primary,
                 ),
                 IconButton(

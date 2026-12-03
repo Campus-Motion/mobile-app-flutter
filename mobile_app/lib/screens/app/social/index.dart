@@ -234,9 +234,14 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
   }
 
   Future<void> _openUserProfile(User user) async {
-    await Navigator.pushNamed(context, AppRoutes.userProfilePath(user.id));
+    final changed = await Navigator.pushNamed(
+      context,
+      AppRoutes.userProfilePath(user.id),
+    );
     if (!mounted) return;
-    _loadSocialData();
+    if (changed == true) {
+      _loadSocialData();
+    }
   }
 
   Widget _buildUserList(List<User> users, {required bool isFollowingTab}) {

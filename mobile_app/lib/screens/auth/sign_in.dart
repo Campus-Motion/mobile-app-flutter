@@ -6,7 +6,9 @@ import 'package:mobile_app/screens/auth/demo_mode_button.dart';
 import 'package:mobile_app/services/auth_service.dart';
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key});
+  final String? postAuthRoute;
+
+  const SignInScreen({super.key, this.postAuthRoute});
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -53,7 +55,7 @@ class _SignInScreenState extends State<SignInScreen> {
         Navigator.pop(context); // Dismiss loading dialog
         Navigator.pushNamedAndRemoveUntil(
           context,
-          AppRoutes.consumePostAuthRoute(),
+          widget.postAuthRoute ?? AppRoutes.dashboard,
           (route) => false,
         );
       }
@@ -181,18 +183,22 @@ class _SignInScreenState extends State<SignInScreen> {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
         ),
-        const DemoModeButton(),
+        DemoModeButton(postAuthRoute: widget.postAuthRoute),
         const SizedBox(height: 32),
 
-        Wrap(
-          alignment: WrapAlignment.center,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Text(
               "Don't have an account? ",
               style: TextStyle(color: Colors.grey, fontSize: 15),
             ),
             GestureDetector(
-              onTap: () => Navigator.pushNamed(context, AppRoutes.signup),
+              onTap: () => Navigator.pushNamed(
+                context,
+                AppRoutes.signup,
+                arguments: widget.postAuthRoute,
+              ),
               child: const Text(
                 "Sign up",
                 style: TextStyle(

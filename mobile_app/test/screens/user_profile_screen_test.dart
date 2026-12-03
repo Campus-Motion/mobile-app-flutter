@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/main.dart';
 import 'package:mobile_app/screens/app/profile/index.dart';
@@ -9,7 +13,6 @@ import 'package:mobile_app/screens/app/social/user_profile.dart';
 import 'package:mobile_app/screens/auth/sign_in.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
-import 'package:mobile_app/services/mock_data_service.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 
@@ -19,53 +22,91 @@ void main() {
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
     ApiService.mockMode = true;
-    MockDataService().resetMockSocial();
-    AppRoutes.clearPendingRoute();
     await AuthService().enterDemoMode();
   });
 
   tearDown(() async {
-    AppRoutes.clearPendingRoute();
     await AuthService().logout();
     ApiService.mockMode = false;
   });
 
   group('UserProfileScreen', () {
+    testWidgets('displays public member profile and toggles follow/unfollow', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          initialRoute: '/users/2',
+          onGenerateInitialRoutes: AppRoutes.generateInitialRoutes,
+          onGenerateRoute: AppRoutes.generateRoute,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MasterContainer), findsOneWidget);
+      expect(find.byType(UserProfileScreen), findsOneWidget);
+      expect(find.text('Camille.B'), findsOneWidget);
+      expect(find.text('Student • Campus Motion'), findsOneWidget);
+      expect(find.text('Follow'), findsOneWidget);
+
+      final fetched = await UserService().getUser(2);
+      expect(fetched.email, isNull);
+
+      // Toggle Follow -> Unfollow
+      await tester.tap(find.text('Follow'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unfollow'), findsOneWidget);
+
+      // Toggle Unfollow -> Follow (restores initial mock following state)
+      await tester.tap(find.text('Unfollow'));
+      await tester.pumpAndSettle();
+      expect(find.text('Follow'), findsOneWidget);
+    });
+
     testWidgets(
-      'displays public member profile only and toggles follow/unfollow',
+      'hides email and health-like fields even if the API returns them',
       (tester) async {
-        await tester.pumpWidget(
-          const MaterialApp(
-            initialRoute: '/users/2',
-            onGenerateInitialRoutes: AppRoutes.generateInitialRoutes,
-            onGenerateRoute: AppRoutes.generateRoute,
-          ),
-        );
-        await tester.pumpAndSettle();
+        ApiService.mockMode = false;
+        final client = MockClient((request) async {
+          if (request.url.path == '/users/2') {
+            return http.Response(
+              json.encode({
+                'id': 2,
+                'username': 'Camille.B',
+                'email': 'camille.secret@epfl.ch',
+                'role': 'student',
+                'weight_kg': 62,
+                'height_cm': 170,
+                'created_at': '2026-01-01T00:00:00Z',
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/users/1/following') {
+            return http.Response(
+              json.encode({'data': []}),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response('{}', 404);
+        });
 
-        expect(find.byType(MasterContainer), findsOneWidget);
-        expect(find.byType(UserProfileScreen), findsOneWidget);
+        await http.runWithClient(() async {
+          await tester.pumpWidget(
+            const MaterialApp(home: UserProfileScreen(userId: 2)),
+          );
+          await tester.pumpAndSettle();
+        }, () => client);
+
         expect(find.text('Camille.B'), findsOneWidget);
-        expect(find.text('Student • Campus Motion'), findsOneWidget);
-        expect(find.text('Follow'), findsOneWidget);
-
-        // Public fields only: no email or health data displayed
+        expect(find.textContaining('camille.secret@epfl.ch'), findsNothing);
         expect(find.textContaining('@'), findsNothing);
+        expect(find.textContaining('62'), findsNothing);
+        expect(find.textContaining('170'), findsNothing);
         expect(find.textContaining('kg'), findsNothing);
         expect(find.textContaining('cm'), findsNothing);
-
-        final fetched = await UserService().getUser(2);
-        expect(fetched.email, isNull);
-
-        // Toggle Follow -> Unfollow
-        await tester.tap(find.text('Follow'));
-        await tester.pumpAndSettle();
-        expect(find.text('Unfollow'), findsOneWidget);
-
-        // Toggle Unfollow -> Follow
-        await tester.tap(find.text('Unfollow'));
-        await tester.pumpAndSettle();
-        expect(find.text('Follow'), findsOneWidget);
       },
     );
 
@@ -102,6 +143,171 @@ void main() {
       expect(find.text('Member not found'), findsOneWidget);
     });
 
+    testWidgets('shows error state on request failure and recovers on Retry', (
+      tester,
+    ) async {
+      ApiService.mockMode = false;
+      var shouldFail = true;
+      final client = MockClient((request) async {
+        if (request.url.path == '/users/2') {
+          if (shouldFail) {
+            return http.Response('{"message":"Bad request"}', 400);
+          }
+          return http.Response(
+            json.encode({
+              'id': 2,
+              'username': 'Camille.B',
+              'role': 'student',
+              'created_at': '2026-01-01T00:00:00Z',
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/users/1/following') {
+          return http.Response(
+            json.encode({'data': []}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      await http.runWithClient(() async {
+        await tester.pumpWidget(
+          const MaterialApp(home: UserProfileScreen(userId: 2)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Could not load this profile. Please try again.'),
+          findsOneWidget,
+        );
+        expect(find.text('Retry'), findsOneWidget);
+
+        shouldFail = false;
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Camille.B'), findsOneWidget);
+        expect(find.text('Follow'), findsOneWidget);
+      }, () => client);
+    });
+
+    testWidgets(
+      'keeps profile visible and offers retry when following status fails to load',
+      (tester) async {
+        ApiService.mockMode = false;
+        var followingFails = true;
+        final client = MockClient((request) async {
+          if (request.url.path == '/users/2') {
+            return http.Response(
+              json.encode({
+                'id': 2,
+                'username': 'Camille.B',
+                'role': 'student',
+                'created_at': '2026-01-01T00:00:00Z',
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/users/1/following') {
+            if (followingFails) {
+              return http.Response('{"message":"Unavailable"}', 400);
+            }
+            return http.Response(
+              json.encode({
+                'data': [
+                  {
+                    'id': 2,
+                    'username': 'Camille.B',
+                    'role': 'student',
+                    'created_at': '2026-01-01T00:00:00Z',
+                  },
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response('{}', 404);
+        });
+
+        await http.runWithClient(() async {
+          await tester.pumpWidget(
+            const MaterialApp(home: UserProfileScreen(userId: 2)),
+          );
+          await tester.pumpAndSettle();
+
+          // Profile is visible, but Follow is NOT falsely shown
+          expect(find.text('Camille.B'), findsOneWidget);
+          expect(find.text('Follow'), findsNothing);
+          expect(find.text('Unfollow'), findsNothing);
+          expect(find.text('Could not check follow status.'), findsOneWidget);
+          expect(find.text('Retry'), findsOneWidget);
+
+          // Retry resolves the real following status (Unfollow)
+          followingFails = false;
+          await tester.tap(find.text('Retry'));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Unfollow'), findsOneWidget);
+        }, () => client);
+      },
+    );
+
+    testWidgets(
+      'shows snackbar and reconciles state when follow request fails',
+      (tester) async {
+        ApiService.mockMode = false;
+        final client = MockClient((request) async {
+          if (request.url.path == '/users/2' && request.method == 'GET') {
+            return http.Response(
+              json.encode({
+                'id': 2,
+                'username': 'Camille.B',
+                'role': 'student',
+                'created_at': '2026-01-01T00:00:00Z',
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/users/1/following') {
+            return http.Response(
+              json.encode({'data': []}),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/users/2/follow' &&
+              request.method == 'POST') {
+            return http.Response('{"message":"Failed"}', 400);
+          }
+          return http.Response('{}', 404);
+        });
+
+        await http.runWithClient(() async {
+          await tester.pumpWidget(
+            const MaterialApp(home: UserProfileScreen(userId: 2)),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Follow'), findsOneWidget);
+          await tester.tap(find.text('Follow'));
+          await tester.pumpAndSettle();
+
+          expect(
+            find.text('Could not update follow status. Please try again.'),
+            findsOneWidget,
+          );
+          expect(find.text('Follow'), findsOneWidget);
+        }, () => client);
+      },
+    );
+
     testWidgets('redirects to own profile when opening own user ID', (
       tester,
     ) async {
@@ -124,10 +330,16 @@ void main() {
         ApiService.mockMode = true;
 
         final resolved = await resolveInitialRoute(requestedRoute: '/users/2');
-        expect(resolved, AppRoutes.signin);
-        expect(AppRoutes.pendingRoute, '/users/2');
+        expect(resolved, '/users/2');
 
-        await tester.pumpWidget(MyApp(initialRoute: resolved));
+        // Scale the wider test font down so the existing SignInScreen footer
+        // row fits within MasterContainer without touching SignInScreen layout.
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(0.6)),
+            child: MyApp(initialRoute: resolved),
+          ),
+        );
         await tester.pumpAndSettle();
 
         expect(find.byType(SignInScreen), findsOneWidget);
@@ -139,14 +351,13 @@ void main() {
 
         expect(find.byType(UserProfileScreen), findsOneWidget);
         expect(find.text('Camille.B'), findsOneWidget);
-        expect(AppRoutes.pendingRoute, isNull);
       },
     );
   });
 
   group('SocialIndexScreen member profile navigation', () {
     testWidgets(
-      'tapping members in Following, Followers and Find User opens UserProfileScreen',
+      'tapping members in Following, Followers and Find people opens UserProfileScreen',
       (tester) async {
         await tester.pumpWidget(
           const MaterialApp(

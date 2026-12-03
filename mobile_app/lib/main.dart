@@ -1,26 +1,8 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/colors.dart';
-import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
-
-/// Debug builds tolerate bad certificates from other hosts, but never from the
-/// API: credentials and tokens must always go to a verified server.
-@visibleForTesting
-bool acceptDebugCertificate(String host) =>
-    host != Uri.parse(ApiService.baseUrl).host;
-
-class MyHttpOverrides extends HttpOverrides {
-  @override
-  HttpClient createHttpClient(SecurityContext? context) {
-    return super.createHttpClient(context)
-      ..badCertificateCallback =
-          (X509Certificate cert, String host, int port) =>
-              acceptDebugCertificate(host);
-  }
-}
 
 String detectRequestedRoute() {
   final platformRoute =
@@ -36,24 +18,14 @@ String detectRequestedRoute() {
 
 Future<String> resolveInitialRoute({String? requestedRoute}) async {
   final restored = await AuthService().restoreSession();
-  if (AppRoutes.isUserProfileRoute(requestedRoute) && requestedRoute != null) {
-    if (restored) {
-      AppRoutes.clearPendingRoute();
-      return requestedRoute;
-    }
-    AppRoutes.setPendingRoute(requestedRoute);
-    return AppRoutes.signin;
+  if (AppRoutes.isUserProfileRoute(requestedRoute)) {
+    return requestedRoute!;
   }
-
-  AppRoutes.clearPendingRoute();
   return restored ? AppRoutes.dashboard : AppRoutes.login;
 }
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (kDebugMode) {
-    HttpOverrides.global = MyHttpOverrides();
-  }
   final requestedRoute = detectRequestedRoute();
   final initialRoute = await resolveInitialRoute(
     requestedRoute: requestedRoute,
@@ -76,12 +48,7 @@ class MyApp extends StatelessWidget {
       ),
       //Routes
       initialRoute: initialRoute,
-      onGenerateInitialRoutes: (String initialRouteName) {
-        final effectiveRoute = initialRoute != AppRoutes.login
-            ? initialRoute
-            : initialRouteName;
-        return AppRoutes.generateInitialRoutes(effectiveRoute);
-      },
+      onGenerateInitialRoutes: AppRoutes.generateInitialRoutes,
       onGenerateRoute: AppRoutes.generateRoute,
     );
   }

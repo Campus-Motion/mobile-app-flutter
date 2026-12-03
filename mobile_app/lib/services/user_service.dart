@@ -5,12 +5,10 @@ import '../models/user_preferences.dart';
 import '../models/health.dart';
 
 class UserNotFoundException implements Exception {
-  final int userId;
-
-  const UserNotFoundException(this.userId);
+  const UserNotFoundException();
 
   @override
-  String toString() => 'User $userId not found';
+  String toString() => 'User not found';
 }
 
 class UserService {
@@ -38,7 +36,7 @@ class UserService {
       final data = json.decode(response.body);
       return User.fromJson(data);
     } else if (response.statusCode == 404) {
-      throw UserNotFoundException(id);
+      throw const UserNotFoundException();
     } else {
       throw Exception('Failed to load user');
     }
