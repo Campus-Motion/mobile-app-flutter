@@ -1323,11 +1323,51 @@ class MockDataService {
       );
     }
 
+    if (cleanPath == '/routes/generate') {
+      return http.Response(
+        json.encode({'data': _mockPlannedRoutes(body)}),
+        200,
+        headers: _jsonHeaders,
+      );
+    }
+
     return http.Response(
       json.encode({'message': 'Created'}),
       201,
       headers: _jsonHeaders,
     );
+  }
+
+  /// Three loops of roughly the requested distance, as the route planner
+  /// returns them (path points are `[latitude, longitude]`).
+  List<Map<String, dynamic>> _mockPlannedRoutes(dynamic body) {
+    final Object? data = body is String ? json.decode(body) : body;
+    final distanceKm = data is Map
+        ? (data['distance_km'] as num?)?.toDouble() ?? 5.0
+        : 5.0;
+    return [
+      for (var i = 0; i < 3; i++)
+        {
+          'id': i + 1,
+          'length_km': double.parse(
+            (distanceKm * (0.97 + 0.03 * i)).toStringAsFixed(2),
+          ),
+          'gain_m': 30 + 15 * i,
+          'loss_m': 30 + 15 * i,
+          'mean_difficulty': 0.1 + 0.05 * i,
+          'max_grade_pct': 6.0 + 2.0 * i,
+          'overlap_pct': 1,
+          'busy_road_pct': 0,
+          'path': [
+            [46.5191, 6.5668],
+            [46.5230, 6.5668],
+            [46.5230, 6.5740],
+            [46.5191, 6.5740],
+            [46.5191, 6.5668],
+          ],
+          'difficulty': [0.1 + 0.05 * i, 0.1 + 0.05 * i, 0.1, 0.1],
+        },
+    ];
   }
 
   /// Handles PUT requests
