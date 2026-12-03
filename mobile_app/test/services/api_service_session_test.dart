@@ -348,7 +348,7 @@ void main() {
 
         expect(find.byType(SignInScreen), findsOneWidget);
         expect(find.byType(WelcomeScreen), findsNothing);
-        expect(find.text('Invalid email or password'), findsOneWidget);
+        expect(find.text('Invalid email or password.'), findsOneWidget);
         expect(find.text(sessionExpiredMessage), findsNothing);
       },
     );
