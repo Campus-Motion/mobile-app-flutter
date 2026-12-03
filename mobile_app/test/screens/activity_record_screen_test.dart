@@ -802,7 +802,7 @@ void main() {
     });
 
     testWidgets(
-      'toggles route selection initialized from UserPreferences and tracks progress while recording',
+      'toggles route selection initialized from UserPreferences and needs a route to start',
       (tester) async {
         await tester.pumpWidget(
           const MaterialApp(home: ActivityRecordScreen()),
@@ -824,18 +824,13 @@ void main() {
         final findButton = find.widgetWithText(AppButton, 'Find routes');
         expect(tester.widget<AppButton>(findButton).onPressed, isNull);
 
+        // No route can be picked above the limit, so the workout cannot start.
         final startButton = find.widgetWithText(AppButton, 'Start activity');
-        await tester.ensureVisible(startButton);
-        await tester.tap(startButton);
-        await tester.pump();
-
-        expect(find.byType(LoopRouteCard), findsNothing);
-        expect(find.text('Loop progress'), findsOneWidget);
-        expect(find.text('0.00 / 15.0 km'), findsOneWidget);
-
-        // Running defaults to 10 km/h.
-        await tester.pump(const Duration(seconds: 18));
-        expect(find.text('0.05 / 15.0 km'), findsOneWidget);
+        expect(tester.widget<AppButton>(startButton).onPressed, isNull);
+        expect(
+          find.text('Pick a route to start, or switch to Free mode.'),
+          findsOneWidget,
+        );
       },
     );
 

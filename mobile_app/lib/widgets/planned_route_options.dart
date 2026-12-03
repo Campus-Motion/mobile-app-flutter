@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/planned_route.dart';
 import 'package:mobile_app/widgets/app_button.dart';
+import 'package:mobile_app/widgets/route_map.dart';
 import 'package:mobile_app/widgets/stat_item.dart';
 
 /// Difficulty choice, a "Find routes" action and the suggested loops as a list
-/// to pick from. Once a route is picked, only that route is shown.
+/// to pick from. Once a route is picked, only that route is shown, with its
+/// path on a map.
 ///
 /// Has no card of its own: it is meant to sit inside the loop route card.
 class PlannedRouteOptions extends StatelessWidget {
@@ -77,6 +79,12 @@ class PlannedRouteOptions extends StatelessWidget {
         if (selected != null) ...[
           const SizedBox(height: 12),
           _buildSelectedRoute(selected),
+          const SizedBox(height: 12),
+          RouteMap(
+            key: ValueKey<String>('planned_route_map_${selected.id}'),
+            plannedPath: selected.latLngPath,
+            height: 220,
+          ),
         ] else if (routes.isNotEmpty) ...[
           const SizedBox(height: 12),
           for (final route in routes) _buildRouteTile(route),

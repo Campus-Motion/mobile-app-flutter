@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -792,9 +793,16 @@ enum _MapBaseStyle {
 ///   by discipline `routeColor` on top of selectable base map tiles — Dark by
 ///   default, Standard OpenStreetMap, or Satellite — with a Campus Motion
 ///   styled summary card showing workouts, min intensity, and max intensity).
+/// - A planned route ([plannedPath]) as one primary-coloured line with
+///   start/finish markers and no pace scale.
 class RouteMap extends StatefulWidget {
   final List<Waypoint> waypoints;
   final List<List<Waypoint>>? tracks;
+
+  /// A route to follow rather than a recorded one. When set, it is drawn in
+  /// [AppColors.primary] with start and finish badges, without the pace scale,
+  /// and [waypoints] and [tracks] are ignored.
+  final List<LatLng>? plannedPath;
   final double height;
   final Color routeColor;
   final String? activityType;
@@ -805,6 +813,7 @@ class RouteMap extends StatefulWidget {
     super.key,
     this.waypoints = const [],
     this.tracks,
+    this.plannedPath,
     this.height = 260.0,
     this.routeColor = AppColors.primary,
     this.activityType,
@@ -835,6 +844,7 @@ class _RouteMapState extends State<RouteMap> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.routeColor != widget.routeColor ||
         oldWidget.activityType != widget.activityType ||
+        !listEquals(oldWidget.plannedPath, widget.plannedPath) ||
         !_sameWaypoints(oldWidget.waypoints, widget.waypoints) ||
         !_sameTracks(oldWidget.tracks, widget.tracks)) {
       _recomputeMapData();
@@ -865,15 +875,48 @@ class _RouteMapState extends State<RouteMap> {
     return true;
   }
 
+  /// Start badge on the first point and finish badge on the last one.
+  static List<Marker> _endpointMarkers(List<LatLng> points) => [
+    _endpointMarker(points.first, AppColors.paceFast, Icons.play_arrow),
+    if (points.length > 1)
+      _endpointMarker(points.last, AppColors.paceSlow, Icons.flag),
+  ];
+
+  static Marker _endpointMarker(LatLng point, Color color, IconData icon) {
+    return Marker(
+      point: point,
+      width: 32,
+      height: 32,
+      child: Container(
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.cardBackground, width: 2),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.shadow,
+              blurRadius: 4,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Icon(icon, size: 16, color: AppColors.cardBackground),
+      ),
+    );
+  }
+
   void _recomputeMapData() {
+    final plannedPath = widget.plannedPath;
     final isHeatmapMode = widget.tracks != null;
     final effectiveTracks =
         widget.tracks ??
         (widget.waypoints.isNotEmpty ? [widget.waypoints] : []);
-    final allPoints = <LatLng>[];
-    for (final track in effectiveTracks) {
-      for (final w in track) {
-        allPoints.add(LatLng(w.latitude, w.longitude));
+    final allPoints = <LatLng>[...?plannedPath];
+    if (plannedPath == null) {
+      for (final track in effectiveTracks) {
+        for (final w in track) {
+          allPoints.add(LatLng(w.latitude, w.longitude));
+        }
       }
     }
 
@@ -889,7 +932,16 @@ class _RouteMapState extends State<RouteMap> {
       return;
     }
 
-    if (isHeatmapMode) {
+    if (plannedPath != null) {
+      polylines.add(
+        Polyline(
+          points: plannedPath,
+          color: AppColors.primary,
+          strokeWidth: 5.0,
+        ),
+      );
+      markers.addAll(_endpointMarkers(plannedPath));
+    } else if (isHeatmapMode) {
       _heatmapRaster = _TrailHeatmapRenderer.compute(
         effectiveTracks,
         widget.routeColor,
@@ -903,69 +955,7 @@ class _RouteMapState extends State<RouteMap> {
       _singleAnalysis = analysis;
       polylines.addAll(analysis.polylines);
 
-      final firstPoint = LatLng(
-        widget.waypoints.first.latitude,
-        widget.waypoints.first.longitude,
-      );
-      markers.add(
-        Marker(
-          point: firstPoint,
-          width: 32,
-          height: 32,
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppColors.paceFast,
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.cardBackground, width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.shadow,
-                  blurRadius: 4,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.play_arrow,
-              size: 16,
-              color: AppColors.cardBackground,
-            ),
-          ),
-        ),
-      );
-
-      if (widget.waypoints.length > 1) {
-        final lastPoint = LatLng(
-          widget.waypoints.last.latitude,
-          widget.waypoints.last.longitude,
-        );
-        markers.add(
-          Marker(
-            point: lastPoint,
-            width: 32,
-            height: 32,
-            child: Container(
-              decoration: BoxDecoration(
-                color: AppColors.paceSlow,
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.cardBackground, width: 2),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.shadow,
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.flag,
-                size: 16,
-                color: AppColors.cardBackground,
-              ),
-            ),
-          ),
-        );
-      }
+      markers.addAll(_endpointMarkers(allPoints));
     }
 
     _polylines = polylines;
