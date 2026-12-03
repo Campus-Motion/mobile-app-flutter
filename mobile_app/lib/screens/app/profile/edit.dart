@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/constants/colors.dart';
+import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/models/user.dart';
 import 'package:mobile_app/models/user_preferences.dart';
@@ -104,6 +104,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         health = null;
       }
 
+      if (!mounted) return;
       setState(() {
         _user = user;
         _preferences = prefs;
@@ -118,7 +119,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         _heightController.text = health?.heightCm != null
             ? health!.heightCm!.toStringAsFixed(0)
             : '';
-        _bornController.text = health?.born ?? '1998-11-05';
+        _bornController.text = health?.born ?? '';
 
         _selectedLevel = _availableLevels.contains(prefs.level)
             ? prefs.level
@@ -139,24 +140,34 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         _isLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load profile data: $e')),
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(e, action: 'Could not load your profile'),
+          ),
+        ),
       );
     }
   }
 
   Future<void> _selectDate() async {
     if (!_hasHealthConsent) return;
-    DateTime initialDate =
-        DateTime.tryParse(_bornController.text) ?? DateTime(1998, 11, 5);
+    final now = DateTime.now();
+    final firstDate = DateTime(1900);
+    final parsed = DateTime.tryParse(_bornController.text);
+    final initialDate =
+        (parsed != null && !parsed.isBefore(firstDate) && !parsed.isAfter(now))
+        ? parsed
+        : DateTime(now.year - 20, now.month, now.day);
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: initialDate,
-      firstDate: DateTime(1900),
-      lastDate: DateTime.now(),
+      firstDate: firstDate,
+      lastDate: now,
     );
+    if (!mounted) return;
     if (picked != null) {
       setState(() {
-        _bornController.text = DateFormat('yyyy-MM-dd').format(picked);
+        _bornController.text = HealthData.formatDate(picked);
       });
     }
   }
@@ -194,19 +205,27 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
       // 3. Save user health data
       if (_hasHealthConsent) {
+        final born = HealthData.normalizeDate(_bornController.text);
+        if (born == null) {
+          throw const UserFacingException('Date of birth is required');
+        }
         final weight = double.tryParse(_weightController.text);
         final height = double.tryParse(_heightController.text);
+        final isCreating = _health == null;
+        final consentGivenAt =
+            _health?.consentGivenAt ?? DateTime.now().toUtc();
+        final retainUntil = isCreating
+            ? HealthData.computeRetainUntil(consentGivenAt)
+            : _health!.retainUntil;
         final updatedHealth = HealthData(
-          born: _bornController.text.isNotEmpty
-              ? _bornController.text
-              : '1998-11-05',
+          born: born,
           weightKg: weight,
           heightCm: height,
-          consentGivenAt: _health?.consentGivenAt ?? DateTime.now(),
-          retainUntil: _health?.retainUntil ?? '2028-03-31',
+          consentGivenAt: consentGivenAt,
+          retainUntil: retainUntil,
         );
 
-        if (_health == null) {
+        if (isCreating) {
           await _userService.createHealth(updatedHealth);
         } else {
           await _userService.updateHealth(updatedHealth);
@@ -227,9 +246,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     } catch (e) {
       if (mounted) {
         Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed to save profile: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, action: 'Could not save your profile'),
+            ),
+          ),
+        );
       }
     }
   }
@@ -439,7 +462,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                       if (!_hasHealthConsent) {
                         _weightController.clear();
                         _heightController.clear();
-                        _bornController.text = '1998-11-05';
+                        _bornController.clear();
                       }
                     });
                   },
@@ -482,6 +505,16 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                       (val) {},
                       icon: Icons.calendar_today,
                       enabled: _hasHealthConsent,
+                      validator: (value) {
+                        if (!_hasHealthConsent) return null;
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Date of birth is required';
+                        }
+                        if (HealthData.normalizeDate(value) == null) {
+                          return 'Enter a valid date (YYYY-MM-DD)';
+                        }
+                        return null;
+                      },
                     ),
                   ),
                 ),
@@ -502,6 +535,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     TextInputType keyboardType = TextInputType.text,
     IconData? icon,
     bool enabled = true,
+    FormFieldValidator<String>? validator,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
@@ -528,16 +562,19 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           filled: true,
           fillColor: Colors.white,
         ),
-        validator: (value) {
-          if (label == 'Username' && (value == null || value.trim().isEmpty)) {
-            return 'Username cannot be empty';
-          }
-          if (label == 'Email Address' &&
-              (value == null || value.trim().isEmpty)) {
-            return 'Email cannot be empty';
-          }
-          return null;
-        },
+        validator:
+            validator ??
+            (value) {
+              if (label == 'Username' &&
+                  (value == null || value.trim().isEmpty)) {
+                return 'Username cannot be empty';
+              }
+              if (label == 'Email Address' &&
+                  (value == null || value.trim().isEmpty)) {
+                return 'Email cannot be empty';
+              }
+              return null;
+            },
       ),
     );
   }

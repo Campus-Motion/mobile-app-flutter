@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -24,20 +25,35 @@ class ApiService {
 
   static const String _tokenStorageKey = 'access_token';
 
-  /// Global developer bypass / mock mode switch.
-  /// Can be activated via --dart-define=MOCK_API=true or at runtime.
-  static bool mockMode = const bool.fromEnvironment(
+  static const bool _launchedInMockMode = bool.fromEnvironment(
     'MOCK_API',
     defaultValue: false,
   );
 
+  /// Global developer bypass / mock mode switch.
+  /// Can be activated via --dart-define=MOCK_API=true or at runtime.
+  static bool mockMode = _launchedInMockMode;
+
+  /// Called once when an authenticated request receives HTTP 401.
+  static VoidCallback? onSessionExpired;
+
+  /// Demo mode is for developers and the offline web demo, never for release.
+  static bool isDemoModeAvailable({bool debugBuild = kDebugMode}) =>
+      debugBuild || mockMode;
+
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
   String? _token;
+  bool _sessionExpired = false;
+  int _sessionGeneration = 0;
 
   String? get token => _token;
 
-  Future<void> setToken(String? token) async {
+  /// Sets the access token. With [persist] false it stays in memory only.
+  Future<void> setToken(String? token, {bool persist = true}) async {
     _token = token;
+    _sessionGeneration++;
+    _sessionExpired = false;
+    if (!persist) return;
     try {
       if (token != null) {
         await _secureStorage.write(key: _tokenStorageKey, value: token);
@@ -49,7 +65,7 @@ class ApiService {
     }
   }
 
-  Future<void> clearToken() async {
+  Future<void> _deleteToken() async {
     _token = null;
     try {
       await _secureStorage.delete(key: _tokenStorageKey);
@@ -58,11 +74,27 @@ class ApiService {
     }
   }
 
+  Future<void> clearToken() async {
+    _sessionGeneration++;
+    _sessionExpired = false;
+    await _deleteToken();
+  }
+
   Future<String?> loadStoredToken() async {
+    final generationBeforeRead = _sessionGeneration;
+    String? storedToken;
     try {
-      _token = await _secureStorage.read(key: _tokenStorageKey);
+      storedToken = await _secureStorage.read(key: _tokenStorageKey);
     } catch (_) {
-      _token = null;
+      storedToken = null;
+    }
+    if (_sessionGeneration != generationBeforeRead) {
+      return _token;
+    }
+    _token = storedToken;
+    _sessionGeneration++;
+    if (_token != null) {
+      _sessionExpired = false;
     }
     return _token;
   }
@@ -71,8 +103,9 @@ class ApiService {
     mockMode = true;
   }
 
+  /// Ends a runtime mock session; a `MOCK_API=true` launch stays in mock mode.
   void disableMockMode() {
-    mockMode = false;
+    mockMode = _launchedInMockMode;
   }
 
   bool get isAuthenticated => _token != null;
@@ -91,61 +124,90 @@ class ApiService {
     return '$baseUrl$formattedPath';
   }
 
-  Future<http.Response> get(String path) async {
-    final headers = _getHeaders();
-    if (mockMode) {
-      return MockDataService().handleGet(path, headers: headers);
+  /// Default limit for a request, so a stalled connection fails instead of
+  /// leaving the user on a spinner.
+  static const Duration requestTimeout = Duration(seconds: 30);
+
+  bool _isExcludedAuthEndpoint(String method, Uri uri) =>
+      (method == 'POST' &&
+          (uri.path == '/auth/login' ||
+              uri.path == '/auth/register' ||
+              uri.path == '/auth/logout')) ||
+      (method == 'PUT' && uri.path == '/auth/password');
+
+  Future<void> _handleUnauthorized(
+    String method,
+    Uri uri,
+    http.Response response,
+    int requestGeneration,
+  ) async {
+    if (response.statusCode != 401 || _isExcludedAuthEndpoint(method, uri)) {
+      return;
     }
-    try {
-      final uri = Uri.parse(_buildUrl(path));
-      final response = await http.get(uri, headers: headers);
-      if (response.statusCode >= 500 && kDebugMode) {
-        debugPrint(
-          '[ApiService] Server returned ${response.statusCode} on $path. Falling back to developer mock data.',
-        );
-        return MockDataService().handleGet(path, headers: headers);
-      }
-      return response;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint(
-          '[ApiService] Request failed on $path ($e). Falling back to developer mock data.',
-        );
-        return MockDataService().handleGet(path, headers: headers);
-      }
-      rethrow;
-    }
+    if (requestGeneration != _sessionGeneration || _sessionExpired) return;
+    _sessionExpired = true;
+    await _deleteToken();
+    if (requestGeneration != _sessionGeneration) return;
+    onSessionExpired?.call();
   }
 
-  Future<http.Response> post(String path, dynamic body) async {
+  /// Sends one request. A timeout is always rethrown. In debug builds any other
+  /// failure, or a 5xx answer, falls back to [mock].
+  Future<http.Response> _send(
+    String method,
+    String path,
+    Future<http.Response> Function(Uri uri, Map<String, String> headers) send,
+    http.Response Function() mock, {
+    Duration? timeout,
+  }) async {
     if (mockMode) {
-      return MockDataService().handlePost(path, body);
+      return mock();
     }
+    final uri = Uri.parse(_buildUrl(path));
+    final requestGeneration = _sessionGeneration;
+    final headers = _getHeaders();
+    final http.Response response;
     try {
-      final uri = Uri.parse(_buildUrl(path));
-      final bodyStr = body != null ? json.encode(body) : null;
-      final response = await http.post(
-        uri,
-        headers: _getHeaders(),
-        body: bodyStr,
-      );
+      response = await send(uri, headers).timeout(timeout ?? requestTimeout);
       if (response.statusCode >= 500 && kDebugMode) {
         debugPrint(
           '[ApiService] Server returned ${response.statusCode} on $path. Falling back to developer mock data.',
         );
-        return MockDataService().handlePost(path, body);
+        return mock();
       }
-      return response;
+    } on TimeoutException {
+      rethrow;
     } catch (e) {
       if (kDebugMode) {
         debugPrint(
           '[ApiService] Request failed on $path ($e). Falling back to developer mock data.',
         );
-        return MockDataService().handlePost(path, body);
+        return mock();
       }
       rethrow;
     }
+    await _handleUnauthorized(method, uri, response, requestGeneration);
+    return response;
   }
+
+  Future<http.Response> get(String path, {Duration? timeout}) => _send(
+    'GET',
+    path,
+    (uri, headers) => http.get(uri, headers: headers),
+    () => MockDataService().handleGet(path, headers: _getHeaders()),
+    timeout: timeout,
+  );
+
+  Future<http.Response> post(String path, dynamic body) => _send(
+    'POST',
+    path,
+    (uri, headers) => http.post(
+      uri,
+      headers: headers,
+      body: body != null ? json.encode(body) : null,
+    ),
+    () => MockDataService().handlePost(path, body),
+  );
 
   Future<http.Response> uploadFile(
     String path, {
@@ -163,7 +225,9 @@ class ApiService {
         fields: fields,
       );
     }
-    final request = http.MultipartRequest('POST', Uri.parse(_buildUrl(path)));
+    final uri = Uri.parse(_buildUrl(path));
+    final requestGeneration = _sessionGeneration;
+    final request = http.MultipartRequest('POST', uri);
     request.headers.addAll(_getHeaders()..remove('Content-Type'));
     if (fields != null) {
       request.fields.addAll(fields);
@@ -172,63 +236,28 @@ class ApiService {
       http.MultipartFile.fromBytes(field, bytes, filename: filename),
     );
     final streamed = await request.send().timeout(const Duration(seconds: 45));
-    return http.Response.fromStream(
+    final response = await http.Response.fromStream(
       streamed,
     ).timeout(const Duration(seconds: 45));
+    await _handleUnauthorized('POST', uri, response, requestGeneration);
+    return response;
   }
 
-  Future<http.Response> put(String path, dynamic body) async {
-    if (mockMode) {
-      return MockDataService().handlePut(path, body);
-    }
-    try {
-      final uri = Uri.parse(_buildUrl(path));
-      final bodyStr = body != null ? json.encode(body) : null;
-      final response = await http.put(
-        uri,
-        headers: _getHeaders(),
-        body: bodyStr,
-      );
-      if (response.statusCode >= 500 && kDebugMode) {
-        debugPrint(
-          '[ApiService] Server returned ${response.statusCode} on $path. Falling back to developer mock data.',
-        );
-        return MockDataService().handlePut(path, body);
-      }
-      return response;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint(
-          '[ApiService] Request failed on $path ($e). Falling back to developer mock data.',
-        );
-        return MockDataService().handlePut(path, body);
-      }
-      rethrow;
-    }
-  }
+  Future<http.Response> put(String path, dynamic body) => _send(
+    'PUT',
+    path,
+    (uri, headers) => http.put(
+      uri,
+      headers: headers,
+      body: body != null ? json.encode(body) : null,
+    ),
+    () => MockDataService().handlePut(path, body),
+  );
 
-  Future<http.Response> delete(String path) async {
-    if (mockMode) {
-      return MockDataService().handleDelete(path);
-    }
-    try {
-      final uri = Uri.parse(_buildUrl(path));
-      final response = await http.delete(uri, headers: _getHeaders());
-      if (response.statusCode >= 500 && kDebugMode) {
-        debugPrint(
-          '[ApiService] Server returned ${response.statusCode} on $path. Falling back to developer mock data.',
-        );
-        return MockDataService().handleDelete(path);
-      }
-      return response;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint(
-          '[ApiService] Request failed on $path ($e). Falling back to developer mock data.',
-        );
-        return MockDataService().handleDelete(path);
-      }
-      rethrow;
-    }
-  }
+  Future<http.Response> delete(String path) => _send(
+    'DELETE',
+    path,
+    (uri, headers) => http.delete(uri, headers: headers),
+    () => MockDataService().handleDelete(path),
+  );
 }

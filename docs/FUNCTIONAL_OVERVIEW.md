@@ -31,11 +31,11 @@ After sign-in, the bottom bar gives access to four tabs. Each tab is one top-lev
 | Tab | What it shows |
 |---|---|
 | **Home** | Upcoming events (horizontal carousel) and the latest campus sport news. |
-| **Sport** | Three sub-tabs: **Activities** (your logged activities, with a button to log a new one), **Events** (events you joined and events to discover, with join and leave), and **Connected Trail** (trail stats; trail tracking is coming soon). |
+| **Sport** | Three sub-tabs: **Activities** (your logged activities, with a button to log a new one), **Events** (events you joined and events to discover, with join and leave), and **Connected Trail** (coming soon). |
 | **Social** | Three sub-tabs: **Following**, **Followers** and **Find people** (search by username), to follow or unfollow other members. |
 | **Profile** | Your profile, access to **My Heatmaps & Statistics** (per-discipline statistics and GPS route heatmaps), recent activities, profile editing and settings. |
 
-Before sign-in, a welcome screen offers sign-in, sign-up and an offline demo mode.
+Before sign-in, a welcome screen offers sign-in and sign-up. Developer and offline-demo builds also offer a demo mode; release builds do not.
 
 ## 5. The privacy promise
 
@@ -61,8 +61,8 @@ Any feature that touches health data, location, or what other users can see must
 | Sport: FIT import | Choose a FIT file from My heatmap, confirm, and save it as a private GPS activity. Requires the import-enabled backend; disabled in demo mode. |
 | Sport: events (discover, join, leave) | Working |
 | Sport: connected trail | Placeholder ("coming soon") |
-| Social: follow, unfollow, search | Working |
-| Profile, edit profile, settings, data export, deletion | Working |
+| Social: follow, unfollow, search, member profiles | Working |
+| Profile, edit profile, settings, change password, data export, deletion | Working |
 | Event details screen | In progress |
 | Events feed from partner clubs (Strava) | Planned (epic) |
 | Club directory and following clubs | Planned (epic) |

@@ -6,6 +6,7 @@ import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/screens/app/activity/index.dart';
 import 'package:mobile_app/screens/app/heatmap/index.dart';
 import 'package:mobile_app/services/api_service.dart';
+import 'package:mobile_app/widgets/empty_state.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -360,7 +361,7 @@ void main() {
     testWidgets(
       'Past Group Events checkbox filters only events in which the user participated',
       (tester) async {
-        tester.view.physicalSize = const Size(800, 1800);
+        tester.view.physicalSize = const Size(800, 2800);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.resetPhysicalSize);
 
@@ -388,6 +389,29 @@ void main() {
         // Now only Event 104 (where Robin.Doe participated) is shown
         expect(find.text('Past Campus Welcome Run'), findsOneWidget);
         expect(find.text('Lakeside Track Recovery Session'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Connected Trail tab shows EmptyState without invented stats or start button',
+      (tester) async {
+        await tester.pumpWidget(buildTestApp());
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Connected Trail'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(EmptyState), findsOneWidget);
+        expect(find.text('Connected trail coming soon'), findsOneWidget);
+
+        expect(find.text('7'), findsNothing);
+        expect(find.text('Checkpoints'), findsNothing);
+        expect(find.text('5 km'), findsNothing);
+        expect(find.text('Distance'), findsNothing);
+        expect(find.text('45m'), findsNothing);
+        expect(find.text('Avg. Time'), findsNothing);
+        expect(find.text('START TRAIL'), findsNothing);
+        expect(find.text('Trail starting module coming soon!'), findsNothing);
       },
     );
   });

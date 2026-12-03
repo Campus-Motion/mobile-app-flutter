@@ -5,9 +5,12 @@ import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/privacy_policy_dialog.dart';
 import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/services/error_messages.dart';
 
 class SignUpScreen extends StatefulWidget {
-  const SignUpScreen({super.key});
+  final String? postAuthRoute;
+
+  const SignUpScreen({super.key, this.postAuthRoute});
 
   @override
   State<SignUpScreen> createState() => _SignUpScreenState();
@@ -85,14 +88,23 @@ class _SignUpScreenState extends State<SignUpScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text("Welcome to Campus Motion!")),
         );
-        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          widget.postAuthRoute ?? AppRoutes.dashboard,
+          (route) => false,
+        );
       }
     } catch (error) {
       if (mounted) {
         Navigator.pop(context); // Dismiss loading dialog
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(error.toString().replaceAll('Exception: ', '')),
+            content: Text(
+              friendlyErrorMessage(
+                error,
+                action: 'Could not create your account',
+              ),
+            ),
           ),
         );
       }

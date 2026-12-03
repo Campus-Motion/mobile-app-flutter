@@ -7,6 +7,7 @@ import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/waypoint.dart';
 import 'package:mobile_app/services/activity_service.dart';
+import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/widgets/activity_card.dart';
 import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/app_card.dart';
@@ -142,9 +143,13 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
     } catch (e) {
       if (!mounted) return;
       Navigator.pop(context); // Dismiss loading spinner
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Error attaching FIT file: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(e, action: 'Could not attach the FIT file'),
+          ),
+        ),
+      );
     }
   }
 
@@ -190,9 +195,13 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
       } catch (e) {
         if (!mounted) return;
         Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error deleting activity: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, action: 'Could not delete the activity'),
+            ),
+          ),
+        );
       }
     }
   }
@@ -557,9 +566,13 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
     } catch (e) {
       if (!mounted) return;
       Navigator.pop(context); // Dismiss loading dialog
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Error updating activity: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(e, action: 'Could not update the activity'),
+          ),
+        ),
+      );
     }
   }
 

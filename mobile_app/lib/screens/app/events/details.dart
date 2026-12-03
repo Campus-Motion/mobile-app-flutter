@@ -7,6 +7,7 @@ import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/user.dart';
 import 'package:mobile_app/models/waypoint.dart';
 import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/event_service.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/widgets/app_button.dart';
@@ -119,7 +120,10 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
       setState(() {
         _isLoading = false;
         _hasError = true;
-        _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        _errorMessage = friendlyErrorMessage(
+          e,
+          action: 'Could not load event details',
+        );
       });
     }
   }
@@ -164,9 +168,13 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
       if (!mounted) return;
       setState(() => _isImportingTrack = false);
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Error importing route: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(e, action: 'Could not import the route'),
+          ),
+        ),
+      );
     }
   }
 
@@ -228,7 +236,16 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
       });
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              e,
+              action: _isJoined
+                  ? 'Could not leave the event'
+                  : 'Could not join the event',
+            ),
+          ),
+        ),
       );
     }
   }

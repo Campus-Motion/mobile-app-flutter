@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/widgets/master_container.dart';
-import 'package:mobile_app/widgets/app_button.dart';
+import 'package:mobile_app/screens/auth/demo_mode_button.dart';
 import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/services/error_messages.dart';
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key});
+  final String? postAuthRoute;
+
+  const SignInScreen({super.key, this.postAuthRoute});
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -24,18 +27,6 @@ class _SignInScreenState extends State<SignInScreen> {
     });
     if (_passwordFocusNode.hasFocus) {
       _passwordFocusNode.requestFocus();
-    }
-  }
-
-  Future<void> _handleGoogleLogin() async {
-    try {
-      // TODO: Implement Google Sign In
-      debugPrint('Sign in with Google');
-      // Navigator.pushReplacementNamed(context, AppRoutes.home);
-    } catch (error) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Failed to sign in with Google.")),
-      );
     }
   }
 
@@ -63,14 +54,20 @@ class _SignInScreenState extends State<SignInScreen> {
       await AuthService().login(email, password);
       if (mounted) {
         Navigator.pop(context); // Dismiss loading dialog
-        Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          widget.postAuthRoute ?? AppRoutes.dashboard,
+          (route) => false,
+        );
       }
     } catch (error) {
       if (mounted) {
         Navigator.pop(context); // Dismiss loading dialog
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(error.toString().replaceAll('Exception: ', '')),
+            content: Text(
+              friendlyErrorMessage(error, action: 'Could not sign in'),
+            ),
           ),
         );
       }
@@ -171,26 +168,6 @@ class _SignInScreenState extends State<SignInScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 8),
-
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: () {
-              // TODO: Implement Forgot Password
-            },
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.primary,
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(0, 0),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: const Text(
-              'Forgot Password?',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ),
-        ),
         const SizedBox(height: 32),
 
         ElevatedButton(
@@ -209,63 +186,7 @@ class _SignInScreenState extends State<SignInScreen> {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
         ),
-        const SizedBox(height: 24),
-
-        Row(
-          children: [
-            Expanded(child: Divider(color: Colors.grey.shade300)),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: Text(
-                'OR',
-                style: TextStyle(
-                  color: Colors.grey.shade500,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-            Expanded(child: Divider(color: Colors.grey.shade300)),
-          ],
-        ),
-        const SizedBox(height: 24),
-
-        OutlinedButton.icon(
-          onPressed: _handleGoogleLogin,
-          icon: const Icon(
-            Icons.g_mobiledata,
-            size: 32,
-            color: Color(0xFFDB4437),
-          ),
-          label: const Text(
-            'Continue with Google',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: Colors.black87,
-            ),
-          ),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(double.infinity, 54),
-            backgroundColor: Colors.white,
-            side: BorderSide(color: Colors.grey.shade300, width: 1.5),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12.0),
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        AppButton(
-          text: 'Demo Mode (Offline Bypass)',
-          variant: AppButtonVariant.secondary,
-          icon: Icons.bolt,
-          onPressed: () async {
-            await AuthService().enterDemoMode();
-            if (!context.mounted) return;
-            Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
-          },
-        ),
+        DemoModeButton(postAuthRoute: widget.postAuthRoute),
         const SizedBox(height: 32),
 
         Row(
@@ -276,7 +197,11 @@ class _SignInScreenState extends State<SignInScreen> {
               style: TextStyle(color: Colors.grey, fontSize: 15),
             ),
             GestureDetector(
-              onTap: () => Navigator.pushNamed(context, AppRoutes.signup),
+              onTap: () => Navigator.pushNamed(
+                context,
+                AppRoutes.signup,
+                arguments: widget.postAuthRoute,
+              ),
               child: const Text(
                 "Sign up",
                 style: TextStyle(

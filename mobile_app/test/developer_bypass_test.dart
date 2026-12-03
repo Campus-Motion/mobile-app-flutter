@@ -1,5 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:mobile_app/main.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/services/api_service.dart';
@@ -164,5 +168,159 @@ void main() {
         expect(auth.currentUser, isNull);
       },
     );
+  });
+
+  group('Demo session', () {
+    final jsonHeaders = {'content-type': 'application/json'};
+
+    /// Answers like the real API and records every request it receives.
+    MockClient realApi(List<http.Request> requests) => MockClient((r) async {
+      requests.add(r);
+      if (r.url.path == '/auth/login') {
+        return http.Response(
+          json.encode({'access_token': 'real-token'}),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (r.url.path == '/auth/register') {
+        return http.Response('{}', 201, headers: jsonHeaders);
+      }
+      return http.Response(
+        json.encode({
+          'id': 7,
+          'username': 'real.user',
+          'email': 'real.user@epfl.ch',
+          'role': 'user',
+          'created_at': '2026-01-01T00:00:00Z',
+        }),
+        200,
+        headers: jsonHeaders,
+      );
+    });
+
+    void expectOnlyRealApiWithoutDemoToken(List<http.Request> requests) {
+      expect(requests, isNotEmpty);
+      for (final request in requests) {
+        expect(request.url.host, 'api.campusmotion.ch');
+        expect(request.headers['Authorization'], isNot(contains('demo')));
+      }
+    }
+
+    test('logging out ends mock mode, so the next sign-in is real', () async {
+      final auth = AuthService();
+      await auth.enterDemoMode();
+      expect(ApiService.mockMode, isTrue);
+
+      await auth.logout();
+      expect(ApiService.mockMode, isFalse);
+      expect(ApiService().isAuthenticated, isFalse);
+
+      final requests = <http.Request>[];
+      final user = await http.runWithClient(
+        () => auth.login('real.user@epfl.ch', 'password'),
+        () => realApi(requests),
+      );
+
+      expect(user.username, 'real.user');
+      expect(ApiService().token, 'real-token');
+      expectOnlyRealApiWithoutDemoToken(requests);
+    });
+
+    test(
+      'signing in without logging out first still reaches the real API',
+      () async {
+        final auth = AuthService();
+        await auth.enterDemoMode();
+
+        final requests = <http.Request>[];
+        final user = await http.runWithClient(
+          () => auth.login('real.user@epfl.ch', 'password'),
+          () => realApi(requests),
+        );
+
+        expect(ApiService.mockMode, isFalse);
+        expect(user.username, 'real.user');
+        expectOnlyRealApiWithoutDemoToken(requests);
+      },
+    );
+
+    test('signing up after a demo session reaches the real API', () async {
+      final auth = AuthService();
+      await auth.enterDemoMode();
+
+      final requests = <http.Request>[];
+      await http.runWithClient(
+        () => auth.register('real.user', 'real.user@epfl.ch', 'password'),
+        () => realApi(requests),
+      );
+
+      expect(ApiService.mockMode, isFalse);
+      expectOnlyRealApiWithoutDemoToken(requests);
+    });
+
+    test(
+      'entering demo mode ends a real session and its stored token',
+      () async {
+        final api = ApiService();
+        await api.setToken('real-token');
+
+        await AuthService().enterDemoMode();
+
+        expect(api.token, AuthService.demoToken);
+        expect(await api.loadStoredToken(), isNull);
+        expect(await resolveInitialRoute(), AppRoutes.login);
+      },
+    );
+
+    test(
+      'entering demo mode clears a stored token that was never loaded',
+      () async {
+        FlutterSecureStorage.setMockInitialValues({
+          'access_token': 'real-token',
+        });
+        final api = ApiService();
+        expect(api.isAuthenticated, isFalse);
+
+        await AuthService().enterDemoMode();
+
+        expect(await api.loadStoredToken(), isNull);
+      },
+    );
+
+    test('the demo token is never written to secure storage', () async {
+      await AuthService().enterDemoMode();
+
+      expect(ApiService().token, AuthService.demoToken);
+      expect(await ApiService().loadStoredToken(), isNull);
+    });
+
+    test('a stored demo token is ignored and cleared on restart', () async {
+      await ApiService().setToken(AuthService.demoToken);
+
+      final route = await resolveInitialRoute();
+
+      expect(route, AppRoutes.login);
+      expect(ApiService().token, isNull);
+      expect(await ApiService().loadStoredToken(), isNull);
+    });
+
+    for (final stored in [AuthService.demoToken, MockDataService.loginToken]) {
+      test('a stored $stored never reaches the real API on restart', () async {
+        ApiService.mockMode = false;
+        await ApiService().setToken(stored);
+
+        final requests = <http.Request>[];
+        final route = await http.runWithClient(
+          resolveInitialRoute,
+          () => realApi(requests),
+        );
+
+        expect(requests, isEmpty);
+        expect(route, AppRoutes.login);
+        expect(ApiService().token, isNull);
+        expect(await ApiService().loadStoredToken(), isNull);
+      });
+    }
   });
 }

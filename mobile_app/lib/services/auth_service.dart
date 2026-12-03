@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'user_service.dart';
 import 'api_service.dart';
+import 'error_messages.dart';
 import 'mock_data_service.dart';
 import '../models/user.dart';
 
@@ -14,13 +14,28 @@ class AuthService {
   final ApiService _apiService = ApiService();
   User? _currentUser;
 
+  /// Token of a demo session. Never stored and never sent to the real API.
+  static const String demoToken = 'mock-demo-session-token';
+
   User? get currentUser => _currentUser;
 
+  /// Clears the cached user when the session expires on the server.
+  void clearCurrentUser() {
+    _currentUser = null;
+  }
+
+  bool get _inDemoSession => _apiService.token == demoToken;
+
   /// Activates the developer mock bypass and sets up a local demo session.
+  /// Any real session ends first and the stored token is always cleared, even
+  /// one that could not be read at startup, so it cannot be restored later.
+  /// The demo session ends at [logout] or when a real sign-in starts.
   Future<User> enterDemoMode() async {
+    if (_apiService.isAuthenticated && !_inDemoSession) await logout();
+    await _apiService.clearToken();
     _apiService.enableMockMode();
     MockDataService().setMockUserProfile(userId: 1);
-    await _apiService.setToken('mock-dev-jwt-token');
+    await _apiService.setToken(demoToken, persist: false);
     final user = await UserService().getMe();
     _currentUser = user;
     return user;
@@ -43,6 +58,12 @@ class AuthService {
     if (storedToken == null || storedToken.isEmpty) {
       return false;
     }
+    if (storedToken == demoToken ||
+        (!ApiService.mockMode && storedToken == MockDataService.loginToken)) {
+      await _apiService.clearToken();
+      _currentUser = null;
+      return false;
+    }
     final user = await getProfile();
     if (user != null) {
       return true;
@@ -63,21 +84,11 @@ class AuthService {
   }
 
   Future<User> login(String email, String password) async {
-    final http.Response response;
-    try {
-      response = await _apiService.post('/auth/login', {
-        'email': email,
-        'password': password,
-      });
-    } catch (e) {
-      if (kDebugMode && !ApiService.mockMode) {
-        debugPrint(
-          '[AuthService] Login network failure ($e). Falling back to developer demo bypass.',
-        );
-        return await enterDemoMode();
-      }
-      rethrow;
-    }
+    if (_inDemoSession) await logout();
+    final response = await _apiService.post('/auth/login', {
+      'email': email,
+      'password': password,
+    });
 
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
@@ -89,18 +100,20 @@ class AuthService {
       _currentUser = user;
       return user;
     }
-    if (kDebugMode && response.statusCode >= 500) {
-      debugPrint(
-        '[AuthService] Server error on login (${response.statusCode}). Falling back to demo mode.',
-      );
-      return await enterDemoMode();
-    }
     // Rejections such as wrong credentials are shown, never bypassed.
-    final message = _parseErrorMessage(response);
-    throw Exception(message ?? 'Invalid email or password');
+    final message = extractServerErrorMessage(response);
+    if (message != null) {
+      throw UserFacingException(message);
+    }
+    if (response.statusCode >= 400 && response.statusCode < 500) {
+      throw const UserFacingException('Invalid email or password.');
+    }
+    debugPrint('[AuthService] login failed (${response.statusCode})');
+    throw Exception('Failed to sign in');
   }
 
   Future<void> register(String username, String email, String password) async {
+    if (_inDemoSession) await logout();
     final response = await _apiService.post('/auth/register', {
       'username': username,
       'email': email,
@@ -110,8 +123,12 @@ class AuthService {
     if (response.statusCode == 201) {
       return;
     } else {
-      final message = _parseErrorMessage(response);
-      throw Exception(message ?? 'Registration failed');
+      final message = extractServerErrorMessage(response);
+      if (message != null) {
+        throw UserFacingException(message);
+      }
+      debugPrint('[AuthService] register failed (${response.statusCode})');
+      throw Exception('Registration failed');
     }
   }
 
@@ -127,14 +144,21 @@ class AuthService {
     if (response.statusCode == 200) {
       return;
     } else {
-      final message = _parseErrorMessage(response);
-      throw Exception(message ?? 'Failed to modify password');
+      final message = extractServerErrorMessage(response);
+      if (message != null) {
+        throw UserFacingException(message);
+      }
+      debugPrint(
+        '[AuthService] changePassword failed (${response.statusCode})',
+      );
+      throw Exception('Failed to modify password');
     }
   }
 
   Future<void> logout() async {
+    final wasDemoSession = _inDemoSession;
     try {
-      if (_apiService.isAuthenticated) {
+      if (_apiService.isAuthenticated && !wasDemoSession) {
         await _apiService.post('/auth/logout', null);
       }
     } catch (_) {
@@ -142,15 +166,7 @@ class AuthService {
     } finally {
       await _apiService.clearToken();
       _currentUser = null;
-    }
-  }
-
-  String? _parseErrorMessage(dynamic response) {
-    try {
-      final data = json.decode(response.body);
-      return data['message'] as String?;
-    } catch (_) {
-      return null;
+      if (wasDemoSession) _apiService.disableMockMode();
     }
   }
 }

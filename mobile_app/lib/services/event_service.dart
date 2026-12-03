@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart'
-    show kIsWeb, defaultTargetPlatform, TargetPlatform;
+    show debugPrint, kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'api_service.dart';
+import 'error_messages.dart';
 import '../models/event.dart';
+import '../models/fit_import_exception.dart';
 import '../models/user.dart';
 import '../models/waypoint.dart';
 
@@ -35,11 +37,11 @@ class EventService {
         ? file.name
         : file.path.split(RegExp(r'[/\\]')).last;
     if (!filename.toLowerCase().endsWith('.fit')) {
-      throw Exception('Please select a .fit file.');
+      throw const FitImportException('Please select a .fit file.');
     }
     final length = await file.length();
     if (length > maxFitBytes) {
-      throw Exception('The .fit file must not exceed 10 MB.');
+      throw const FitImportException('The .fit file must not exceed 10 MB.');
     }
     final bytes = await file.readAsBytes();
     return addEventTrack(
@@ -53,11 +55,17 @@ class EventService {
     int? limit,
     String? offset,
     String? after,
+    List<int>? organizationIds,
+    bool followedOnly = false,
   }) async {
     final params = <String, String>{};
     if (limit != null) params['limit'] = limit.toString();
     if (offset != null) params['offset'] = offset;
     if (after != null) params['after'] = after;
+    if (organizationIds != null) {
+      params['organization_ids'] = organizationIds.join(',');
+    }
+    if (followedOnly) params['followed_only'] = 'true';
 
     String queryString = '';
     if (params.isNotEmpty) {
@@ -92,9 +100,12 @@ class EventService {
     final response = await _apiService.post('/events/$id/participants', null);
 
     if (response.statusCode != 201) {
-      final data = json.decode(response.body);
-      final message = data['message'] as String?;
-      throw Exception(message ?? 'Failed to join event');
+      final message = extractServerErrorMessage(response);
+      if (message != null) {
+        throw UserFacingException(message);
+      }
+      debugPrint('[EventService] joinEvent failed (${response.statusCode})');
+      throw Exception('Failed to join event');
     }
   }
 
@@ -146,7 +157,7 @@ class EventService {
     String filename = 'event.fit',
   }) async {
     if (bytes.isEmpty) {
-      throw Exception('FIT file cannot be empty');
+      throw const FitImportException('FIT file cannot be empty.');
     }
 
     final response = await _apiService.uploadFile(
@@ -165,9 +176,10 @@ class EventService {
           .map((json) => Waypoint.fromJson(json as Map<String, dynamic>))
           .toList();
     } else {
-      throw Exception(
-        'Failed to import event FIT track: ${response.statusCode}',
+      debugPrint(
+        '[EventService] addEventTrack failed (${response.statusCode})',
       );
+      throw Exception('Failed to import event FIT track');
     }
   }
 }

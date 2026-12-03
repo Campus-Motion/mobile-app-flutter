@@ -11,9 +11,11 @@ This README is the entry point. Each document below has one job.
 | Document | What it covers |
 |---|---|
 | [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) | From a fresh clone to a running app: prerequisites, mock mode, running the checks. |
+| [docs/RELEASE.md](docs/RELEASE.md) | The release checklist: version, pre-flight, Android, iOS, web, store privacy declarations, rollback. |
 | [docs/FUNCTIONAL_OVERVIEW.md](docs/FUNCTIONAL_OVERVIEW.md) | What the product does and for whom: users, tabs, privacy promise, current status (non-technical). |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the app is built: tech stack, layers, repository layout, routing, services, mock mode, privacy architecture. |
 | [docs/DESIGN.md](docs/DESIGN.md) | How the interface looks: colour tokens, spacing, the shared widget catalog, copy rules, accessibility floor. |
+| [docs/MAPS.md](docs/MAPS.md) | Map tile licensing audit, attribution rules, provider comparison and release decision for `RouteMap`. |
 | [docs/API.md](docs/API.md) | The backend contract the app consumes: base URL, auth, response envelope, every endpoint and the service that calls it. |
 | [docs/ISSUES.md](docs/ISSUES.md) | How to write an issue: types, title format, labels, required sections. |
 | [docs/STUDENT_WORKFLOW_GUIDE.md](docs/STUDENT_WORKFLOW_GUIDE.md) | Step-by-step guide for new contributors working with an AI coding agent. |
@@ -40,6 +42,7 @@ All Flutter commands run from `mobile_app/` (Flutter SDK `3.47.6`, pinned in `mo
 cd mobile_app
 flutter pub get
 flutter run -d chrome --dart-define=MOCK_API=true   # run without the backend
+flutter run -d chrome --dart-define=MOCK_API=true --dart-define=MOCK_ROLE=admin   # same; Demo Mode then signs in as an admin
 ```
 
 The checks and builds CI runs on every pull request:
@@ -75,5 +78,5 @@ The source code is released under the [MIT License](LICENSE), copyright the Camp
 
 The license does not cover:
 
-- **The Campus Motion name, logos and app icons**: `campus_motion_logo.png` and, in `images/`, the `logo*`, `icon`, `adaptive-icon`, `splash-icon` and `favicon` files, all in [`mobile_app/assets/`](mobile_app/assets). They identify the project and may not be used to brand another app or to imply endorsement without permission.
-- **Third-party files**, which keep their own licenses: the Space Mono font (`assets/fonts/SpaceMono-Regular.ttf`, SIL Open Font License) and the React logo images (`assets/images/*react-logo*`, trademarks of their owner).
+- **The Campus Motion name, logos and app icons**: the `logo_peach`, `icon`, `splash-icon` and `favicon` files in [`mobile_app/assets/images/`](mobile_app/assets/images). They identify the project and may not be used to brand another app or to imply endorsement without permission.
+- **Third-party files**, which keep their own licenses: the Space Mono font (`assets/fonts/SpaceMono-Regular.ttf`, SIL Open Font License).
