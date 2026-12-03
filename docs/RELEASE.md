@@ -1,0 +1,69 @@
+# Release checklist
+
+One list that takes the team from a merged `main` to a store submission for Android, iOS and the web. Follow it in order and tick each step in the release pull request or issue. Steps that depend on another issue link it by number.
+
+All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version pinned in `mobile_app/pubspec.yaml` and CI.
+
+## 1. Version and changelog
+
+- [ ] Choose the version and update `version:` in `mobile_app/pubspec.yaml` in the same pull request as the changelog. It is `1.0.0+1` today: the part before `+` is the version name, the number after it is the build number and must grow with every store upload, or the stores reject the build.
+- [ ] Move the entries of `Unreleased` in [../CHANGELOG.md](../CHANGELOG.md) under the new version and date (`YYYY-MM-DD`), following the rules at the top of that file (#126).
+- [ ] Merge that change to `main` through a normal pull request.
+
+## 2. Pre-flight on `main`
+
+- [ ] `dart format --output=none --set-exit-if-changed .`, `flutter analyze --fatal-infos`, `flutter test --coverage` and `dart run tool/check_coverage.dart` pass.
+- [ ] CI is green on `main`, including the release builds once they exist (#128).
+- [ ] No open `priority: P0` issue is left in the release epic (#133).
+- [ ] Application ID and bundle ID are the final ones, not `com.example.*` (#53), and names, icons and web metadata are the Campus Motion ones (#119).
+- [ ] The privacy policy and the Terms of Service match what the app does (#110, #115) and the backend answers in #112 are recorded.
+- [ ] Owners confirm how third-party requests (map tiles, see section 6) are reconciled with `AGENTS.md` section 8 rule 7 ("No third parties. No data leaves the device except to the Campus Motion API."): either serve them through the Campus Motion API, or amend that rule to permit the disclosure and make the privacy policy and the store declarations match.
+- [ ] The privacy policy and the Terms of Service are published at public URLs that open without signing in; both stores ask for them.
+
+## 3. Android (Google Play)
+
+- [ ] The release keystore exists, is stored outside the repository, and `android/key.properties` points to it (#120). A release build must fail without it.
+- [ ] `flutter build appbundle --release` succeeds and the bundle is signed with the release key (`apksigner verify --print-certs` on an APK built from it, or Play App Signing).
+- [ ] Play Console: store listing, screenshots, content rating questionnaire, target audience, and the **Data safety** form (section 6).
+- [ ] Play Console: the privacy policy URL, and a web link where an account can be deleted (Play asks for one for apps that create accounts).
+- [ ] Upload to an internal or closed test track first, install it from the store on a clean device, then promote with a staged rollout.
+
+## 4. iOS (App Store)
+
+- [ ] In Xcode (`open ios/Runner.xcworkspace`) set the Apple team, the bundle ID and signing for the `Runner` target.
+- [ ] `flutter build ipa --release` succeeds and creates the IPA.
+- [ ] Upload the IPA to App Store Connect with Xcode Organizer or Transporter (see [Flutter's iOS deployment guide](https://docs.flutter.dev/deployment/ios)).
+- [ ] App Store Connect: listing, screenshots, age rating, support URL, privacy policy URL, and the **App Privacy** labels (section 6).
+- [ ] Review notes: how a reviewer signs in or creates an account, because demo mode does not exist in release builds. If the app shows other members' content, check what Apple requires for reporting and blocking user-generated content.
+- [ ] Test through TestFlight on a clean device before submitting for review.
+
+## 5. Web
+
+- [ ] The API accepts requests from the web origin (CORS) and the hosting path and `--base-href` are decided (#123).
+- [ ] `flutter build web --release --no-web-resources-cdn --base-href <path>` (without `MOCK_API`) succeeds and creates `build/web`, where `<path>` is the hosting path decided in #123 (`/` when the site is served from the root of its host). In Flutter 3.47.6 the web build loads CanvasKit from `www.gstatic.com` (Google's CDN) unless that flag is given, which would send users' IP addresses to a third party; the flag bundles CanvasKit with the app instead.
+- [ ] Deploy the contents of `build/web` to the chosen host and serve them over HTTPS. The host is not chosen yet (#123); write the exact deploy command or console steps here once it is.
+- [ ] Check for requests to `fonts.gstatic.com`. Flutter web requests fallback fonts from `https://fonts.gstatic.com/s/` (the engine's default `fontFallbackBaseUrl`) whenever a screen shows a glyph that the bundled fonts lack, and the app bundles only SpaceMono, so such a request sends the visitor's IP address to Google. If any appears, bundle fonts that cover those glyphs, or set `fontFallbackBaseUrl` to a self-hosted origin. Declaring `fonts.gstatic.com` instead is possible only after the owners amend `AGENTS.md` section 8 rule 7 for it, as for the map tiles (section 2), and it then belongs in the privacy answers (section 6).
+- [ ] On the deployed site: sign in, reload and stay signed in, open Home, Sport and Profile, and load a map. In the browser network tab, requests go only to the web host itself, `api.campusmotion.ch` and the map tile servers (not to `www.gstatic.com`, and not to `fonts.gstatic.com` unless the owners have declared it under section 2).
+
+## 6. Privacy declarations
+
+Fill the store forms from what the app does today. Check each row against the backend answers in #112 before submitting.
+
+| Topic | What the app does |
+|---|---|
+| Account data | Username, email and password, sent to the Campus Motion API over HTTPS. |
+| Health data | Weight, height and birth date, only after explicit consent, sent inside `sensitive_data` with `client_key_version`. Deletable in Settings. |
+| Activity data | Activities (type, title, duration, distance), imported FIT routes and the heatmaps built from them. Private by default. |
+| Social data | Followers and following, the public username and photo of members. |
+| Device location | The Android manifest declares only `INTERNET` and `ACCESS_NETWORK_STATE`, and iOS declares no location usage description. Confirm whether the app reads device location before answering the location questions. |
+| Analytics and advertising | None. No analytics, crash-reporting or advertising SDK. |
+| Third parties | Account, activity, health and social data go only to the Campus Motion API; the third-party requests below carry only the device IP address and what the request itself needs. Map screens request tiles from `tile.openstreetmap.org` and `server.arcgisonline.com`, which receive the device IP address and the map area requested. A web build made without `--no-web-resources-cdn` also loads CanvasKit from `www.gstatic.com`, and any web build requests fallback fonts from `fonts.gstatic.com` for glyphs the bundled fonts lack (section 5). Decision (2026-12-02): accepted for now, although it conflicts with the wording of `AGENTS.md` section 8 rule 7 (see section 2), because navigation will need external services that are hard to replace locally; revisit when the navigation services are chosen. Declare it in the store forms and mention it in the privacy policy. |
+| Data in transit | HTTPS. |
+| Deletion | In-app: Settings, Delete Health Data and Delete Account. Export: Settings, Export My Data. |
+
+## 7. After the release
+
+- [ ] Tag the release commit `vX.Y.Z` and publish GitHub release notes taken from the changelog.
+- [ ] Smoke test the store builds on a clean install: sign up, sign in, log an activity, open the heatmap, export data, log out.
+- [ ] Keep the previous build artifacts. Rollback plan: halt the staged rollout on Google Play, remove the version from sale or submit an expedited fix on the App Store, and redeploy the previous build on the web.
+- [ ] Open issues for anything found in the smoke test, and add the next `Unreleased` section to the changelog.

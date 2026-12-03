@@ -361,7 +361,7 @@ void main() {
     testWidgets(
       'Past Group Events checkbox filters only events in which the user participated',
       (tester) async {
-        tester.view.physicalSize = const Size(800, 1800);
+        tester.view.physicalSize = const Size(800, 2800);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.resetPhysicalSize);
 

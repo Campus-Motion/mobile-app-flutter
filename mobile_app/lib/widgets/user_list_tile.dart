@@ -18,18 +18,17 @@ class UserListTile extends StatelessWidget {
     this.subtitle,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    final formattedRole = user.role.isNotEmpty
-        ? user.role[0].toUpperCase() + user.role.substring(1)
-        : 'Student';
-
-    final displaySubtitle = subtitle ?? '$formattedRole • ID: ${user.id}';
-
-    final ImageProvider avatarImage =
-        (user.photoUrl != null && user.photoUrl!.isNotEmpty)
+  /// Returns the avatar [ImageProvider] for [user], falling back to the app icon.
+  static ImageProvider avatarImage(User user) {
+    return (user.photoUrl != null && user.photoUrl!.isNotEmpty)
         ? NetworkImage(user.fullPhotoUrl!)
         : const AssetImage('assets/images/splash-icon.png') as ImageProvider;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final displaySubtitle =
+        subtitle ?? '${user.formattedRole} • ID: ${user.id}';
 
     return AppCard(
       margin: const EdgeInsets.only(bottom: 12.0),
@@ -40,7 +39,7 @@ class UserListTile extends StatelessWidget {
       child: Row(
         children: [
           CircleAvatar(
-            backgroundImage: avatarImage,
+            backgroundImage: avatarImage(user),
             onBackgroundImageError: (_, _) {},
             radius: 24,
             backgroundColor: AppColors.surfaceLight,

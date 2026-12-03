@@ -3,13 +3,16 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../models/health.dart';
 import 'fit_decoder.dart';
+import 'mock_organization_store.dart';
 
 /// In-memory mock data store providing realistic backend responses
 /// for developer demos and offline testing when the database is unavailable.
 class MockDataService {
   static final MockDataService _instance = MockDataService._internal();
   factory MockDataService() => _instance;
-  MockDataService._internal();
+  MockDataService._internal() {
+    _mockUsers = [..._mockFollowers, ..._mockFollowing];
+  }
 
   /// Token returned by the mock login. Older demo sessions also stored it, so
   /// [AuthService] must not send it to the real API after a restart.
@@ -24,13 +27,27 @@ class MockDataService {
   /// Return `null` to fall through to the default mock handler.
   http.Response? Function(String method, String path)? requestOverride;
 
+  static const String _defaultMockRole = String.fromEnvironment(
+    'MOCK_ROLE',
+    defaultValue: 'student',
+  );
+  String _mockRole = _defaultMockRole;
+
+  /// Role of the mock user. `--dart-define=MOCK_ROLE=admin` opens the admin
+  /// tools in mock mode; tests set it directly.
+  String get mockRole => _mockRole;
+  set mockRole(String role) {
+    _mockRole = role;
+    _mockUser['role'] = role;
+  }
+
   // Mock User
   final Map<String, dynamic> _mockUser = {
     'id': 1,
     'username': 'Robin.Doe',
     'email': 'robin.doe@epfl.ch',
     'photo_url': null,
-    'role': 'student',
+    'role': _defaultMockRole,
     'created_at': DateTime.now()
         .subtract(const Duration(days: 30))
         .toIso8601String(),
@@ -45,14 +62,14 @@ class MockDataService {
         ..['username'] = 'Camille.B'
         ..['email'] = 'camille.b@epfl.ch'
         ..['photo_url'] = null
-        ..['role'] = 'student';
+        ..['role'] = _mockRole;
     } else {
       _mockUser
         ..['id'] = 1
         ..['username'] = 'Robin.Doe'
         ..['email'] = 'robin.doe@epfl.ch'
         ..['photo_url'] = null
-        ..['role'] = 'student';
+        ..['role'] = _mockRole;
     }
   }
 
@@ -700,6 +717,16 @@ class MockDataService {
 
   final Map<int, List<Map<String, dynamic>>> _mockEventWaypoints = {};
 
+  late final MockOrganizationStore _organizations = MockOrganizationStore(
+    currentUser: () => _mockUser,
+    findUser: (id) => id == _mockUser['id']
+        ? _mockUser
+        : _mockFollowers
+              .followedBy(_mockFollowing)
+              .where((u) => u['id'] == id)
+              .firstOrNull,
+  );
+
   // Mock Followers & Following
   final List<Map<String, dynamic>> _mockFollowers = [
     {
@@ -733,6 +760,10 @@ class MockDataService {
           .toIso8601String(),
     },
   ];
+
+  // Initialized eagerly in the constructor so unfollowing a member before the
+  // first GET /users/{id} call does not erase them from the directory.
+  late final List<Map<String, dynamic>> _mockUsers;
 
   final Map<int, List<Map<String, dynamic>>> _mockEventParticipants = {
     101: [
@@ -802,6 +833,8 @@ class MockDataService {
     final cleanPath = uri.path;
     final override = requestOverride?.call('GET', cleanPath);
     if (override != null) return override;
+    final organizationResponse = _organizations.handle('GET', uri, const {});
+    if (organizationResponse != null) return organizationResponse;
 
     if (cleanPath == '/activities/export') {
       return http.Response(
@@ -912,7 +945,10 @@ class MockDataService {
     }
 
     if (cleanPath == '/events') {
-      var events = List<Map<String, dynamic>>.from(_mockEvents);
+      var events = _organizations.filterEvents([
+        ..._mockEvents,
+        ..._organizations.visibleEvents(),
+      ], uri.queryParameters);
       final afterParam = uri.queryParameters['after'];
       if (afterParam != null) {
         final afterDate = DateTime.tryParse(afterParam);
@@ -960,6 +996,10 @@ class MockDataService {
           200,
           headers: _jsonHeaders,
         );
+      }
+      final relayed = _organizations.visibleEvent(eventId);
+      if (relayed != null) {
+        return http.Response(json.encode(relayed), 200, headers: _jsonHeaders);
       }
       return http.Response(
         json.encode({'message': 'Event not found'}),
@@ -1090,28 +1130,22 @@ class MockDataService {
     final singleUserMatch = RegExp(r'^/users/(\d+)$').firstMatch(cleanPath);
     if (singleUserMatch != null) {
       final userId = int.parse(singleUserMatch.group(1)!);
-      if (userId == 1) {
+      final match = [
+        _mockUser,
+        ..._mockUsers,
+      ].where((u) => u['id'] == userId).firstOrNull;
+      if (match == null) {
         return http.Response(
-          json.encode(_mockUser),
-          200,
+          json.encode({'message': 'User not found'}),
+          404,
           headers: _jsonHeaders,
         );
       }
-      final other = _mockFollowers
-          .followedBy(_mockFollowing)
-          .firstWhere(
-            (u) => u['id'] == userId,
-            orElse: () => {
-              'id': userId,
-              'username': 'Student_$userId',
-              'email': 'student$userId@epfl.ch',
-              'role': 'student',
-              'created_at': DateTime.now()
-                  .subtract(const Duration(days: 10))
-                  .toIso8601String(),
-            },
-          );
-      return http.Response(json.encode(other), 200, headers: _jsonHeaders);
+      return http.Response(
+        json.encode(Map.of(match)..remove('email')),
+        200,
+        headers: _jsonHeaders,
+      );
     }
 
     return http.Response(json.encode({'data': []}), 200, headers: _jsonHeaders);
@@ -1123,6 +1157,12 @@ class MockDataService {
     final cleanPath = uri.path;
     final override = requestOverride?.call('POST', cleanPath);
     if (override != null) return override;
+    final organizationResponse = _organizations.handle(
+      'POST',
+      uri,
+      _bodyMap(body),
+    );
+    if (organizationResponse != null) return organizationResponse;
 
     if (cleanPath == '/auth/login') {
       return http.Response(
@@ -1266,7 +1306,7 @@ class MockDataService {
       if (!_mockFollowing.any((u) => u['id'] == targetId)) {
         // Reuse a known mock user (for example one found by search).
         _mockFollowing.add(
-          _mockFollowers.firstWhere(
+          _mockUsers.firstWhere(
             (u) => u['id'] == targetId,
             orElse: () => {
               'id': targetId,
@@ -1326,6 +1366,12 @@ class MockDataService {
     final cleanPath = uri.path;
     final override = requestOverride?.call('PUT', cleanPath);
     if (override != null) return override;
+    final organizationResponse = _organizations.handle(
+      'PUT',
+      uri,
+      _bodyMap(body),
+    );
+    if (organizationResponse != null) return organizationResponse;
 
     Map<String, dynamic> data = {};
     if (body is Map<String, dynamic>) {
@@ -1403,6 +1449,8 @@ class MockDataService {
     final cleanPath = uri.path;
     final override = requestOverride?.call('DELETE', cleanPath);
     if (override != null) return override;
+    final organizationResponse = _organizations.handle('DELETE', uri, const {});
+    if (organizationResponse != null) return organizationResponse;
 
     if (cleanPath == '/users/me') {
       _mockActivities.clear();
@@ -1666,6 +1714,17 @@ class MockDataService {
         if (ev['id'] == 104) ev['distance_m'] = 5000.0;
       }
     }
+  }
+
+  void resetMockOrganizations() => _organizations.reset();
+
+  static Map<String, dynamic> _bodyMap(dynamic body) {
+    if (body is Map<String, dynamic>) return body;
+    if (body is String && body.isNotEmpty) {
+      final decoded = json.decode(body);
+      if (decoded is Map<String, dynamic>) return decoded;
+    }
+    return const {};
   }
 
   void resetMockHealth({Map<String, dynamic>? health}) {

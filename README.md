@@ -11,9 +11,11 @@ This README is the entry point. Each document below has one job.
 | Document | What it covers |
 |---|---|
 | [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) | From a fresh clone to a running app: prerequisites, mock mode, running the checks. |
+| [docs/RELEASE.md](docs/RELEASE.md) | The release checklist: version, pre-flight, Android, iOS, web, store privacy declarations, rollback. |
 | [docs/FUNCTIONAL_OVERVIEW.md](docs/FUNCTIONAL_OVERVIEW.md) | What the product does and for whom: users, tabs, privacy promise, current status (non-technical). |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the app is built: tech stack, layers, repository layout, routing, services, mock mode, privacy architecture. |
 | [docs/DESIGN.md](docs/DESIGN.md) | How the interface looks: colour tokens, spacing, the shared widget catalog, copy rules, accessibility floor. |
+| [docs/MAPS.md](docs/MAPS.md) | Map tile licensing audit, attribution rules, provider comparison and release decision for `RouteMap`. |
 | [docs/API.md](docs/API.md) | The backend contract the app consumes: base URL, auth, response envelope, every endpoint and the service that calls it. |
 | [docs/ISSUES.md](docs/ISSUES.md) | How to write an issue: types, title format, labels, required sections. |
 | [docs/STUDENT_WORKFLOW_GUIDE.md](docs/STUDENT_WORKFLOW_GUIDE.md) | Step-by-step guide for new contributors working with an AI coding agent. |
@@ -40,6 +42,7 @@ All Flutter commands run from `mobile_app/` (Flutter SDK `3.47.6`, pinned in `mo
 cd mobile_app
 flutter pub get
 flutter run -d chrome --dart-define=MOCK_API=true   # run without the backend
+flutter run -d chrome --dart-define=MOCK_API=true --dart-define=MOCK_ROLE=admin   # same; Demo Mode then signs in as an admin
 ```
 
 The checks and builds CI runs on every pull request:

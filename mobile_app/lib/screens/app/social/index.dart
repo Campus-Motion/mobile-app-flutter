@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/loading_state.dart';
@@ -232,6 +233,17 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
     );
   }
 
+  Future<void> _openUserProfile(User user) async {
+    final changed = await Navigator.pushNamed(
+      context,
+      AppRoutes.userProfilePath(user.id),
+    );
+    if (!mounted) return;
+    if (changed == true) {
+      _loadSocialData();
+    }
+  }
+
   Widget _buildUserList(List<User> users, {required bool isFollowingTab}) {
     if (users.isEmpty) {
       return Center(
@@ -256,7 +268,11 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
       itemCount: users.length,
       itemBuilder: (context, index) {
         final user = users[index];
-        return UserListTile(user: user, trailing: _buildFollowButton(user));
+        return UserListTile(
+          user: user,
+          onTap: () => _openUserProfile(user),
+          trailing: _buildFollowButton(user),
+        );
       },
     );
   }
@@ -345,7 +361,11 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
       itemCount: _searchResults.length,
       itemBuilder: (context, index) {
         final user = _searchResults[index];
-        return UserListTile(user: user, trailing: _buildFollowButton(user));
+        return UserListTile(
+          user: user,
+          onTap: () => _openUserProfile(user),
+          trailing: _buildFollowButton(user),
+        );
       },
     );
   }

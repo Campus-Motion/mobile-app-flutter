@@ -1,3 +1,9 @@
+import 'organization.dart';
+
+/// Where an event comes from: created in Campus Motion or relayed from a
+/// partner club's Strava announcement.
+enum EventSource { campusMotion, strava }
+
 class Event {
   final int id;
   final String title;
@@ -10,6 +16,13 @@ class Event {
   final int participantCount;
   final DateTime createdAt;
   final int? userId;
+  final EventSource source;
+  final OrganizationSummary? organization;
+
+  /// Link to the event on Strava, where people sign up for relayed events.
+  final String? externalUrl;
+  final String? location;
+  final bool isPinned;
 
   Event({
     required this.id,
@@ -23,6 +36,11 @@ class Event {
     required this.participantCount,
     required this.createdAt,
     this.userId,
+    this.source = EventSource.campusMotion,
+    this.organization,
+    this.externalUrl,
+    this.location,
+    this.isPinned = false,
   });
 
   factory Event.fromJson(Map<String, dynamic> json) {
@@ -57,6 +75,17 @@ class Event {
                 DateTime.now()
           : DateTime.now(),
       userId: json['user_id'] as int?,
+      source: json['source'] == 'strava'
+          ? EventSource.strava
+          : EventSource.campusMotion,
+      organization: json['organization'] is Map<String, dynamic>
+          ? OrganizationSummary.fromJson(
+              json['organization'] as Map<String, dynamic>,
+            )
+          : null,
+      externalUrl: json['strava_url'] as String?,
+      location: json['location'] as String?,
+      isPinned: json['is_pinned'] as bool? ?? false,
     );
   }
 
