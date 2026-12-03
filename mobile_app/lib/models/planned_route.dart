@@ -1,3 +1,5 @@
+import 'package:latlong2/latlong.dart';
+
 /// A running loop suggested by the route planner (`POST /routes/generate`).
 class PlannedRoute {
   /// Longest loop the planner accepts, in kilometres.
@@ -19,6 +21,11 @@ class PlannedRoute {
 
   /// Points of the route as `[latitude, longitude]`.
   final List<List<double>> path;
+
+  /// [path] as map coordinates.
+  List<LatLng> get latLngPath => [
+    for (final point in path) LatLng(point[0], point[1]),
+  ];
 
   /// Difficulty (0 to 1) of each step: entry `i` is the step from
   /// `path[i]` to `path[i + 1]`.

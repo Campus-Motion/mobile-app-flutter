@@ -16,6 +16,7 @@ import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/loop_route_card.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/planned_route_options.dart';
+import 'package:mobile_app/widgets/route_map.dart';
 import 'package:mobile_app/widgets/section_header.dart';
 import 'package:mobile_app/widgets/sport_type_selector.dart';
 import 'package:mobile_app/widgets/stat_item.dart';
@@ -88,8 +89,11 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   bool get _supportsRouteSuggestions =>
       _selectedSport == 'run' || _selectedSport == 'walk';
 
+  /// Route selection needs a picked route before the workout can start.
+  bool get _needsRoute => _isLoopMode && _selectedRoute == null;
+
   double? get _activeLoopTargetKm =>
-      _isLoopMode ? (_selectedRoute?.lengthKm ?? _targetDistanceKm) : null;
+      _isLoopMode ? _selectedRoute?.lengthKm : null;
 
   @override
   void initState() {
@@ -488,6 +492,10 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final workoutRoute = _status != WorkoutStatus.idle && _isLoopMode
+        ? _selectedRoute
+        : null;
+
     return PopScope(
       canPop: _status == WorkoutStatus.idle && !_isSummarizing,
       onPopInvokedWithResult: (didPop, _) {
@@ -562,6 +570,26 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
                   onClearSelection: () => setState(() => _selectedRoute = null),
                 ),
               ),
+              if (_needsRoute) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Pick a route to start, or switch to Free mode.',
+                  key: ValueKey<String>('route_required_hint'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ],
+            if (workoutRoute != null) ...[
+              const SizedBox(height: 12),
+              RouteMap(
+                key: ValueKey<String>('workout_route_map_${workoutRoute.id}'),
+                plannedPath: workoutRoute.latLngPath,
+                height: 180,
+                interactive: false,
+              ),
             ],
             const SizedBox(height: 12),
             WorkoutMetricsPanel(
@@ -577,7 +605,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
             const SizedBox(height: 8),
             WorkoutControlBar(
               status: _status,
-              onStart: _startWorkout,
+              onStart: _needsRoute ? null : _startWorkout,
               onPause: _pauseWorkout,
               onResume: _resumeWorkout,
               onFinish: _finishWorkout,
