@@ -75,7 +75,7 @@ Admin responses also include `is_hidden` (boolean).
 | GET | `/organizations/{id}` | 200, the organization | 404 unknown or not active |
 | GET | `/organizations/{id}/events?after=` | 200, its visible events, by start time | 404 unknown or not active |
 | POST | `/organizations/{id}/followers` | 201 `{ "follower_count": 43 }` | 404, 409 already following |
-| DELETE | `/organizations/{id}/followers` | 200 `{ "follower_count": 42 }` | 404 unknown or not following |
+| DELETE | `/organizations/{id}/followers` | 200 `{ "follower_count": 42 }` | 404 unknown or not following. Works on a paused organization, so a user can always unfollow. |
 | GET | `/users/me/organizations` | 200, the organizations the user follows | |
 | POST | `/organization-proposals` | 201, the proposal (`status: pending`) | 400 missing field or consent, 409 the club is already proposed or a partner |
 
@@ -85,6 +85,8 @@ Admin responses also include `is_hidden` (boolean).
 - `followed_only=true`: only events of organizations the user follows.
 
 It never returns hidden events or events of paused organizations.
+
+`POST` and `DELETE /events/{id}/participants` answer **409** `{ "message": "Sign up for this event on Strava" }` for a relayed event: people sign up on Strava.
 
 The list of clubs a user follows is private: it is not part of `GET /users/{id}`.
 

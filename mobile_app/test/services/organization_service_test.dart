@@ -63,6 +63,18 @@ void main() {
       expect(service.unfollow(2), throwsA(isA<UserFacingException>()));
     });
 
+    test('a paused organization can still be unfollowed', () async {
+      mock.mockRole = 'admin';
+      mock.handlePut('/admin/organizations/1', {'status': 'paused'});
+      expect(await service.unfollow(1), 41);
+    });
+
+    test('relayed events cannot be joined in the app', () {
+      expect(mock.handlePost('/events/201/participants', null).statusCode, 409);
+      expect(mock.handleDelete('/events/201/participants').statusCode, 409);
+      expect(mock.handleGet('/events/201/participants').statusCode, 200);
+    });
+
     test('returns visible upcoming events of an organization', () async {
       final events = await service.getOrganizationEvents(1);
       expect(events.map((e) => e.id), [201, 202]);
@@ -184,10 +196,18 @@ void main() {
       );
       final ids = (await EventService().getEvents()).map((e) => e.id);
       expect(ids, isNot(contains(201)));
-      expect(
-        mock.handlePut('/admin/organizations/1', {'status': 'gone'}).statusCode,
-        400,
-      );
+      for (final body in [
+        {'status': 'gone'},
+        {'status': null},
+        {'name': null},
+        {'name': ' '},
+      ]) {
+        expect(
+          mock.handlePut('/admin/organizations/2', body).statusCode,
+          400,
+          reason: '$body',
+        );
+      }
     });
   });
 }

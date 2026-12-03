@@ -10,6 +10,8 @@ import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
 import 'package:mobile_app/widgets/privacy_policy_dialog.dart';
+import 'package:mobile_app/widgets/screen_header.dart';
+import 'package:mobile_app/services/organization_service.dart';
 import 'package:mobile_app/models/user_preferences.dart';
 import 'package:mobile_app/models/health.dart';
 
@@ -94,6 +96,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       }
 
       final activitiesJson = await ActivityService().exportActivities();
+      final followedOrganizations = await OrganizationService()
+          .getFollowedOrganizations();
 
       final exportMap = {
         'exported_at': DateTime.now().toUtc().toIso8601String(),
@@ -102,6 +106,10 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         'preferences': prefs.toJson(),
         'health_data': health?.toJson(),
         'activities': activitiesJson,
+        'followed_organizations': [
+          for (final organization in followedOrganizations)
+            organization.toJson(),
+        ],
       };
 
       final jsonString = const JsonEncoder.withIndent('  ').convert(exportMap);
@@ -274,26 +282,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     return MasterContainer(
       padding: EdgeInsets.zero,
       children: [
-        // Header
-        Padding(
-          padding: const EdgeInsets.all(20.0),
-          child: Row(
-            children: [
-              IconButton(
-                icon: const Icon(Icons.arrow_back_ios),
-                onPressed: () => Navigator.pop(context),
-              ),
-              const Expanded(
-                child: Text(
-                  'Settings',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              const SizedBox(width: 48), // Balance for the back button
-            ],
-          ),
-        ),
+        const ScreenHeader(title: 'Settings'),
 
         if (_isLoading)
           const Padding(

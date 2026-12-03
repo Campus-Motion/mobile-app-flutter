@@ -98,7 +98,7 @@ Partner clubs whose Strava events are relayed into the feed. Full contract, incl
 |---|---|---|
 | GET | `/organizations` | Directory of active organizations. Query: `q`, `limit`, `offset`. |
 | GET | `/organizations/{id}` | One organization. |
-| GET | `/organizations/{id}/events` | Its upcoming events. Query: `after`. |
+| GET | `/organizations/{id}/events` | Its visible events, by start time. Query: `after`. |
 | POST | `/organizations/{id}/followers` | Follow. |
 | DELETE | `/organizations/{id}/followers` | Unfollow. |
 | GET | `/users/me/organizations` | Organizations the user follows. |

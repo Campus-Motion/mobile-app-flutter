@@ -56,6 +56,22 @@ class Organization {
       status: OrganizationStatus.fromJson(json['status']),
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'description': description,
+      'logo_url': logoUrl,
+      'strava_club_id': stravaClubId,
+      'strava_url': stravaUrl,
+      'sport_types': sportTypes,
+      'city': city,
+      'follower_count': followerCount,
+      'is_followed': isFollowed,
+      'status': status.name,
+    };
+  }
 }
 
 /// The organization shown on an event card.

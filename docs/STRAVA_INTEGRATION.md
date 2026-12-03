@@ -34,7 +34,7 @@ Source: [Strava API Brand Guidelines](https://developers.strava.com/guidelines/)
 
 ### 4. Rate limits
 
-Not applicable to the relay, which makes no Strava API calls. For reference, the default limits of a Strava API app are 200 requests every 15 minutes and 2,000 a day overall, and 100 every 15 minutes and 1,000 a day for most endpoints. Polling 20 clubs every 15 minutes would fit; 100 would not.
+Not applicable to the relay, which makes no Strava API calls. For reference, the default limits of a Strava API app are 200 requests every 15 minutes and 2,000 a day overall, and 100 every 15 minutes and 1,000 a day for most endpoints. Most endpoints hit the daily limit first: polling 20 clubs every 15 minutes needs 1,920 requests a day, so 20 clubs fit only every 30 minutes (960 a day), and 100 clubs only every 3 hours (800 a day).
 
 Source: [Strava rate limits](https://developers.strava.com/docs/rate-limits/).
 

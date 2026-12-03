@@ -26,6 +26,19 @@ void main() {
       expect(organization.followerCount, 42);
       expect(organization.isFollowed, isTrue);
       expect(organization.status, OrganizationStatus.paused);
+      expect(organization.toJson(), {
+        'id': 1,
+        'name': 'Lakeside Runners',
+        'description': 'Weekly runs.',
+        'logo_url': null,
+        'strava_club_id': '1234567',
+        'strava_url': 'https://www.strava.com/clubs/1234567',
+        'sport_types': ['run'],
+        'city': 'Lausanne',
+        'follower_count': 42,
+        'is_followed': true,
+        'status': 'paused',
+      });
     });
 
     test('defaults missing and unknown fields', () {

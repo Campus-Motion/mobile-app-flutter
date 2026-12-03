@@ -305,12 +305,14 @@ class MockOrganizationStore {
     final match = RegExp(
       r'^/organizations/(\d+)(/events|/followers)?$',
     ).firstMatch(path);
-    if (match == null) return null;
+    if (match == null) return _rejectRelayedSignUp(method, path);
     final organization = _findOrganization(int.parse(match.group(1)!));
-    if (!_isActive(organization)) {
+    // A user can always leave a club they follow, even a paused one.
+    final isUnfollow = method == 'DELETE' && match.group(2) == '/followers';
+    if (organization == null || (!isUnfollow && !_isActive(organization))) {
       return _error('Organization not found', 404);
     }
-    final id = organization!['id'] as int;
+    final id = organization['id'] as int;
 
     switch ((method, match.group(2))) {
       case ('GET', null):
@@ -345,6 +347,16 @@ class MockOrganizationStore {
         return _ok({'follower_count': organization['follower_count']});
     }
     return null;
+  }
+
+  /// People sign up for relayed events on Strava, not in Campus Motion.
+  http.Response? _rejectRelayedSignUp(String method, String path) {
+    if (method == 'GET') return null;
+    final match = RegExp(r'^/events/(\d+)/participants$').firstMatch(path);
+    if (match == null) return null;
+    final id = int.parse(match.group(1)!);
+    if (!_events.any((e) => e['id'] == id)) return null;
+    return _error('Sign up for this event on Strava', 409);
   }
 
   http.Response _submitProposal(Map<String, dynamic> body) {
@@ -510,12 +522,13 @@ class MockOrganizationStore {
     Map<String, dynamic> organization,
     Map<String, dynamic> body,
   ) {
-    final status = body['status'];
-    if (status != null && status != 'active' && status != 'paused') {
+    if (body.containsKey('status') &&
+        body['status'] != 'active' &&
+        body['status'] != 'paused') {
       return _error('status must be active or paused', 400);
     }
     final name = body['name'];
-    if (name != null && (name is! String || name.trim().isEmpty)) {
+    if (body.containsKey('name') && (name is! String || name.trim().isEmpty)) {
       return _error('name cannot be empty', 400);
     }
     for (final key in [
