@@ -11,6 +11,7 @@ import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/bottom_bar.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/services/fit_decoder.dart';
+import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/event_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
 import 'package:mobile_app/services/api_service.dart';
@@ -175,9 +176,13 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
       setState(() {
         _isLoadingEvents = false;
       });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to load events: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(e, action: 'Could not load events'),
+          ),
+        ),
+      );
     }
   }
 
@@ -209,9 +214,13 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     } catch (e) {
       if (mounted) {
         Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed to join event: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, action: 'Could not join the event'),
+            ),
+          ),
+        );
       }
     }
   }
@@ -237,9 +246,13 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     } catch (e) {
       if (mounted) {
         Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed to leave event: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, action: 'Could not leave the event'),
+            ),
+          ),
+        );
       }
     }
   }
@@ -266,7 +279,11 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
       if (mounted) {
         Navigator.pop(context); // Dismiss loading dialog
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to delete activity: $e')),
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, action: 'Could not delete the activity'),
+            ),
+          ),
         );
       }
     }
@@ -464,7 +481,11 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                                           ).showSnackBar(
                                             SnackBar(
                                               content: Text(
-                                                'FIT import error: $e',
+                                                friendlyErrorMessage(
+                                                  e,
+                                                  action:
+                                                      'Could not import the FIT file',
+                                                ),
                                               ),
                                             ),
                                           );
@@ -602,7 +623,11 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                                           ).showSnackBar(
                                             SnackBar(
                                               content: Text(
-                                                'FIT folder import error: $e',
+                                                friendlyErrorMessage(
+                                                  e,
+                                                  action:
+                                                      'Could not import the FIT folder',
+                                                ),
                                               ),
                                             ),
                                           );
@@ -845,7 +870,12 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                                 ); // Dismiss loading spinner
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                    content: Text('Failed to log activity: $e'),
+                                    content: Text(
+                                      friendlyErrorMessage(
+                                        e,
+                                        action: 'Could not log the activity',
+                                      ),
+                                    ),
                                   ),
                                 );
                               }

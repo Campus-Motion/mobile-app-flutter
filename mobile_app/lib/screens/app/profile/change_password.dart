@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/services/auth_service.dart';
-import 'package:mobile_app/services/error_mapper.dart';
+import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/password_field.dart';
@@ -58,7 +58,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
           content: Text(
             friendlyErrorMessage(
               error,
-              fallback: 'Could not change your password. Please try again.',
+              action: 'Could not change your password',
             ),
           ),
         ),

@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'api_service.dart';
+import 'error_messages.dart';
 import '../models/user.dart';
 import '../models/user_preferences.dart';
 import '../models/health.dart';
@@ -91,7 +93,10 @@ class UserService {
       final data = json.decode(response.body);
       return UserPreferences.fromJson(data);
     } else {
-      throw Exception('Failed to update preferences: ${response.statusCode}');
+      debugPrint(
+        '[UserService] updatePreferences failed (${response.statusCode})',
+      );
+      throw Exception('Failed to update preferences');
     }
   }
 
@@ -115,9 +120,8 @@ class UserService {
       final data = json.decode(response.body);
       return HealthData.fromJson(data);
     } else {
-      throw Exception(
-        'Failed to create health record: ${response.statusCode} - ${response.body}',
-      );
+      debugPrint('[UserService] createHealth failed (${response.statusCode})');
+      throw Exception('Failed to create health record');
     }
   }
 
@@ -128,9 +132,8 @@ class UserService {
       final data = json.decode(response.body);
       return HealthData.fromJson(data);
     } else {
-      throw Exception(
-        'Failed to update health record: ${response.statusCode} - ${response.body}',
-      );
+      debugPrint('[UserService] updateHealth failed (${response.statusCode})');
+      throw Exception('Failed to update health record');
     }
   }
 
@@ -191,13 +194,12 @@ class UserService {
     final response = await _apiService.post('/users/$id/follow', null);
 
     if (response.statusCode != 201) {
-      try {
-        final data = json.decode(response.body);
-        final message = data['message'] as String?;
-        throw Exception(message ?? 'Failed to follow user');
-      } catch (_) {
-        throw Exception('Failed to follow user');
+      final message = extractServerErrorMessage(response);
+      if (message != null) {
+        throw UserFacingException(message);
       }
+      debugPrint('[UserService] followUser failed (${response.statusCode})');
+      throw Exception('Failed to follow user');
     }
   }
 
