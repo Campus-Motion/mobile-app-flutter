@@ -80,7 +80,7 @@ mobile-app-v2/                      repository root: docs and agent instructions
           activity/                 Sport tab (activities, events, trail)
           events/                   Event details
           social/                   Social tab
-          profile/                  Profile tab, edit, settings
+          profile/                  Profile tab, edit, settings, change_password
     test/                           unit and widget tests
       widgets/                      one test file per shared widget
     tool/check_coverage.dart        coverage floor used by CI
@@ -112,6 +112,7 @@ Every screen is registered in `AppRoutes`:
 | `profile` | `/profile` | `ProfileIndexScreen` (Profile tab) |
 | `editProfile` | `/profile/edit` | `ProfileEditScreen` |
 | `settings` | `/profile/settings` | `ProfileSettingsScreen` |
+| `changePassword` | `/profile/password` | `ChangePasswordScreen` |
 | `eventDetails` | `/events/details` | `EventDetailsScreen` |
 | `activityDetails` | `/activities/details` | `ActivityDetailsScreen` |
 | `heatmaps` | `/heatmaps` | `HeatmapScreen` (My Heatmaps & Statistics, opened from Profile) |

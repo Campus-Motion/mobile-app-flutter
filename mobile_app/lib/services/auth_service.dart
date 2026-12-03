@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'user_service.dart';
 import 'api_service.dart';
+import 'error_mapper.dart';
 import 'mock_data_service.dart';
 import '../models/user.dart';
 
@@ -125,10 +126,12 @@ class AuthService {
 
     if (response.statusCode == 200) {
       return;
-    } else {
-      final message = _parseErrorMessage(response);
-      throw Exception(message ?? 'Failed to modify password');
     }
+    final message = _parseErrorMessage(response);
+    if (message != null) {
+      throw ApiException(message);
+    }
+    throw Exception('Failed to modify password');
   }
 
   Future<void> logout() async {
@@ -149,7 +152,13 @@ class AuthService {
   String? _parseErrorMessage(dynamic response) {
     try {
       final data = json.decode(response.body);
-      return data['message'] as String?;
+      if (data is Map<String, dynamic>) {
+        final message = data['message'];
+        if (message is String && message.trim().isNotEmpty) {
+          return message.trim();
+        }
+      }
+      return null;
     } catch (_) {
       return null;
     }
