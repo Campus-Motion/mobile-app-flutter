@@ -146,13 +146,13 @@ Health metrics are special-category data under GDPR Article 9. These mechanisms 
 
 | Promise | Mechanism |
 |---|---|
-| Explicit consent (Art. 9) | `ProfileEditScreen` shows a consent checkbox. Health data is only sent with `consent_given_at` set; unchecking deletes it (`UserService.deleteHealth`). |
-| Encapsulation | `HealthData.toJson` wraps `weight_kg` and `height_cm` in a `sensitive_data` JSON string with `client_key_version`. |
-| Private by default | The log-activity form starts with `isPublic = false`. |
-| Erasure (Art. 17) | Settings: delete health data (`DELETE /health`) and delete account (`DELETE /users/me`). |
-| Portability (Art. 20) | Settings: export profile, preferences, health and activities as JSON through `share_plus` (`_exportData`). |
-| Storage limitation (Art. 5) | Health records carry `retain_until`. |
-| No third parties | The only network host is the Campus Motion API. No analytics or crash SDKs. |
+| Explicit consent (Art. 9) | `ProfileEditScreen` shows a consent checkbox. Health data is only sent with `consent_given_at` set; unchecking and saving requests deletion (`UserService.deleteHealth`). |
+| Transport and payload | Health data is sent over HTTPS (TLS) to `https://api.campusmotion.ch`. `HealthData.toJson` JSON-encodes `weight_kg` and `height_cm` inside `sensitive_data` with `client_key_version`; no client-side encryption is implemented yet (tracked in #111). |
+| Private by default | The log-activity form (`ActivityIndexScreen`), live recording (`ActivityRecordScreen`) and FIT imports default to `isPublic = false`. |
+| Erasure (Art. 17) | Settings: request health data deletion (`DELETE /health`) and account deletion (`DELETE /users/me`, followed by `AuthService.logout`). Backend purge behaviour is tracked in #112. |
+| Portability (Art. 20) | Settings: export profile (`GET /users/me`), preferences (`GET /users/me/preferences`), health data if stored (`GET /health`) and activities (`GET /activities/export`) as JSON through `share_plus` (`_exportData`). |
+| Storage limitation (Art. 5) | New health records set `retain_until` to 2 years after `consent_given_at` (`HealthData.computeRetainUntil`) and keep it unchanged on updates. Backend purge enforcement is tracked in #112. |
+| No third-party cloud | Personal and health data are sent only to the Campus Motion API (`https://api.campusmotion.ch`), with no Firebase, analytics or crash SDKs. Route and heatmap screens (`RouteMap`) load background map tiles from OpenStreetMap (`tile.openstreetmap.org`) and Esri ArcGIS (`server.arcgisonline.com`) without sending GPS tracks to them. |
 
 ```mermaid
 sequenceDiagram
