@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/screens/app/activity/details.dart';
+import 'package:mobile_app/screens/app/admin/index.dart';
 import 'package:mobile_app/screens/app/activity/index.dart';
 import 'package:mobile_app/screens/app/activity/record.dart';
 import 'package:mobile_app/screens/app/events/details.dart';
@@ -38,6 +39,7 @@ class AppRoutes {
   static const String eventDetails = '/events/details';
   static const String activityDetails = '/activities/details';
   static const String heatmaps = '/heatmaps';
+  static const String admin = '/admin';
 
   /// Builds the app route path for a member profile (`/users/<id>`).
   static String userProfilePath(int userId) => '$userProfile/$userId';
@@ -184,19 +186,30 @@ class AppRoutes {
           builder: (_) => const HeatmapScreen(),
           settings: routeSettings,
         );
+      case admin:
+        if (AuthService().currentUser?.isAdmin ?? false) {
+          return MaterialPageRoute(
+            builder: (_) => const AdminIndexScreen(),
+            settings: routeSettings,
+          );
+        }
+        return _errorRoute('You are not authorized to open this page.');
       default:
-        return MaterialPageRoute(
-          builder: (context) => MasterContainer(
-            children: [
-              ErrorState(
-                message: 'No route defined for ${routeSettings.name}',
-                retryLabel: 'Back to dashboard',
-                onRetry: () =>
-                    Navigator.pushReplacementNamed(context, dashboard),
-              ),
-            ],
-          ),
-        );
+        return _errorRoute('No route defined for ${routeSettings.name}');
     }
+  }
+
+  static Route<dynamic> _errorRoute(String message) {
+    return MaterialPageRoute(
+      builder: (context) => MasterContainer(
+        children: [
+          ErrorState(
+            message: message,
+            retryLabel: 'Back to dashboard',
+            onRetry: () => Navigator.pushReplacementNamed(context, dashboard),
+          ),
+        ],
+      ),
+    );
   }
 }

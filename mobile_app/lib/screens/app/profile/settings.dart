@@ -10,8 +10,12 @@ import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
 import 'package:mobile_app/widgets/privacy_policy_dialog.dart';
+import 'package:mobile_app/widgets/screen_header.dart';
+import 'package:mobile_app/services/organization_service.dart';
 import 'package:mobile_app/models/user_preferences.dart';
 import 'package:mobile_app/models/health.dart';
+import 'package:mobile_app/models/organization.dart';
+import 'package:mobile_app/models/organization_proposal.dart';
 
 class ProfileSettingsScreen extends StatefulWidget {
   const ProfileSettingsScreen({super.key});
@@ -93,7 +97,14 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         health = null;
       }
 
-      final activitiesJson = await ActivityService().exportActivities();
+      final results = await Future.wait<Object>([
+        ActivityService().exportActivities(),
+        OrganizationService().getFollowedOrganizations(),
+        OrganizationService().getMyProposals(),
+      ]);
+      final activitiesJson = results[0] as List<Map<String, dynamic>>;
+      final followedOrganizations = results[1] as List<Organization>;
+      final proposals = results[2] as List<OrganizationProposal>;
 
       final exportMap = {
         'exported_at': DateTime.now().toUtc().toIso8601String(),
@@ -102,6 +113,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         'preferences': prefs.toJson(),
         'health_data': health?.toJson(),
         'activities': activitiesJson,
+        'followed_organizations': [
+          for (final organization in followedOrganizations)
+            organization.toJson(),
+        ],
+        'organization_proposals': [
+          for (final proposal in proposals) proposal.toJson(),
+        ],
       };
 
       final jsonString = const JsonEncoder.withIndent('  ').convert(exportMap);
@@ -274,26 +292,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     return MasterContainer(
       padding: EdgeInsets.zero,
       children: [
-        // Header
-        Padding(
-          padding: const EdgeInsets.all(20.0),
-          child: Row(
-            children: [
-              IconButton(
-                icon: const Icon(Icons.arrow_back_ios),
-                onPressed: () => Navigator.pop(context),
-              ),
-              const Expanded(
-                child: Text(
-                  'Settings',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              const SizedBox(width: 48), // Balance for the back button
-            ],
-          ),
-        ),
+        const ScreenHeader(title: 'Settings'),
 
         if (_isLoading)
           const Padding(
@@ -422,6 +421,15 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             Icons.no_accounts_outlined,
             () => _confirmDeleteAccount(),
           ),
+
+          if (AuthService().currentUser?.isAdmin ?? false) ...[
+            _buildSectionHeader('Administration'),
+            _buildListTile(
+              'Admin tools',
+              Icons.admin_panel_settings_outlined,
+              () => Navigator.pushNamed(context, AppRoutes.admin),
+            ),
+          ],
 
           const SizedBox(height: 40),
 

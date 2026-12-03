@@ -55,11 +55,17 @@ class EventService {
     int? limit,
     String? offset,
     String? after,
+    List<int>? organizationIds,
+    bool followedOnly = false,
   }) async {
     final params = <String, String>{};
     if (limit != null) params['limit'] = limit.toString();
     if (offset != null) params['offset'] = offset;
     if (after != null) params['after'] = after;
+    if (organizationIds != null) {
+      params['organization_ids'] = organizationIds.join(',');
+    }
+    if (followedOnly) params['followed_only'] = 'true';
 
     String queryString = '';
     if (params.isNotEmpty) {

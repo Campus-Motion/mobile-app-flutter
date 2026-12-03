@@ -78,7 +78,7 @@ Special-category data. See [ARCHITECTURE.md](ARCHITECTURE.md#6-privacy-architect
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/events` | List. Query: `limit`, `offset`, `after` (ISO 8601, upcoming only). |
+| GET | `/events` | List. Query: `limit`, `offset`, `after` (ISO 8601, upcoming only), `organization_ids` (comma-separated), `followed_only` (`true`). |
 | GET | `/events/{id}` | One event. |
 | GET | `/events/{id}/participants` | Participants (list of users). |
 | POST | `/events/{id}/participants` | Join. |
@@ -90,9 +90,24 @@ Special-category data. See [ARCHITECTURE.md](ARCHITECTURE.md#6-privacy-architect
 |---|---|---|
 | GET | `/news` | Latest news items. |
 
+### Organizations (`OrganizationService`)
+
+Partner clubs whose Strava events are relayed into the feed. Full contract, including the admin endpoints: [api/organizations.md](api/organizations.md).
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/organizations` | Directory of active organizations. Query: `q`, `limit`, `offset`. |
+| GET | `/organizations/{id}` | One organization. |
+| GET | `/organizations/{id}/events` | Its visible events, by start time. Query: `after`. |
+| POST | `/organizations/{id}/followers` | Follow. |
+| DELETE | `/organizations/{id}/followers` | Unfollow. |
+| GET | `/users/me/organizations` | Organizations the user follows. |
+| GET | `/users/me/organization-proposals` | Proposals the user submitted (data export). |
+| POST | `/organization-proposals` | Propose a club. |
+
 ## Models
 
-Each response is parsed into a model in `mobile_app/lib/models/`: `User`, `UserPreferences`, `HealthData`, `Activity`, `Event`, `NewsItem`. JSON keys are `snake_case`; Dart fields are `camelCase`; the mapping lives in each model's `fromJson` and `toJson`. A new field must be optional or defaulted in `fromJson` so older payloads still parse.
+Each response is parsed into a model in `mobile_app/lib/models/`: `User`, `UserPreferences`, `HealthData`, `Activity`, `Event`, `NewsItem`, `Organization`, `OrganizationProposal`. JSON keys are `snake_case`; Dart fields are `camelCase`; the mapping lives in each model's `fromJson` and `toJson`. A new field must be optional or defaulted in `fromJson` so older payloads still parse.
 
 ## Adding or changing an endpoint
 
