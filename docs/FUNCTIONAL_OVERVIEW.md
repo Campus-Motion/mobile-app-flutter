@@ -62,7 +62,7 @@ Any feature that touches health data, location, or what other users can see must
 | Sport: events (discover, join, leave) | Working |
 | Sport: connected trail | Placeholder ("coming soon") |
 | Social: follow, unfollow, search | Working |
-| Profile, edit profile, settings, data export, deletion | Working |
+| Profile, edit profile, settings, change password, data export, deletion | Working |
 | Event details screen | In progress |
 | Events feed from partner clubs (Strava) | Planned (epic) |
 | Club directory and following clubs | Planned (epic) |

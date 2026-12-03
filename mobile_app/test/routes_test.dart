@@ -7,6 +7,7 @@ import 'package:mobile_app/screens/app/activity/record.dart';
 import 'package:mobile_app/screens/app/events/details.dart';
 import 'package:mobile_app/screens/app/heatmap/index.dart';
 import 'package:mobile_app/screens/app/home/index.dart';
+import 'package:mobile_app/screens/app/profile/change_password.dart';
 import 'package:mobile_app/screens/app/profile/edit.dart';
 import 'package:mobile_app/screens/app/profile/index.dart';
 import 'package:mobile_app/screens/app/profile/settings.dart';
@@ -40,6 +41,7 @@ void main() {
       AppRoutes.profile: ProfileIndexScreen,
       AppRoutes.editProfile: ProfileEditScreen,
       AppRoutes.settings: ProfileSettingsScreen,
+      AppRoutes.changePassword: ChangePasswordScreen,
       AppRoutes.eventDetails: EventDetailsScreen,
       AppRoutes.activityDetails: ActivityDetailsScreen,
       AppRoutes.heatmaps: HeatmapScreen,

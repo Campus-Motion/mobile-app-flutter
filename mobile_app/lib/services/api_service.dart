@@ -117,10 +117,11 @@ class ApiService {
   static const Duration requestTimeout = Duration(seconds: 30);
 
   bool _isExcludedAuthEndpoint(String method, Uri uri) =>
-      method == 'POST' &&
-      (uri.path == '/auth/login' ||
-          uri.path == '/auth/register' ||
-          uri.path == '/auth/logout');
+      (method == 'POST' &&
+          (uri.path == '/auth/login' ||
+              uri.path == '/auth/register' ||
+              uri.path == '/auth/logout')) ||
+      (method == 'PUT' && uri.path == '/auth/password');
 
   Future<void> _handleUnauthorized(
     String method,
