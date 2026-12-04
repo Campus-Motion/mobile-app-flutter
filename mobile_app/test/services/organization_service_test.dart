@@ -160,20 +160,62 @@ void main() {
       );
     });
 
-    test('approve creates an active organization', () {
+    test('approve needs the Strava club id and sports for the relay', () {
       mock.mockRole = 'admin';
-      final res = mock.handlePost(
-        '/admin/organization-proposals/1/approve',
+      const path = '/admin/organization-proposals/1/approve';
+      for (final body in <Map<String, dynamic>?>[
         null,
-      );
-      expect(res.statusCode, 200);
-      expect(json.decode(res.body)['status'], 'active');
+        {
+          'sport_types': ['cycle'],
+        },
+        {
+          'strava_club_id': 'dorigny-cc',
+          'sport_types': ['cycle'],
+        },
+        {'strava_club_id': '555', 'sport_types': <String>[]},
+        {
+          'strava_club_id': '555',
+          'sport_types': ['bike'],
+        },
+      ]) {
+        expect(mock.handlePost(path, body).statusCode, 400, reason: '$body');
+      }
       expect(
-        mock
-            .handlePost('/admin/organization-proposals/1/approve', null)
-            .statusCode,
+        mock.handlePost(path, {
+          'strava_club_id': '1001',
+          'sport_types': ['cycle'],
+        }).statusCode,
         409,
+        reason: 'club 1 already uses 1001',
       );
+
+      final res = mock.handlePost(path, {
+        'strava_club_id': '555',
+        'sport_types': ['cycle'],
+      });
+      expect(res.statusCode, 200);
+      final organization = json.decode(res.body);
+      expect(organization['status'], 'active');
+      expect(organization['strava_club_id'], '555');
+      expect(organization['sport_types'], ['cycle']);
+      expect(
+        mock.handlePost(path, {
+          'strava_club_id': '556',
+          'sport_types': ['cycle'],
+        }).statusCode,
+        409,
+        reason: 'already reviewed',
+      );
+    });
+
+    test('an admin can correct the Strava club id', () {
+      mock.mockRole = 'admin';
+      const path = '/admin/organizations/2';
+      expect(mock.handlePut(path, {'strava_club_id': '1001'}).statusCode, 409);
+      expect(mock.handlePut(path, {'strava_club_id': 'x'}).statusCode, 400);
+      final res = mock.handlePut(path, {'strava_club_id': '777'});
+      expect(res.statusCode, 200);
+      expect(json.decode(res.body)['strava_club_id'], '777');
     });
 
     test('reject needs a reason', () {

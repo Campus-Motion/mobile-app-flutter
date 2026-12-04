@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
+import '../models/activity_type.dart';
+
 /// Mock backend for partner organizations, their relayed Strava events and
 /// their administration (docs/api/organizations.md). [MockDataService] owns
 /// one instance and forwards matching requests to [handle].
@@ -52,14 +54,14 @@ class MockOrganizationStore {
           2,
           'Campus Road Cycling',
           'Road rides from campus, from easy spins to long climbs.',
-          ['bike'],
+          ['cycle'],
           followers: 27,
         ),
         _organization(
           3,
           'Leman Triathlon Club',
           'Swim, bike and run sessions around the lake.',
-          ['triathlon'],
+          ['swim', 'cycle', 'run'],
           followers: 15,
           status: 'paused',
         ),
@@ -71,9 +73,9 @@ class MockOrganizationStore {
       ..addAll([
         _event(201, 1, 'Thursday Lake Run', inDays(1), 'run'),
         _event(202, 1, 'Sunday Long Run', inDays(5, 9), 'run', pinned: true),
-        _event(203, 2, 'Evening Spin to Morges', inDays(2), 'bike'),
-        _event(204, 2, 'Jura Climbing Ride', inDays(8, 8), 'bike'),
-        _event(205, 3, 'Open Water Swim', inDays(3, 7), 'triathlon'),
+        _event(203, 2, 'Evening Spin to Morges', inDays(2), 'cycle'),
+        _event(204, 2, 'Jura Climbing Ride', inDays(8, 8), 'cycle'),
+        _event(205, 3, 'Open Water Swim', inDays(3, 7), 'swim'),
         _event(206, 1, 'Track Session (cancelled)', inDays(4), 'run')
           ..['is_hidden'] = true,
       ]);
@@ -456,15 +458,17 @@ class MockOrganizationStore {
           ..['rejection_reason'] = reason;
         return _ok(proposal);
       }
+      final invalid = _relayFieldsError(body, required: true);
+      if (invalid != null) return invalid;
       proposal['status'] = 'approved';
       final organization = {
         'id': _nextOrganizationId++,
         'name': proposal['club_name'],
         'description': proposal['description'],
         'logo_url': null,
-        'strava_club_id': null,
+        'strava_club_id': body['strava_club_id'],
         'strava_url': proposal['strava_url'],
-        'sport_types': <String>[],
+        'sport_types': List<String>.from(body['sport_types'] as List),
         'city': null,
         'follower_count': 0,
         'status': 'active',
@@ -549,16 +553,62 @@ class MockOrganizationStore {
     if (body.containsKey('name') && (name is! String || name.trim().isEmpty)) {
       return _error('name cannot be empty', 400);
     }
+    final invalid = _relayFieldsError(
+      body,
+      required: false,
+      organizationId: organization['id'] as int,
+    );
+    if (invalid != null) return invalid;
     for (final key in [
       'name',
       'description',
       'logo_url',
+      'strava_club_id',
       'sport_types',
       'status',
     ]) {
       if (body.containsKey(key)) organization[key] = body[key];
     }
     return _ok(_organizationJson(organization));
+  }
+
+  /// Checks `strava_club_id` (digits, used by no other club: the relay
+  /// matches announcement emails to clubs with it) and `sport_types` (at
+  /// least one [ActivityType] key). On approval both are [required].
+  http.Response? _relayFieldsError(
+    Map<String, dynamic> body, {
+    required bool required,
+    int? organizationId,
+  }) {
+    if (required || body.containsKey('strava_club_id')) {
+      final clubId = body['strava_club_id'];
+      if (clubId is! String || !RegExp(r'^\d+$').hasMatch(clubId)) {
+        return _error(
+          'strava_club_id is required: the number in the club page link',
+          400,
+        );
+      }
+      final taken = _organizations.any(
+        (o) => o['strava_club_id'] == clubId && o['id'] != organizationId,
+      );
+      if (taken) {
+        return _error('Another club already uses this Strava club id', 409);
+      }
+    }
+    if (required || body.containsKey('sport_types')) {
+      final types = body['sport_types'];
+      final valid =
+          types is List &&
+          types.isNotEmpty &&
+          types.every((t) => ActivityType.allKeySet.contains(t));
+      if (!valid) {
+        return _error(
+          'sport_types needs at least one of ${ActivityType.allKeys.join(', ')}',
+          400,
+        );
+      }
+    }
+    return null;
   }
 
   http.Response _handleManagers(

@@ -24,7 +24,7 @@ On the backend, organizations extend the existing `communities` table; `events.c
 }
 ```
 
-- `sport_types`: activity types, as in `GET /activities` (`run`, `bike`, `triathlon`, ...).
+- `sport_types`: activity types, as in `GET /activities` (`run`, `cycle`, `walk`, `hike`, `swim`, `other`; see `ActivityType`).
 - `is_followed`: whether the signed-in user follows it.
 - `status`: `pending`, `active` or `paused`. Users only ever see `active` organizations; a paused organization's events are hidden too.
 
@@ -99,15 +99,25 @@ All return **403** `{ "message": "Forbidden" }` to anyone who is not an `admin`.
 | Method | Path | Body | Success | Errors |
 |---|---|---|---|---|
 | GET | `/admin/organization-proposals?status=` | | 200, proposals, newest first | |
-| POST | `/admin/organization-proposals/{id}/approve` | | 200, the new organization (`active`) | 404, 409 not pending |
+| POST | `/admin/organization-proposals/{id}/approve` | `{ "strava_club_id": "1234567", "sport_types": ["run"] }`, both required | 200, the new organization (`active`) | 400 missing or invalid field, 404, 409 not pending or club id used by another club |
 | POST | `/admin/organization-proposals/{id}/reject` | `{ "reason": "..." }` (at least 10 characters) | 200, the proposal | 400, 404, 409 not pending |
 | GET | `/admin/organizations?status=` | | 200, all organizations, any status | |
-| PUT | `/admin/organizations/{id}` | any of `name`, `description`, `logo_url`, `sport_types`, `status` (`active` or `paused`) | 200, the organization | 400, 404 |
+| PUT | `/admin/organizations/{id}` | any of `name`, `description`, `logo_url`, `strava_club_id`, `sport_types`, `status` (`active` or `paused`) | 200, the organization | 400, 404, 409 club id used by another club |
 | GET | `/admin/organizations/{id}/managers` | | 200, users (`id`, `username`, `photo_url`) | 404 |
 | POST | `/admin/organizations/{id}/managers/{user_id}` | | 201, the managers | 404, 409 already a manager |
 | DELETE | `/admin/organizations/{id}/managers/{user_id}` | | 200, the managers | 404 |
 | GET | `/admin/events?after=&organization_id=&source=` | | 200, events including hidden ones, with `is_hidden` | |
 | PUT | `/admin/events/{id}` | `{ "is_hidden": true }` and/or `{ "is_pinned": true }` | 200, the event | 404 |
+
+### Approving a club
+
+A proposal only has the club's link, and a link like `https://www.strava.com/clubs/dorigny-cc` holds a name, not the number the relay needs. To approve, the admin:
+
+1. Opens the club on Strava and reads its number (in the club's page or member links, `strava.com/clubs/<number>`), and picks its sports.
+2. Calls `approve` with `strava_club_id` and `sport_types`.
+3. Has the service account (`events.campusmotion@gmail.com`) join the club on Strava, so it receives the club's event announcements.
+
+From then on the relay matches each announcement email to the club by `strava_club_id` and publishes the event with the club as its `organization`. Events created before the service account joined are added by hand.
 
 Community managers are stored per organization, not as a global role: the user roles stay `user`, `moderator` and `admin`.
 

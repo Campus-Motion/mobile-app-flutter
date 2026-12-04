@@ -57,6 +57,22 @@ class Organization {
     );
   }
 
+  Organization copyWith({int? followerCount, bool? isFollowed}) {
+    return Organization(
+      id: id,
+      name: name,
+      description: description,
+      logoUrl: logoUrl,
+      stravaClubId: stravaClubId,
+      stravaUrl: stravaUrl,
+      sportTypes: sportTypes,
+      city: city,
+      followerCount: followerCount ?? this.followerCount,
+      isFollowed: isFollowed ?? this.isFollowed,
+      status: status,
+    );
+  }
+
   Map<String, dynamic> toJson() {
     return {
       'id': id,
