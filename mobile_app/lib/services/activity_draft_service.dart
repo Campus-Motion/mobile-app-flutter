@@ -181,9 +181,15 @@ class ActivityDraftService {
     final keepUserId = _pendingEraseOtherThanUserId;
     if (keepUserId != null) {
       final cleared = await _purgeOtherUsersDataLocked(keepUserId);
-      if (!cleared) return false;
+      if (!cleared) {
+        await _recordErasureMarker('$_eraseOtherPrefix$keepUserId');
+        return false;
+      }
       final markerCleared = await _clearErasureMarker();
-      if (!markerCleared) return false;
+      if (!markerCleared) {
+        await _recordErasureMarker('$_eraseOtherPrefix$keepUserId');
+        return false;
+      }
       _pendingEraseOtherThanUserId = null;
       _checkedDurableMarker = true;
     }
@@ -467,23 +473,12 @@ class ActivityDraftService {
 
   /// Removes any locally stored draft or queued activities that belong to a
   /// different account than [currentUserId], preserving data already owned by
-  /// [currentUserId]. Reconciles any pending full erasure first so an existing
-  /// full-erasure marker is never downgraded to an owner-specific marker.
+  /// [currentUserId]. Keeps the owner purge pending if the erasure marker
+  /// cannot be read yet, without overwriting an unread full-erasure marker.
   Future<bool> clearOtherUsersData(int currentUserId) {
     return _withQueueLock(() async {
-      if (!await _reconcilePendingErasure()) return false;
-      final cleared = await _purgeOtherUsersDataLocked(currentUserId);
-      if (!cleared) {
-        _pendingEraseOtherThanUserId = currentUserId;
-        await _recordErasureMarker('$_eraseOtherPrefix$currentUserId');
-        return false;
-      }
-      if (_pendingEraseOtherThanUserId == currentUserId) {
-        final markerCleared = await _clearErasureMarker();
-        if (!markerCleared) return false;
-        _pendingEraseOtherThanUserId = null;
-      }
-      return true;
+      _pendingEraseOtherThanUserId = currentUserId;
+      return _reconcilePendingErasure();
     });
   }
 
@@ -498,19 +493,17 @@ class ActivityDraftService {
   }
 
   /// Returns local draft and pending upload records owned by [userId] for the
-  /// GDPR Settings JSON export.
+  /// GDPR Settings JSON export. Throws if pending erasure reconciliation or
+  /// storage reads fail so Settings never shares an incomplete export.
   Future<Map<String, dynamic>> exportLocalData({int? userId}) {
     return _withQueueLock(() async {
       if (!await _reconcilePendingErasure()) {
-        return <String, dynamic>{
-          'workout_draft': null,
-          'pending_activities': <Map<String, dynamic>>[],
-        };
+        throw Exception('Unable to read local workout data for export.');
       }
       WorkoutDraft? draft;
-      try {
-        final rawDraft = await _readStrict(_draftKey);
-        if (rawDraft != null) {
+      final rawDraft = await _readStrict(_draftKey);
+      if (rawDraft != null) {
+        try {
           final decoded = json.decode(rawDraft);
           if (decoded is Map<String, dynamic>) {
             final parsed = WorkoutDraft.fromJson(decoded);
@@ -518,25 +511,20 @@ class ActivityDraftService {
               draft = parsed;
             }
           }
+        } catch (e) {
+          debugPrint('[ActivityDraftService] Ignoring malformed draft: $e');
         }
-      } catch (_) {
-        draft = null;
       }
 
-      List<Map<String, dynamic>> ownedPending = <Map<String, dynamic>>[];
-      try {
-        final pendingRaw = await _readPendingRawStrict();
-        ownedPending = pendingRaw
-            .where((entry) => _matchesOwner(entry, userId))
-            .map((entry) {
-              final copy = Map<String, dynamic>.from(entry);
-              copy.remove('local_id');
-              return copy;
-            })
-            .toList();
-      } catch (_) {
-        ownedPending = <Map<String, dynamic>>[];
-      }
+      final pendingRaw = await _readPendingRawStrict();
+      final ownedPending = pendingRaw
+          .where((entry) => _matchesOwner(entry, userId))
+          .map((entry) {
+            final copy = Map<String, dynamic>.from(entry);
+            copy.remove('local_id');
+            return copy;
+          })
+          .toList();
 
       return <String, dynamic>{
         'workout_draft': draft?.toJson(),

@@ -617,5 +617,57 @@ void main() {
         expect(restored!.sportType, 'cycle');
       },
     );
+
+    test(
+      'exportLocalData throws when reconciliation fails instead of returning an incomplete export',
+      () async {
+        final faulty = _FaultySecureStorage();
+        faulty.data['workout_active_draft'] = json.encode(
+          WorkoutDraft(
+            userId: 1,
+            sportType: 'run',
+            elapsedSeconds: 90,
+            distanceKm: 0.3,
+            savedAt: DateTime.utc(2026, 12, 5, 16, 30),
+          ).toJson(),
+        );
+        faulty.failReadKey = 'workout_erasure_pending';
+        draftService.setStorageForTesting(faulty);
+
+        await expectLater(
+          draftService.exportLocalData(userId: 1),
+          throwsException,
+        );
+      },
+    );
+
+    test(
+      'clearOtherUsersData keeps owner purge pending when marker read fails and completes on retryPendingErasure',
+      () async {
+        final faulty = _FaultySecureStorage();
+        faulty.data['workout_active_draft'] = json.encode(
+          WorkoutDraft(
+            userId: 1,
+            sportType: 'run',
+            elapsedSeconds: 75,
+            distanceKm: 0.2,
+            savedAt: DateTime.utc(2026, 12, 5, 17, 0),
+          ).toJson(),
+        );
+        faulty.failReadKey = 'workout_erasure_pending';
+        draftService.setStorageForTesting(faulty);
+
+        expect(await draftService.clearOtherUsersData(2), isFalse);
+        expect(draftService.hasPendingErasure, isTrue);
+        // No durable marker written while marker state was unreadable.
+        expect(faulty.data.containsKey('workout_erasure_pending'), isFalse);
+
+        // Once reads recover, retryPendingErasure purges user 1's draft.
+        faulty.failReadKey = null;
+        expect(await draftService.retryPendingErasure(), isTrue);
+        expect(draftService.hasPendingErasure, isFalse);
+        expect(faulty.data.containsKey('workout_active_draft'), isFalse);
+      },
+    );
   });
 }
