@@ -16,7 +16,9 @@ import 'package:mobile_app/services/user_service.dart';
 class _FaultySecureStorage extends FlutterSecureStorage {
   final Map<String, String> data = <String, String>{};
   final List<String> deleteAttempts = <String>[];
+  String? failReadKey;
   String? failDeleteKey;
+  String? failWriteKey;
   bool failAllWrites = false;
 
   @override
@@ -29,6 +31,9 @@ class _FaultySecureStorage extends FlutterSecureStorage {
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
+    if (failReadKey == key) {
+      throw PlatformException(code: 'read_failed', message: 'Keystore busy');
+    }
     return data[key];
   }
 
@@ -43,7 +48,7 @@ class _FaultySecureStorage extends FlutterSecureStorage {
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
-    if (failAllWrites) {
+    if (failAllWrites || failWriteKey == key) {
       throw PlatformException(code: 'write_failed', message: 'Keystore full');
     }
     if (value == null) {
@@ -152,7 +157,6 @@ void main() {
       expect(restored.distanceKm, 0.9);
       expect(restored.isPublic, isFalse);
 
-      // Another account cannot see this draft.
       expect(await draftService.loadDraft(userId: 2), isNull);
 
       await draftService.clearDraft();
@@ -198,7 +202,6 @@ void main() {
 
         await firstUploadStarted.future;
 
-        // Enqueue a second workout while the first upload is still awaiting the server.
         expect(await draftService.enqueuePendingActivity(second), isTrue);
         completeFirstUpload.complete(first);
 
@@ -213,51 +216,38 @@ void main() {
     );
 
     test(
-      'reconciles ambiguous timeout uploads before replaying so no duplicate is created',
+      'does not overwrite an existing queue when reading the queue fails during enqueue',
       () async {
-        final recordedAt = DateTime.utc(2026, 12, 5, 12, 0);
-        final candidate = Activity(
+        final faulty = _FaultySecureStorage();
+        draftService.setStorageForTesting(faulty);
+
+        final first = Activity(
           id: 0,
-          title: 'Ambiguous Timeout Run',
+          title: 'Existing Queued Run',
           type: 'run',
           userId: 1,
           isPublic: false,
-          createdAt: recordedAt,
-          duration: 30.0,
-          distanceKm: 5.0,
+          createdAt: DateTime.utc(2026, 12, 5, 8, 0),
         );
+        expect(await draftService.enqueuePendingActivity(first), isTrue);
 
-        await draftService.enqueuePendingActivity(
-          candidate,
-          ambiguousUpload: true,
-        );
-
-        var postCalls = 0;
-        final synced = await draftService.syncPendingActivities(
-          (activity) async {
-            postCalls++;
-            return activity;
-          },
+        // Simulate a transient storage read failure during the next enqueue.
+        faulty.failReadKey = 'workout_pending_queue';
+        final second = Activity(
+          id: 0,
+          title: 'Second Run During Read Error',
+          type: 'run',
           userId: 1,
-          isAlreadyUploaded: (activity) async =>
-              ActivityDraftService.matchesUploadedActivity(
-                activity,
-                Activity(
-                  id: 42,
-                  title: 'Ambiguous Timeout Run',
-                  type: 'run',
-                  userId: 1,
-                  isPublic: false,
-                  createdAt: recordedAt.add(const Duration(seconds: 20)),
-                  duration: 30.0,
-                  distanceKm: 5.0,
-                ),
-              ),
+          isPublic: false,
+          createdAt: DateTime.utc(2026, 12, 5, 9, 0),
         );
+        expect(await draftService.enqueuePendingActivity(second), isFalse);
 
-        expect(synced, 1);
-        expect(postCalls, 0);
-        expect(await draftService.getPendingActivities(userId: 1), isEmpty);
+        // Once reads recover, the original activity is still intact.
+        faulty.failReadKey = null;
+        final pending = await draftService.getPendingActivities(userId: 1);
+        expect(pending.length, 1);
+        expect(pending.first.title, 'Existing Queued Run');
       },
     );
 
@@ -284,8 +274,11 @@ void main() {
     );
 
     test(
-      'isolates drafts and queue across account switches and exports owned local data',
+      'isolates drafts and queue across account switches, exports owned local data, and retries failed other-user erasure',
       () async {
+        final faulty = _FaultySecureStorage();
+        draftService.setStorageForTesting(faulty);
+
         await draftService.saveDraft(
           WorkoutDraft(
             userId: 1,
@@ -306,22 +299,31 @@ void main() {
           ),
         );
 
-        // User 1 sees their local records in Settings export.
         final userOneExport = await draftService.exportLocalData(userId: 1);
         expect(userOneExport['workout_draft'], isNotNull);
         expect((userOneExport['pending_activities'] as List).length, 1);
 
-        // User 2 sees none of User 1's records.
         expect(await draftService.loadDraft(userId: 2), isNull);
         expect(await draftService.getPendingActivities(userId: 2), isEmpty);
         final userTwoExport = await draftService.exportLocalData(userId: 2);
         expect(userTwoExport['workout_draft'], isNull);
         expect(userTwoExport['pending_activities'], isEmpty);
 
-        // Switching accounts clears the previous account's data.
-        await draftService.clearOtherUsersData(2);
+        // Inject delete + overwrite failure for draft when user 2 signs in.
+        faulty.failDeleteKey = 'workout_active_draft';
+        faulty.failWriteKey = 'workout_active_draft';
+        expect(await draftService.clearOtherUsersData(2), isFalse);
+        expect(draftService.hasPendingErasure, isTrue);
+        expect(faulty.data['workout_erasure_pending'], 'not:2');
+
+        // Simulate app restart and storage recovery: marker enforces cleanup.
+        faulty.failDeleteKey = null;
+        faulty.failWriteKey = null;
+        draftService.setStorageForTesting(faulty);
+
         expect(await draftService.loadDraft(userId: 1), isNull);
-        expect(await draftService.getPendingActivities(userId: 1), isEmpty);
+        expect(faulty.data.containsKey('workout_active_draft'), isFalse);
+        expect(faulty.data.containsKey('workout_erasure_pending'), isFalse);
       },
     );
 
@@ -465,7 +467,7 @@ void main() {
     });
 
     test(
-      'clearAll still attempts queue deletion when draft deletion fails and deleteMe surfaces erasure failure',
+      'clearAll still attempts queue deletion when draft deletion fails, persists restart-safe marker, and deleteMe throws LocalDataErasureException',
       () async {
         final faulty = _FaultySecureStorage();
         draftService.setStorageForTesting(faulty);
@@ -474,17 +476,29 @@ void main() {
         await seedLocalData();
 
         faulty.failDeleteKey = 'workout_active_draft';
+        faulty.failWriteKey = 'workout_active_draft';
 
-        await expectLater(UserService().deleteMe(), throwsException);
+        await expectLater(
+          UserService().deleteMe(),
+          throwsA(isA<LocalDataErasureException>()),
+        );
 
-        // Both keys were attempted despite the first key failing.
         expect(
           faulty.deleteAttempts,
           containsAll(['workout_active_draft', 'workout_pending_queue']),
         );
         expect(faulty.data.containsKey('workout_pending_queue'), isFalse);
-        // Retained draft is not exposed back to in-process readers while erasure is pending.
+        expect(faulty.data['workout_erasure_pending'], 'all');
+
+        // Simulate app restart after storage recovers: retained draft is wiped
+        // before any read can return it.
+        faulty.failDeleteKey = null;
+        faulty.failWriteKey = null;
+        draftService.setStorageForTesting(faulty);
+
         expect(await draftService.loadDraft(userId: 1), isNull);
+        expect(faulty.data.containsKey('workout_active_draft'), isFalse);
+        expect(faulty.data.containsKey('workout_erasure_pending'), isFalse);
       },
     );
   });

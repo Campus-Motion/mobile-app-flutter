@@ -16,10 +16,14 @@ import 'package:mobile_app/widgets/app_button.dart';
 
 class _ControllableActivityService implements ActivityService {
   bool failOffline = true;
+  bool failTimeout = false;
   final List<Activity> uploaded = <Activity>[];
 
   @override
   Future<Activity> createActivity(Activity activity) async {
+    if (failTimeout) {
+      throw TimeoutException('Request timed out');
+    }
     if (failOffline) {
       throw http.ClientException('No network connection');
     }
@@ -228,6 +232,47 @@ void main() {
           find.text('Could not save activity locally. Please try again.'),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'keeps workout on summary screen without silently enqueuing when POST times out',
+      (tester) async {
+        final fakeService = _ControllableActivityService()
+          ..failOffline = false
+          ..failTimeout = true;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ActivityRecordScreen(
+              activityService: fakeService,
+              draftService: draftService,
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Start activity'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 3));
+        await tester.tap(find.text('Pause'));
+        await tester.pump();
+        await tester.tap(find.text('Finish'));
+        await tester.pumpAndSettle();
+
+        final saveButton = find.widgetWithText(AppButton, 'Save activity');
+        await tester.ensureVisible(saveButton);
+        await tester.tap(saveButton);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ActivityRecordScreen), findsOneWidget);
+        expect(
+          find.text(
+            'The request timed out. Check your activities before retrying.',
+          ),
+          findsOneWidget,
+        );
+        expect(await draftService.getPendingActivities(userId: 1), isEmpty);
+        expect(await draftService.loadDraft(userId: 1), isNotNull);
       },
     );
 

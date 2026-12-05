@@ -350,6 +350,20 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
         Navigator.of(context).pop(true);
       }
     } catch (e) {
+      if (e is TimeoutException) {
+        if (!mounted) return;
+        setState(() {
+          _isSaving = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'The request timed out. Check your activities before retrying.',
+            ),
+          ),
+        );
+        return;
+      }
       if (isNetworkError(e)) {
         if (!_hasValidSession ||
             _draftService.sessionGeneration != startGeneration) {
@@ -361,7 +375,6 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
         }
         final savedDurably = await _draftService.enqueuePendingActivity(
           activity,
-          ambiguousUpload: e is TimeoutException,
         );
         if (!savedDurably) {
           if (!mounted) return;

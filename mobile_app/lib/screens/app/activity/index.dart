@@ -106,14 +106,6 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     );
   }
 
-  Future<bool> _isActivityAlreadyUploaded(Activity candidate) async {
-    final recent = await _activityService.getActivities(limit: 20);
-    return recent.any(
-      (existing) =>
-          ActivityDraftService.matchesUploadedActivity(candidate, existing),
-    );
-  }
-
   Future<void> _loadActivities() async {
     setState(() {
       _isLoadingActivities = true;
@@ -125,15 +117,15 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
       syncedCount = await _draftService.syncPendingActivities(
         _activityService.createActivity,
         userId: userId,
-        isAlreadyUploaded: _isActivityAlreadyUploaded,
       );
     } catch (_) {
       // Pending items remain queued for the next retry.
     }
-    final pending = await _draftService.getPendingActivities(userId: userId);
 
+    final pendingFuture = _draftService.getPendingActivities(userId: userId);
     try {
       final activities = await _activityService.getActivities(limit: 200);
+      final pending = await pendingFuture;
       if (!mounted) return;
       setState(() {
         _myActivities = activities;
@@ -144,6 +136,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
         _showSyncedSnackBar(syncedCount);
       }
     } catch (e) {
+      final pending = await pendingFuture;
       if (!mounted) return;
       setState(() {
         _pendingActivities = pending;
@@ -169,7 +162,6 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     final syncedCount = await _draftService.syncPendingActivities(
       _activityService.createActivity,
       userId: userId,
-      isAlreadyUploaded: _isActivityAlreadyUploaded,
     );
     final remaining = await _draftService.getPendingActivities(userId: userId);
     if (!mounted) return;
