@@ -232,7 +232,7 @@ void main() {
         expect(await draftService.enqueuePendingActivity(first), isTrue);
 
         // Simulate a transient storage read failure during the next enqueue.
-        faulty.failReadKey = 'workout_pending_queue';
+        faulty.failReadKey = 'workout_local_state';
         final second = Activity(
           id: 0,
           title: 'Second Run During Read Error',
@@ -309,9 +309,9 @@ void main() {
         expect(userTwoExport['workout_draft'], isNull);
         expect(userTwoExport['pending_activities'], isEmpty);
 
-        // Inject delete + overwrite failure for draft when user 2 signs in.
-        faulty.failDeleteKey = 'workout_active_draft';
-        faulty.failWriteKey = 'workout_active_draft';
+        // Inject delete + overwrite failure for local state when user 2 signs in.
+        faulty.failDeleteKey = 'workout_local_state';
+        faulty.failWriteKey = 'workout_local_state';
         expect(await draftService.clearOtherUsersData(2), isFalse);
         expect(draftService.hasPendingErasure, isTrue);
         expect(faulty.data['workout_erasure_pending'], 'not:2');
@@ -322,7 +322,7 @@ void main() {
         draftService.setStorageForTesting(faulty);
 
         expect(await draftService.loadDraft(userId: 1), isNull);
-        expect(faulty.data.containsKey('workout_active_draft'), isFalse);
+        expect(faulty.data.containsKey('workout_local_state'), isFalse);
         expect(faulty.data.containsKey('workout_erasure_pending'), isFalse);
       },
     );
@@ -467,7 +467,7 @@ void main() {
     });
 
     test(
-      'clearAll still attempts queue deletion when draft deletion fails, persists restart-safe marker, and deleteMe throws LocalDataErasureException',
+      'clearAll persists restart-safe marker when deletion fails, deleteMe throws LocalDataErasureException, and restart wipes state',
       () async {
         final faulty = _FaultySecureStorage();
         draftService.setStorageForTesting(faulty);
@@ -475,29 +475,26 @@ void main() {
         await AuthService().login('robin.doe@epfl.ch', 'password123');
         await seedLocalData();
 
-        faulty.failDeleteKey = 'workout_active_draft';
-        faulty.failWriteKey = 'workout_active_draft';
+        faulty.failDeleteKey = 'workout_local_state';
+        faulty.failWriteKey = 'workout_local_state';
 
         await expectLater(
           UserService().deleteMe(),
           throwsA(isA<LocalDataErasureException>()),
         );
 
-        expect(
-          faulty.deleteAttempts,
-          containsAll(['workout_active_draft', 'workout_pending_queue']),
-        );
-        expect(faulty.data.containsKey('workout_pending_queue'), isFalse);
+        expect(faulty.deleteAttempts, contains('workout_local_state'));
         expect(faulty.data['workout_erasure_pending'], 'all');
 
-        // Simulate app restart after storage recovers: retained draft is wiped
+        // Simulate app restart after storage recovers: retained state is wiped
         // before any read can return it.
         faulty.failDeleteKey = null;
         faulty.failWriteKey = null;
         draftService.setStorageForTesting(faulty);
 
         expect(await draftService.loadDraft(userId: 1), isNull);
-        expect(faulty.data.containsKey('workout_active_draft'), isFalse);
+        expect(await draftService.getPendingActivities(userId: 1), isEmpty);
+        expect(faulty.data.containsKey('workout_local_state'), isFalse);
         expect(faulty.data.containsKey('workout_erasure_pending'), isFalse);
       },
     );
@@ -573,18 +570,19 @@ void main() {
       'clearOtherUsersData preserves a pending full erasure marker after restart instead of downgrading it',
       () async {
         final faulty = _FaultySecureStorage();
-        faulty.data['workout_active_draft'] = json.encode(
-          WorkoutDraft(
+        faulty.data['workout_local_state'] = json.encode({
+          'draft': WorkoutDraft(
             userId: 1,
             sportType: 'run',
             elapsedSeconds: 60,
             distanceKm: 0.2,
             savedAt: DateTime.utc(2026, 12, 5, 15, 0),
           ).toJson(),
-        );
+          'pending_activities': const [],
+        });
         faulty.data['workout_erasure_pending'] = 'all';
-        faulty.failDeleteKey = 'workout_active_draft';
-        faulty.failWriteKey = 'workout_active_draft';
+        faulty.failDeleteKey = 'workout_local_state';
+        faulty.failWriteKey = 'workout_local_state';
         draftService.setStorageForTesting(faulty);
 
         expect(await draftService.clearOtherUsersData(1), isFalse);
@@ -594,7 +592,7 @@ void main() {
         faulty.failDeleteKey = null;
         faulty.failWriteKey = null;
         expect(await draftService.loadDraft(userId: 1), isNull);
-        expect(faulty.data.containsKey('workout_active_draft'), isFalse);
+        expect(faulty.data.containsKey('workout_local_state'), isFalse);
       },
     );
 
@@ -619,24 +617,35 @@ void main() {
     );
 
     test(
-      'exportLocalData throws when reconciliation fails instead of returning an incomplete export',
+      'exportLocalData throws when reconciliation fails or stored state is malformed',
       () async {
         final faulty = _FaultySecureStorage();
-        faulty.data['workout_active_draft'] = json.encode(
-          WorkoutDraft(
+        faulty.data['workout_local_state'] = json.encode({
+          'draft': WorkoutDraft(
             userId: 1,
             sportType: 'run',
             elapsedSeconds: 90,
             distanceKm: 0.3,
             savedAt: DateTime.utc(2026, 12, 5, 16, 30),
           ).toJson(),
-        );
+          'pending_activities': const [],
+        });
         faulty.failReadKey = 'workout_erasure_pending';
         draftService.setStorageForTesting(faulty);
 
         await expectLater(
           draftService.exportLocalData(userId: 1),
           throwsException,
+        );
+
+        // Malformed stored payload must also throw rather than returning empty.
+        faulty.failReadKey = null;
+        faulty.data['workout_local_state'] = '{corrupted json';
+        draftService.setStorageForTesting(faulty);
+
+        await expectLater(
+          draftService.exportLocalData(userId: 1),
+          throwsA(isA<FormatException>()),
         );
       },
     );
@@ -645,15 +654,16 @@ void main() {
       'clearOtherUsersData keeps owner purge pending when marker read fails and completes on retryPendingErasure',
       () async {
         final faulty = _FaultySecureStorage();
-        faulty.data['workout_active_draft'] = json.encode(
-          WorkoutDraft(
+        faulty.data['workout_local_state'] = json.encode({
+          'draft': WorkoutDraft(
             userId: 1,
             sportType: 'run',
             elapsedSeconds: 75,
             distanceKm: 0.2,
             savedAt: DateTime.utc(2026, 12, 5, 17, 0),
           ).toJson(),
-        );
+          'pending_activities': const [],
+        });
         faulty.failReadKey = 'workout_erasure_pending';
         draftService.setStorageForTesting(faulty);
 
@@ -666,7 +676,7 @@ void main() {
         faulty.failReadKey = null;
         expect(await draftService.retryPendingErasure(), isTrue);
         expect(draftService.hasPendingErasure, isFalse);
-        expect(faulty.data.containsKey('workout_active_draft'), isFalse);
+        expect(faulty.data.containsKey('workout_local_state'), isFalse);
       },
     );
 
@@ -674,35 +684,35 @@ void main() {
       'conflicting owner erasure scopes escalate to full erasure instead of keeping either owner',
       () async {
         final faulty = _FaultySecureStorage();
-        faulty.data['workout_active_draft'] = json.encode(
-          WorkoutDraft(
+        faulty.data['workout_local_state'] = json.encode({
+          'draft': WorkoutDraft(
             userId: 2,
             sportType: 'hike',
             elapsedSeconds: 120,
             distanceKm: 0.4,
             savedAt: DateTime.utc(2026, 12, 5, 17, 15),
           ).toJson(),
-        );
+          'pending_activities': const [],
+        });
         // Earlier failed purge targeted everyone except user 1.
         faulty.data['workout_erasure_pending'] = 'not:1';
         draftService.setStorageForTesting(faulty);
 
         // User 2 signs in: intersection of keep(1) and keep(2) is empty -> wipe all.
         expect(await draftService.clearOtherUsersData(2), isTrue);
-        expect(faulty.data.containsKey('workout_active_draft'), isFalse);
+        expect(faulty.data.containsKey('workout_local_state'), isFalse);
         expect(faulty.data.containsKey('workout_erasure_pending'), isFalse);
       },
     );
 
     test(
-      'loadDraft deduplicates a draft whose draftId was already moved to the pending queue',
+      'moveDraftToPendingQueue atomically clears draft and queues activity in one write, and preserves draft on write failure',
       () async {
         final faulty = _FaultySecureStorage();
         draftService.setStorageForTesting(faulty);
 
         await draftService.saveDraft(
           WorkoutDraft(
-            draftId: 'draft-42',
             userId: 1,
             sportType: 'run',
             elapsedSeconds: 300,
@@ -711,28 +721,72 @@ void main() {
           ),
         );
 
-        // Simulate draft delete failing right after queue commit.
-        faulty.failDeleteKey = 'workout_active_draft';
-        faulty.failWriteKey = 'workout_active_draft';
-        final moved = await draftService.moveDraftToPendingQueue(
-          Activity(
-            id: 0,
-            title: 'Queued Once Run',
-            type: 'run',
-            userId: 1,
-            isPublic: false,
-            createdAt: DateTime.utc(2026, 12, 5, 17, 25),
-          ),
-          draftId: 'draft-42',
+        final activity = Activity(
+          id: 0,
+          title: 'Queued Once Run',
+          type: 'run',
+          userId: 1,
+          isPublic: false,
+          createdAt: DateTime.utc(2026, 12, 5, 17, 25),
         );
-        expect(moved, isTrue);
 
-        // On recovery, loadDraft detects draft-42 is already queued and drops the draft.
-        faulty.failDeleteKey = null;
+        // If the single atomic write fails, draft remains intact and queue stays empty.
+        faulty.failWriteKey = 'workout_local_state';
+        expect(await draftService.moveDraftToPendingQueue(activity), isFalse);
         faulty.failWriteKey = null;
+        expect(await draftService.loadDraft(userId: 1), isNotNull);
+        expect(await draftService.getPendingActivities(userId: 1), isEmpty);
+
+        // When the atomic write succeeds, draft is cleared and queue has the activity.
+        expect(await draftService.moveDraftToPendingQueue(activity), isTrue);
         expect(await draftService.loadDraft(userId: 1), isNull);
-        expect(faulty.data.containsKey('workout_active_draft'), isFalse);
-        expect((await draftService.getPendingActivities(userId: 1)).length, 1);
+        final queued = await draftService.getPendingActivities(userId: 1);
+        expect(queued.length, 1);
+        expect(queued.first.title, 'Queued Once Run');
+      },
+    );
+
+    test(
+      'stale AuthService.logout does not clear workouts or token of a replacement session',
+      () async {
+        ApiService.mockMode = false;
+        await ApiService().setToken('old-session-token');
+        final logoutRequestSent = Completer<void>();
+        final releaseLogoutResponse = Completer<void>();
+
+        final logoutFuture = http.runWithClient(
+          () => AuthService().logout(),
+          () => MockClient((request) async {
+            if (request.url.path == '/auth/logout') {
+              logoutRequestSent.complete();
+              await releaseLogoutResponse.future;
+              return http.Response('', 200);
+            }
+            return http.Response('', 404);
+          }),
+        );
+
+        await logoutRequestSent.future;
+
+        // A replacement session starts while the old logout request is still pending.
+        await ApiService().setToken('new-session-token');
+        await draftService.saveDraft(
+          WorkoutDraft(
+            userId: 2,
+            sportType: 'swim',
+            elapsedSeconds: 240,
+            distanceKm: 0.5,
+            savedAt: DateTime.utc(2026, 12, 5, 17, 45),
+          ),
+        );
+
+        releaseLogoutResponse.complete();
+        await logoutFuture;
+
+        expect(ApiService().token, 'new-session-token');
+        final restored = await draftService.loadDraft(userId: 2);
+        expect(restored, isNotNull);
+        expect(restored!.sportType, 'swim');
       },
     );
 

@@ -39,6 +39,7 @@ class ApiService {
   Future<void>? _activeSessionOp;
 
   String? get token => _token;
+  int get sessionGeneration => _sessionGeneration;
 
   Future<T> _withSessionLock<T>(Future<T> Function() action) async {
     while (_activeSessionOp != null) {
@@ -93,6 +94,20 @@ class ApiService {
       _sessionGeneration++;
       _sessionExpired = false;
       await _deleteToken();
+    });
+  }
+
+  /// Clears the stored token and local workout records only when
+  /// [expectedGeneration] still matches the active session, preventing a slow
+  /// logout from wiping a replacement session.
+  Future<bool> clearSessionIfCurrent(int expectedGeneration) {
+    return _withSessionLock(() async {
+      if (_sessionGeneration != expectedGeneration) return false;
+      _sessionGeneration++;
+      _sessionExpired = false;
+      await _deleteToken();
+      await ActivityDraftService().clearAll();
+      return true;
     });
   }
 

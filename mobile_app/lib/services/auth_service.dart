@@ -175,6 +175,7 @@ class AuthService {
 
   Future<void> logout() async {
     final wasDemoSession = _inDemoSession;
+    final startGeneration = _apiService.sessionGeneration;
     try {
       if (_apiService.isAuthenticated && !wasDemoSession) {
         await _apiService.post('/auth/logout', null);
@@ -182,10 +183,11 @@ class AuthService {
     } catch (_) {
       // Ignore logout backend failures, proceed to local logout
     } finally {
-      await _apiService.clearToken();
-      await ActivityDraftService().clearAll();
-      _currentUser = null;
-      if (wasDemoSession) _apiService.disableMockMode();
+      final cleared = await _apiService.clearSessionIfCurrent(startGeneration);
+      if (cleared) {
+        _currentUser = null;
+        if (wasDemoSession) _apiService.disableMockMode();
+      }
     }
   }
 }

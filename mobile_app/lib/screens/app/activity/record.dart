@@ -58,7 +58,6 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   final TextEditingController _notesController = TextEditingController();
 
   WorkoutDraft? _savedDraft;
-  String? _activeDraftId;
   String _selectedSport = ActivityType.values.first.key;
   WorkoutStatus _status = WorkoutStatus.idle;
   Duration _elapsed = Duration.zero;
@@ -101,10 +100,10 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   }
 
   void _scheduleSummaryDraftSave() {
-    if (!_isSummarizing || !_hasValidSession) return;
+    if (!_isSummarizing || _isSaving || !_hasValidSession) return;
     _summarySaveDebounce?.cancel();
     _summarySaveDebounce = Timer(const Duration(milliseconds: 400), () {
-      if (!mounted || !_isSummarizing || !_hasValidSession) return;
+      if (!mounted || !_isSummarizing || _isSaving || !_hasValidSession) return;
       unawaited(_persistDraft());
     });
   }
@@ -119,11 +118,9 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   }
 
   Future<bool> _persistDraft() {
-    if (!_hasValidSession) return Future<bool>.value(false);
-    _activeDraftId ??= '${DateTime.now().microsecondsSinceEpoch}';
+    if (!_hasValidSession || _isSaving) return Future<bool>.value(false);
     return _draftService.saveDraft(
       WorkoutDraft(
-        draftId: _activeDraftId,
         userId: _authService.currentUser?.id,
         sportType: _selectedSport,
         elapsedSeconds: _elapsed.inSeconds,
@@ -139,8 +136,6 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
 
   void _restoreDraft(WorkoutDraft draft) {
     setState(() {
-      _activeDraftId =
-          draft.draftId ?? '${DateTime.now().microsecondsSinceEpoch}';
       _selectedSport = ActivityType.normalizeKey(draft.sportType);
       _elapsed = draft.elapsed;
       _distanceKm = draft.distanceKm;
@@ -253,7 +248,6 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
 
   void _startWorkout() {
     setState(() {
-      _activeDraftId = '${DateTime.now().microsecondsSinceEpoch}';
       _status = WorkoutStatus.recording;
       _elapsed = Duration.zero;
       _distanceKm = 0.0;
@@ -283,8 +277,8 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   }
 
   void _resetWorkoutState() {
+    _summarySaveDebounce?.cancel();
     setState(() {
-      _activeDraftId = null;
       _status = WorkoutStatus.idle;
       _elapsed = Duration.zero;
       _distanceKm = 0.0;
@@ -330,6 +324,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
         ? 1.0
         : _elapsed.inSeconds / 60.0;
 
+    _summarySaveDebounce?.cancel();
     setState(() {
       _isSaving = true;
     });
@@ -362,6 +357,9 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
         setState(() {
           _isSaving = false;
         });
+        if (_draftService.sessionGeneration == startGeneration) {
+          unawaited(_persistDraft());
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -382,13 +380,15 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
         }
         final savedDurably = await _draftService.moveDraftToPendingQueue(
           activity,
-          draftId: _activeDraftId,
         );
         if (!savedDurably) {
           if (!mounted) return;
           setState(() {
             _isSaving = false;
           });
+          if (_draftService.sessionGeneration == startGeneration) {
+            unawaited(_persistDraft());
+          }
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text(
@@ -416,6 +416,9 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       setState(() {
         _isSaving = false;
       });
+      if (_draftService.sessionGeneration == startGeneration) {
+        unawaited(_persistDraft());
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Could not save activity. Please try again.'),

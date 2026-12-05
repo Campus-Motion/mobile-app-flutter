@@ -16,17 +16,30 @@ class LocalDataErasureException implements Exception {
   String toString() => 'Failed to clear locally stored workout data.';
 }
 
-/// Persists the active workout draft and an offline upload queue in platform
-/// secure storage, scoped per user and cleared on logout, HTTP 401 or account
-/// deletion.
+class _LocalWorkoutState {
+  WorkoutDraft? draft;
+  final List<Map<String, dynamic>> pending;
+
+  _LocalWorkoutState({required this.draft, required this.pending});
+
+  bool get isEmpty => draft == null && pending.isEmpty;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'draft': ?draft?.toJson(),
+    'pending_activities': pending,
+  };
+}
+
+/// Persists the active workout draft and offline upload queue atomically under
+/// a single platform secure storage key, scoped per user and cleared on logout,
+/// HTTP 401 or account deletion.
 class ActivityDraftService {
   static final ActivityDraftService _instance =
       ActivityDraftService._internal();
   factory ActivityDraftService() => _instance;
   ActivityDraftService._internal() : _storage = const FlutterSecureStorage();
 
-  static const String _draftKey = 'workout_active_draft';
-  static const String _pendingQueueKey = 'workout_pending_queue';
+  static const String _stateKey = 'workout_local_state';
   static const String _erasureMarkerKey = 'workout_erasure_pending';
   static const String _eraseAllMarker = 'all';
   static const String _eraseOtherPrefix = 'not:';
@@ -142,13 +155,6 @@ class ActivityDraftService {
     return _deleteKeyDurably(_erasureMarkerKey);
   }
 
-  Future<bool> _deleteAllDurableKeys() async {
-    // Always attempt both deletions independently even if the first fails.
-    final draftDeleted = await _deleteKeyDurably(_draftKey);
-    final queueDeleted = await _deleteKeyDurably(_pendingQueueKey);
-    return draftDeleted && queueDeleted;
-  }
-
   /// Checks both in-memory flags and the restart-safe durable erasure marker,
   /// retrying any previously failed cleanup before allowing reads or writes.
   /// Returns `false` if the durable marker cannot be read or if cleanup
@@ -189,7 +195,7 @@ class ActivityDraftService {
     }
 
     if (_pendingFullErasure) {
-      final cleared = await _deleteAllDurableKeys();
+      final cleared = await _deleteKeyDurably(_stateKey);
       if (!cleared) {
         await _recordErasureMarker(_eraseAllMarker);
         return false;
@@ -226,7 +232,7 @@ class ActivityDraftService {
 
   /// Reads [key] from storage, returning `null` only when the key is absent or
   /// empty. Throws on real storage read failures so callers never mistake an
-  /// unreadable queue for an empty one.
+  /// unreadable store for an empty one.
   Future<String?> _readStrict(String key) async {
     if (_pluginMissing) {
       final val = _memoryFallback[key];
@@ -269,71 +275,103 @@ class ActivityDraftService {
     }
   }
 
+  /// Reads and validates the single-key local workout state. Throws on storage
+  /// errors or malformed payloads so writes never overwrite unreadable records
+  /// and GDPR exports never silently omit corrupted data.
+  Future<_LocalWorkoutState> _readStateStrict() async {
+    final raw = await _readStrict(_stateKey);
+    if (raw == null) {
+      return _LocalWorkoutState(draft: null, pending: <Map<String, dynamic>>[]);
+    }
+    final decoded = json.decode(raw);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Malformed local workout state.');
+    }
+
+    WorkoutDraft? draft;
+    final rawDraft = decoded['draft'];
+    if (rawDraft != null) {
+      if (rawDraft is! Map<String, dynamic>) {
+        throw const FormatException('Malformed stored workout draft.');
+      }
+      draft = WorkoutDraft.fromJson(rawDraft);
+    }
+
+    final pending = <Map<String, dynamic>>[];
+    final rawPending = decoded['pending_activities'];
+    if (rawPending != null) {
+      if (rawPending is! List) {
+        throw const FormatException('Malformed stored pending activities.');
+      }
+      for (final entry in rawPending) {
+        if (entry is! Map<String, dynamic>) {
+          throw const FormatException('Malformed pending activity entry.');
+        }
+        pending.add(Map<String, dynamic>.from(entry));
+      }
+    }
+
+    return _LocalWorkoutState(draft: draft, pending: pending);
+  }
+
+  Future<bool> _writeState(_LocalWorkoutState state) {
+    if (state.isEmpty) {
+      return _deleteKeyDurably(_stateKey);
+    }
+    return _writeStrict(_stateKey, json.encode(state.toJson()));
+  }
+
   Future<bool> saveDraft(WorkoutDraft draft) {
     return _withQueueLock(() async {
       if (!await _reconcilePendingErasure()) return false;
-      return _writeStrict(_draftKey, json.encode(draft.toJson()));
+      final _LocalWorkoutState state;
+      try {
+        state = await _readStateStrict();
+      } catch (e) {
+        debugPrint(
+          '[ActivityDraftService] Aborting draft save after read failure: $e',
+        );
+        return false;
+      }
+      state.draft = draft;
+      return _writeState(state);
     });
   }
 
   /// Loads the active workout draft. When [userId] is provided, returns `null`
-  /// if the stored draft belongs to a different account or has no owner. If the
-  /// draft was already moved into the pending queue (matching `draft_id`), it
-  /// is cleaned up and `null` is returned so the workout cannot be duplicated.
+  /// if the stored draft belongs to a different account or has no owner.
   Future<WorkoutDraft?> loadDraft({int? userId}) {
     return _withQueueLock(() async {
       if (!await _reconcilePendingErasure()) return null;
       try {
-        final raw = await _readStrict(_draftKey);
-        if (raw == null) return null;
-        final decoded = json.decode(raw);
-        if (decoded is Map<String, dynamic>) {
-          final draft = WorkoutDraft.fromJson(decoded);
-          if (userId != null && draft.userId != userId) {
-            return null;
-          }
-          if (draft.draftId != null) {
-            final queued = await _readPendingRawStrict();
-            final alreadyQueued = queued.any(
-              (entry) => entry['draft_id'] == draft.draftId,
-            );
-            if (alreadyQueued) {
-              await _deleteKeyDurably(_draftKey);
-              return null;
-            }
-          }
-          return draft;
+        final state = await _readStateStrict();
+        final draft = state.draft;
+        if (draft == null) return null;
+        if (userId != null && draft.userId != userId) {
+          return null;
         }
+        return draft;
       } catch (e) {
         debugPrint('[ActivityDraftService] Could not load draft: $e');
+        return null;
       }
-      return null;
     });
   }
 
   Future<bool> clearDraft() {
-    return _withQueueLock(() => _deleteKeyDurably(_draftKey));
-  }
-
-  Future<List<Map<String, dynamic>>> _readPendingRawStrict() async {
-    final raw = await _readStrict(_pendingQueueKey);
-    if (raw == null) return <Map<String, dynamic>>[];
-    try {
-      final decoded = json.decode(raw);
-      if (decoded is List) {
-        return decoded.whereType<Map<String, dynamic>>().toList();
+    return _withQueueLock(() async {
+      if (!await _reconcilePendingErasure()) return false;
+      final _LocalWorkoutState state;
+      try {
+        state = await _readStateStrict();
+      } catch (e) {
+        debugPrint('[ActivityDraftService] Could not clear draft: $e');
+        return false;
       }
-    } catch (e) {
-      debugPrint('[ActivityDraftService] Ignoring malformed queue: $e');
-    }
-    return <Map<String, dynamic>>[];
-  }
-
-  Future<bool> _writePendingRaw(List<Map<String, dynamic>> items) {
-    if (items.isEmpty) {
-      return _deleteKeyDurably(_pendingQueueKey);
-    }
-    return _writeStrict(_pendingQueueKey, json.encode(items));
+      if (state.draft == null) return true;
+      state.draft = null;
+      return _writeState(state);
+    });
   }
 
   bool _matchesOwner(Map<String, dynamic> entry, int? userId) {
@@ -345,8 +383,8 @@ class ActivityDraftService {
     return _withQueueLock(() async {
       if (!await _reconcilePendingErasure()) return <Activity>[];
       try {
-        final rawItems = await _readPendingRawStrict();
-        return rawItems
+        final state = await _readStateStrict();
+        return state.pending
             .where((entry) => _matchesOwner(entry, userId))
             .map(Activity.fromJson)
             .toList();
@@ -358,54 +396,51 @@ class ActivityDraftService {
   }
 
   /// Appends [activity] to the durable offline queue. Returns `true` only when
-  /// reading the existing queue and writing the updated queue both succeed.
-  Future<bool> enqueuePendingActivity(Activity activity, {String? draftId}) {
-    return _withQueueLock(() => _enqueueLocked(activity, draftId: draftId));
+  /// reading the existing state and writing the updated state both succeed.
+  Future<bool> enqueuePendingActivity(Activity activity) {
+    return _withQueueLock(() => _enqueueLocked(activity));
   }
 
-  /// Moves a completed workout from the active draft into the offline upload
-  /// queue inside one locked section and clears the draft. Records [draftId] on
-  /// the queue entry so an interrupted draft deletion is deduplicated on reload.
-  Future<bool> moveDraftToPendingQueue(Activity activity, {String? draftId}) {
-    return _withQueueLock(() async {
-      final enqueued = await _enqueueLocked(activity, draftId: draftId);
-      if (!enqueued) return false;
-      await _deleteKeyDurably(_draftKey);
-      return true;
-    });
+  /// Atomically appends [activity] to the offline upload queue and clears the
+  /// active draft in one storage write so a crash or I/O error cannot leave a
+  /// duplicate draft behind.
+  Future<bool> moveDraftToPendingQueue(Activity activity) {
+    return _withQueueLock(() => _enqueueLocked(activity, clearDraft: true));
   }
 
-  Future<bool> _enqueueLocked(Activity activity, {String? draftId}) async {
+  Future<bool> _enqueueLocked(
+    Activity activity, {
+    bool clearDraft = false,
+  }) async {
     if (!await _reconcilePendingErasure()) return false;
-    final List<Map<String, dynamic>> items;
+    final _LocalWorkoutState state;
     try {
-      items = await _readPendingRawStrict();
+      state = await _readStateStrict();
     } catch (e) {
       debugPrint(
-        '[ActivityDraftService] Aborting enqueue after queue read failure: $e',
+        '[ActivityDraftService] Aborting enqueue after state read failure: $e',
       );
       return false;
     }
-    if (draftId != null && items.any((entry) => entry['draft_id'] == draftId)) {
-      return true;
-    }
     final localId =
         '${DateTime.now().microsecondsSinceEpoch}-${_nextLocalId++}';
-    items.add(<String, dynamic>{
+    state.pending.add(<String, dynamic>{
       ...activity.toJson(),
       'local_id': localId,
-      'draft_id': ?draftId,
       'user_id': activity.userId,
       'created_at': activity.createdAt.toUtc().toIso8601String(),
     });
-    return _writePendingRaw(items);
+    if (clearDraft) {
+      state.draft = null;
+    }
+    return _writeState(state);
   }
 
   /// Uploads queued activities for [userId] in FIFO order and returns how many
   /// succeeded. Releases the queue lock during network requests and removes
-  /// only the acknowledged entry by `local_id`, preserving concurrent appends.
-  /// Stops on network errors, and skips past a non-network failure so one
-  /// rejected item does not block later queued workouts.
+  /// only the acknowledged entry by `local_id`, preserving concurrent appends
+  /// and any active draft. Stops on network errors, and skips past a
+  /// non-network failure so one rejected item does not block later workouts.
   Future<int> syncPendingActivities(
     Future<Activity> Function(Activity activity) upload, {
     int? userId,
@@ -436,8 +471,8 @@ class ActivityDraftService {
       final nextEntry = await _withQueueLock(() async {
         if (!await _reconcilePendingErasure()) return null;
         try {
-          final current = await _readPendingRawStrict();
-          for (final entry in current) {
+          final state = await _readStateStrict();
+          for (final entry in state.pending) {
             final id = entry['local_id'] as String?;
             if (_matchesOwner(entry, userId) &&
                 (id == null || !skippedLocalIds.contains(id))) {
@@ -465,13 +500,13 @@ class ActivityDraftService {
         final removed = await _withQueueLock(() async {
           if (_generation != startGeneration) return false;
           try {
-            final current = await _readPendingRawStrict();
+            final state = await _readStateStrict();
             final index = localId != null
-                ? current.indexWhere((e) => e['local_id'] == localId)
-                : current.indexWhere((e) => _matchesOwner(e, userId));
+                ? state.pending.indexWhere((e) => e['local_id'] == localId)
+                : state.pending.indexWhere((e) => _matchesOwner(e, userId));
             if (index == -1) return false;
-            current.removeAt(index);
-            return await _writePendingRaw(current);
+            state.pending.removeAt(index);
+            return await _writeState(state);
           } catch (e) {
             debugPrint(
               '[ActivityDraftService] Could not remove synced item: $e',
@@ -497,46 +532,26 @@ class ActivityDraftService {
   }
 
   Future<bool> _purgeOtherUsersDataLocked(int currentUserId) async {
-    bool allCleared = true;
-
     try {
-      final rawDraft = await _readStrict(_draftKey);
-      if (rawDraft != null) {
-        final decoded = json.decode(rawDraft);
-        if (decoded is Map<String, dynamic>) {
-          final draft = WorkoutDraft.fromJson(decoded);
-          if (draft.userId != currentUserId) {
-            if (!await _deleteKeyDurably(_draftKey)) {
-              allCleared = false;
-            }
-          }
-        }
+      final state = await _readStateStrict();
+      bool changed = false;
+      if (state.draft != null && state.draft!.userId != currentUserId) {
+        state.draft = null;
+        changed = true;
       }
+      final beforeCount = state.pending.length;
+      state.pending.removeWhere((entry) => entry['user_id'] != currentUserId);
+      if (state.pending.length != beforeCount) {
+        changed = true;
+      }
+      if (!changed) return true;
+      return await _writeState(state);
     } catch (e) {
       debugPrint(
-        '[ActivityDraftService] Failed checking draft during account switch: $e',
+        '[ActivityDraftService] Failed checking local workout state during account switch: $e',
       );
-      allCleared = false;
+      return false;
     }
-
-    try {
-      final items = await _readPendingRawStrict();
-      final filtered = items
-          .where((entry) => entry['user_id'] == currentUserId)
-          .toList();
-      if (filtered.length != items.length) {
-        if (!await _writePendingRaw(filtered)) {
-          allCleared = false;
-        }
-      }
-    } catch (e) {
-      debugPrint(
-        '[ActivityDraftService] Failed checking queue during account switch: $e',
-      );
-      allCleared = false;
-    }
-
-    return allCleared;
   }
 
   /// Removes any locally stored draft or queued activities that belong to a
@@ -562,55 +577,43 @@ class ActivityDraftService {
   }
 
   /// Returns local draft and pending upload records owned by [userId] for the
-  /// GDPR Settings JSON export. Throws if pending erasure reconciliation or
-  /// storage reads fail so Settings never shares an incomplete export.
+  /// GDPR Settings JSON export. Throws if pending erasure reconciliation,
+  /// storage reads, or payload parsing fail so Settings never shares an
+  /// incomplete export.
   Future<Map<String, dynamic>> exportLocalData({int? userId}) {
     return _withQueueLock(() async {
       if (!await _reconcilePendingErasure()) {
         throw Exception('Unable to read local workout data for export.');
       }
-      WorkoutDraft? draft;
-      final rawDraft = await _readStrict(_draftKey);
-      if (rawDraft != null) {
-        try {
-          final decoded = json.decode(rawDraft);
-          if (decoded is Map<String, dynamic>) {
-            final parsed = WorkoutDraft.fromJson(decoded);
-            if (userId == null || parsed.userId == userId) {
-              draft = parsed;
-            }
-          }
-        } catch (e) {
-          debugPrint('[ActivityDraftService] Ignoring malformed draft: $e');
-        }
-      }
-
-      final pendingRaw = await _readPendingRawStrict();
-      final ownedPending = pendingRaw
+      final state = await _readStateStrict();
+      final ownedDraft =
+          state.draft != null &&
+              (userId == null || state.draft!.userId == userId)
+          ? state.draft
+          : null;
+      final ownedPending = state.pending
           .where((entry) => _matchesOwner(entry, userId))
           .map((entry) {
             final copy = Map<String, dynamic>.from(entry);
             copy.remove('local_id');
-            copy.remove('draft_id');
             return copy;
           })
           .toList();
 
       return <String, dynamic>{
-        'workout_draft': draft?.toJson(),
+        'workout_draft': ownedDraft?.toJson(),
         'pending_activities': ownedPending,
       };
     });
   }
 
-  /// Removes all locally stored workout drafts and pending offline uploads.
-  /// Always attempts durable deletion of both keys independently and records a
-  /// restart-safe retry marker if deletion fails. When [throwOnError] is
-  /// `true`, throws [LocalDataErasureException] if durable erasure failed.
+  /// Removes all locally stored workout drafts and pending offline uploads and
+  /// records a restart-safe retry marker if deletion fails. When [throwOnError]
+  /// is `true`, throws [LocalDataErasureException] if durable erasure failed.
   Future<bool> clearAll({bool throwOnError = false}) async {
     _generation++;
     final cleared = await _withQueueLock(() async {
-      final ok = await _deleteAllDurableKeys();
+      final ok = await _deleteKeyDurably(_stateKey);
       if (!ok) {
         _pendingFullErasure = true;
         _pendingEraseOtherThanUserId = null;
