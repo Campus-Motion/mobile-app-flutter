@@ -501,5 +501,121 @@ void main() {
         expect(faulty.data.containsKey('workout_erasure_pending'), isFalse);
       },
     );
+
+    test(
+      'rejects new saves while the durable erasure marker cannot be cleared',
+      () async {
+        final faulty = _FaultySecureStorage();
+        faulty.data['workout_erasure_pending'] = 'all';
+        faulty.failDeleteKey = 'workout_erasure_pending';
+        faulty.failWriteKey = 'workout_erasure_pending';
+        draftService.setStorageForTesting(faulty);
+
+        final saved = await draftService.enqueuePendingActivity(
+          Activity(
+            id: 0,
+            title: 'Blocked Until Marker Cleared',
+            type: 'run',
+            userId: 1,
+            isPublic: false,
+            createdAt: DateTime.utc(2026, 12, 5, 13, 0),
+          ),
+        );
+
+        expect(saved, isFalse);
+        expect(draftService.hasPendingErasure, isTrue);
+
+        // Once marker deletion succeeds, new saves are accepted again.
+        faulty.failDeleteKey = null;
+        faulty.failWriteKey = null;
+        expect(await draftService.retryPendingErasure(), isTrue);
+        expect(draftService.hasPendingErasure, isFalse);
+        expect(
+          await draftService.enqueuePendingActivity(
+            Activity(
+              id: 0,
+              title: 'Accepted After Marker Cleared',
+              type: 'run',
+              userId: 1,
+              isPublic: false,
+              createdAt: DateTime.utc(2026, 12, 5, 13, 5),
+            ),
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'rejects new saves when the durable erasure marker cannot be read after restart',
+      () async {
+        final faulty = _FaultySecureStorage();
+        faulty.data['workout_erasure_pending'] = 'all';
+        faulty.failReadKey = 'workout_erasure_pending';
+        draftService.setStorageForTesting(faulty);
+
+        final saved = await draftService.enqueuePendingActivity(
+          Activity(
+            id: 0,
+            title: 'Blocked While Marker Unreadable',
+            type: 'run',
+            userId: 1,
+            isPublic: false,
+            createdAt: DateTime.utc(2026, 12, 5, 14, 0),
+          ),
+        );
+
+        expect(saved, isFalse);
+      },
+    );
+
+    test(
+      'clearOtherUsersData preserves a pending full erasure marker after restart instead of downgrading it',
+      () async {
+        final faulty = _FaultySecureStorage();
+        faulty.data['workout_active_draft'] = json.encode(
+          WorkoutDraft(
+            userId: 1,
+            sportType: 'run',
+            elapsedSeconds: 60,
+            distanceKm: 0.2,
+            savedAt: DateTime.utc(2026, 12, 5, 15, 0),
+          ).toJson(),
+        );
+        faulty.data['workout_erasure_pending'] = 'all';
+        faulty.failDeleteKey = 'workout_active_draft';
+        faulty.failWriteKey = 'workout_active_draft';
+        draftService.setStorageForTesting(faulty);
+
+        expect(await draftService.clearOtherUsersData(1), isFalse);
+        expect(faulty.data['workout_erasure_pending'], 'all');
+
+        // After storage recovers, full erasure still deletes user 1's draft.
+        faulty.failDeleteKey = null;
+        faulty.failWriteKey = null;
+        expect(await draftService.loadDraft(userId: 1), isNull);
+        expect(faulty.data.containsKey('workout_active_draft'), isFalse);
+      },
+    );
+
+    test(
+      'retryPendingErasure is a no-op once erasure completed and never deletes a new session workout',
+      () async {
+        await draftService.saveDraft(
+          WorkoutDraft(
+            userId: 2,
+            sportType: 'cycle',
+            elapsedSeconds: 180,
+            distanceKm: 1.0,
+            savedAt: DateTime.utc(2026, 12, 5, 16, 0),
+          ),
+        );
+
+        expect(await draftService.retryPendingErasure(), isTrue);
+        final restored = await draftService.loadDraft(userId: 2);
+        expect(restored, isNotNull);
+        expect(restored!.sportType, 'cycle');
+      },
+    );
   });
 }

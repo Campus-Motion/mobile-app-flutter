@@ -10,6 +10,7 @@ import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/services/activity_draft_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
+import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/widgets/privacy_policy_dialog.dart';
 import 'package:mobile_app/widgets/screen_header.dart';
 import 'package:mobile_app/services/organization_service.dart';
@@ -270,7 +271,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               action: SnackBarAction(
                 label: 'Retry',
                 onPressed: () {
-                  ActivityDraftService().clearAll();
+                  if (!ApiService().isAuthenticated) {
+                    ActivityDraftService().retryPendingErasure();
+                  }
                 },
               ),
             ),

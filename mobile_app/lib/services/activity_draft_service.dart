@@ -118,16 +118,8 @@ class ActivityDraftService {
     }
   }
 
-  Future<void> _clearErasureMarker() async {
-    _memoryFallback.remove(_erasureMarkerKey);
-    if (_pluginMissing) return;
-    try {
-      await _storage.delete(key: _erasureMarkerKey).timeout(_storageTimeout);
-    } on MissingPluginException {
-      _pluginMissing = true;
-    } catch (_) {
-      // Marker will be cleaned up on next successful erasure check.
-    }
+  Future<bool> _clearErasureMarker() {
+    return _deleteKeyDurably(_erasureMarkerKey);
   }
 
   Future<bool> _deleteAllDurableKeys() async {
@@ -139,6 +131,8 @@ class ActivityDraftService {
 
   /// Checks both in-memory flags and the restart-safe durable erasure marker,
   /// retrying any previously failed cleanup before allowing reads or writes.
+  /// Returns `false` if the durable marker cannot be read or if cleanup
+  /// (including clearing the marker) has not completed durably.
   Future<bool> _reconcilePendingErasure() async {
     if (!_checkedDurableMarker) {
       String? marker;
@@ -152,8 +146,11 @@ class ActivityDraftService {
           _pluginMissing = true;
           _checkedDurableMarker = true;
           marker = _memoryFallback[_erasureMarkerKey];
-        } catch (_) {
-          marker = _memoryFallback[_erasureMarkerKey];
+        } catch (e) {
+          debugPrint(
+            '[ActivityDraftService] Could not read erasure marker: $e',
+          );
+          return false;
         }
       } else {
         _checkedDurableMarker = true;
@@ -173,10 +170,11 @@ class ActivityDraftService {
     if (_pendingFullErasure) {
       final cleared = await _deleteAllDurableKeys();
       if (!cleared) return false;
+      final markerCleared = await _clearErasureMarker();
+      if (!markerCleared) return false;
       _pendingFullErasure = false;
       _pendingEraseOtherThanUserId = null;
       _checkedDurableMarker = true;
-      await _clearErasureMarker();
       return true;
     }
 
@@ -184,9 +182,10 @@ class ActivityDraftService {
     if (keepUserId != null) {
       final cleared = await _purgeOtherUsersDataLocked(keepUserId);
       if (!cleared) return false;
+      final markerCleared = await _clearErasureMarker();
+      if (!markerCleared) return false;
       _pendingEraseOtherThanUserId = null;
       _checkedDurableMarker = true;
-      await _clearErasureMarker();
     }
 
     return true;
@@ -468,25 +467,33 @@ class ActivityDraftService {
 
   /// Removes any locally stored draft or queued activities that belong to a
   /// different account than [currentUserId], preserving data already owned by
-  /// [currentUserId]. Records a restart-safe retry marker if durable erasure
-  /// fails and returns `true` only when cleanup succeeded.
+  /// [currentUserId]. Reconciles any pending full erasure first so an existing
+  /// full-erasure marker is never downgraded to an owner-specific marker.
   Future<bool> clearOtherUsersData(int currentUserId) {
     return _withQueueLock(() async {
-      if (_pendingFullErasure) {
-        final cleared = await _deleteAllDurableKeys();
-        if (!cleared) return false;
-        _pendingFullErasure = false;
-        await _clearErasureMarker();
-      }
+      if (!await _reconcilePendingErasure()) return false;
       final cleared = await _purgeOtherUsersDataLocked(currentUserId);
       if (!cleared) {
         _pendingEraseOtherThanUserId = currentUserId;
         await _recordErasureMarker('$_eraseOtherPrefix$currentUserId');
-      } else if (_pendingEraseOtherThanUserId == currentUserId) {
-        _pendingEraseOtherThanUserId = null;
-        await _clearErasureMarker();
+        return false;
       }
-      return cleared;
+      if (_pendingEraseOtherThanUserId == currentUserId) {
+        final markerCleared = await _clearErasureMarker();
+        if (!markerCleared) return false;
+        _pendingEraseOtherThanUserId = null;
+      }
+      return true;
+    });
+  }
+
+  /// Retries only an already-pending erasure without starting a new unscoped
+  /// deletion, so a stale retry action cannot erase workouts saved in a new
+  /// session.
+  Future<bool> retryPendingErasure() {
+    return _withQueueLock(() async {
+      if (!hasPendingErasure && _checkedDurableMarker) return true;
+      return _reconcilePendingErasure();
     });
   }
 
@@ -550,12 +557,18 @@ class ActivityDraftService {
         _pendingFullErasure = true;
         _pendingEraseOtherThanUserId = null;
         await _recordErasureMarker(_eraseAllMarker);
-      } else {
-        _pendingFullErasure = false;
-        _pendingEraseOtherThanUserId = null;
-        await _clearErasureMarker();
+        return false;
       }
-      return ok;
+      final markerCleared = await _clearErasureMarker();
+      if (!markerCleared) {
+        _pendingFullErasure = true;
+        _pendingEraseOtherThanUserId = null;
+        return false;
+      }
+      _pendingFullErasure = false;
+      _pendingEraseOtherThanUserId = null;
+      _checkedDurableMarker = true;
+      return true;
     });
     if (!cleared && throwOnError) {
       throw const LocalDataErasureException();
