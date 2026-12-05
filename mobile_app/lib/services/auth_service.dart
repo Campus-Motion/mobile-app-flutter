@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:mobile_app/services/activity_draft_service.dart';
+import 'package:mobile_app/services/activity_service.dart';
 import 'user_service.dart';
 import 'api_service.dart';
 import 'error_messages.dart';
@@ -33,6 +36,7 @@ class AuthService {
   Future<User> enterDemoMode() async {
     if (_apiService.isAuthenticated && !_inDemoSession) await logout();
     await _apiService.clearToken();
+    await ActivityDraftService().clearAll();
     _apiService.enableMockMode();
     MockDataService().setMockUserProfile(userId: 1);
     await _apiService.setToken(demoToken, persist: false);
@@ -66,6 +70,11 @@ class AuthService {
     }
     final user = await getProfile();
     if (user != null) {
+      unawaited(
+        ActivityDraftService().syncPendingActivities(
+          ActivityService().createActivity,
+        ),
+      );
       return true;
     }
     await _apiService.clearToken();
@@ -165,6 +174,7 @@ class AuthService {
       // Ignore logout backend failures, proceed to local logout
     } finally {
       await _apiService.clearToken();
+      await ActivityDraftService().clearAll();
       _currentUser = null;
       if (wasDemoSession) _apiService.disableMockMode();
     }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:mobile_app/services/activity_draft_service.dart';
 import 'mock_data_service.dart';
 
 class ApiService {
@@ -135,6 +136,7 @@ class ApiService {
     if (requestGeneration != _sessionGeneration || _sessionExpired) return;
     _sessionExpired = true;
     await _deleteToken();
+    await ActivityDraftService().clearAll();
     if (requestGeneration != _sessionGeneration) return;
     onSessionExpired?.call();
   }
