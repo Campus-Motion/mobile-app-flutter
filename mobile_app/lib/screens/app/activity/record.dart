@@ -58,6 +58,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   final TextEditingController _notesController = TextEditingController();
 
   WorkoutDraft? _savedDraft;
+  String? _activeDraftId;
   String _selectedSport = ActivityType.values.first.key;
   WorkoutStatus _status = WorkoutStatus.idle;
   Duration _elapsed = Duration.zero;
@@ -119,8 +120,10 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
 
   Future<bool> _persistDraft() {
     if (!_hasValidSession) return Future<bool>.value(false);
+    _activeDraftId ??= '${DateTime.now().microsecondsSinceEpoch}';
     return _draftService.saveDraft(
       WorkoutDraft(
+        draftId: _activeDraftId,
         userId: _authService.currentUser?.id,
         sportType: _selectedSport,
         elapsedSeconds: _elapsed.inSeconds,
@@ -136,6 +139,8 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
 
   void _restoreDraft(WorkoutDraft draft) {
     setState(() {
+      _activeDraftId =
+          draft.draftId ?? '${DateTime.now().microsecondsSinceEpoch}';
       _selectedSport = ActivityType.normalizeKey(draft.sportType);
       _elapsed = draft.elapsed;
       _distanceKm = draft.distanceKm;
@@ -248,6 +253,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
 
   void _startWorkout() {
     setState(() {
+      _activeDraftId = '${DateTime.now().microsecondsSinceEpoch}';
       _status = WorkoutStatus.recording;
       _elapsed = Duration.zero;
       _distanceKm = 0.0;
@@ -278,6 +284,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
 
   void _resetWorkoutState() {
     setState(() {
+      _activeDraftId = null;
       _status = WorkoutStatus.idle;
       _elapsed = Duration.zero;
       _distanceKm = 0.0;
@@ -373,8 +380,9 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
           });
           return;
         }
-        final savedDurably = await _draftService.enqueuePendingActivity(
+        final savedDurably = await _draftService.moveDraftToPendingQueue(
           activity,
+          draftId: _activeDraftId,
         );
         if (!savedDurably) {
           if (!mounted) return;
@@ -390,7 +398,6 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
           );
           return;
         }
-        await _draftService.clearDraft();
         if (!mounted) return;
         _resetWorkoutState();
         ScaffoldMessenger.of(context).showSnackBar(

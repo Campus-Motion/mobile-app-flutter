@@ -38,6 +38,7 @@ class ActivityDraftService {
   bool _checkedDurableMarker = false;
   bool _pendingFullErasure = false;
   int? _pendingEraseOtherThanUserId;
+  bool _lastSyncHadNonNetworkError = false;
   int _generation = 0;
   int _nextLocalId = 0;
   Future<void>? _activeQueueOp;
@@ -51,6 +52,10 @@ class ActivityDraftService {
   bool get hasPendingErasure =>
       _pendingFullErasure || _pendingEraseOtherThanUserId != null;
 
+  /// Whether the most recent sync pass encountered a non-network upload error
+  /// (for example a server rejection), as opposed to being offline.
+  bool get lastSyncHadNonNetworkError => _lastSyncHadNonNetworkError;
+
   @visibleForTesting
   void setStorageForTesting(FlutterSecureStorage storage) {
     _storage = storage;
@@ -58,7 +63,22 @@ class ActivityDraftService {
     _checkedDurableMarker = false;
     _pendingFullErasure = false;
     _pendingEraseOtherThanUserId = null;
+    _lastSyncHadNonNetworkError = false;
     _memoryFallback.clear();
+  }
+
+  /// Intersects an incoming owner-scoped erasure ("keep only [keepUserId]")
+  /// with any already-pending erasure scope. If two different owners are
+  /// required, no owner satisfies both scopes, so full erasure is scheduled.
+  void _mergePendingOwnerErasure(int keepUserId) {
+    if (_pendingFullErasure) return;
+    if (_pendingEraseOtherThanUserId != null &&
+        _pendingEraseOtherThanUserId != keepUserId) {
+      _pendingFullErasure = true;
+      _pendingEraseOtherThanUserId = null;
+    } else {
+      _pendingEraseOtherThanUserId = keepUserId;
+    }
   }
 
   Future<T> _withQueueLock<T>(Future<T> Function() action) async {
@@ -159,19 +179,26 @@ class ActivityDraftService {
 
       if (marker == _eraseAllMarker) {
         _pendingFullErasure = true;
+        _pendingEraseOtherThanUserId = null;
       } else if (marker != null && marker.startsWith(_eraseOtherPrefix)) {
         final parsed = int.tryParse(marker.substring(_eraseOtherPrefix.length));
         if (parsed != null) {
-          _pendingEraseOtherThanUserId ??= parsed;
+          _mergePendingOwnerErasure(parsed);
         }
       }
     }
 
     if (_pendingFullErasure) {
       final cleared = await _deleteAllDurableKeys();
-      if (!cleared) return false;
+      if (!cleared) {
+        await _recordErasureMarker(_eraseAllMarker);
+        return false;
+      }
       final markerCleared = await _clearErasureMarker();
-      if (!markerCleared) return false;
+      if (!markerCleared) {
+        await _recordErasureMarker(_eraseAllMarker);
+        return false;
+      }
       _pendingFullErasure = false;
       _pendingEraseOtherThanUserId = null;
       _checkedDurableMarker = true;
@@ -250,7 +277,9 @@ class ActivityDraftService {
   }
 
   /// Loads the active workout draft. When [userId] is provided, returns `null`
-  /// if the stored draft belongs to a different account or has no owner.
+  /// if the stored draft belongs to a different account or has no owner. If the
+  /// draft was already moved into the pending queue (matching `draft_id`), it
+  /// is cleaned up and `null` is returned so the workout cannot be duplicated.
   Future<WorkoutDraft?> loadDraft({int? userId}) {
     return _withQueueLock(() async {
       if (!await _reconcilePendingErasure()) return null;
@@ -262,6 +291,16 @@ class ActivityDraftService {
           final draft = WorkoutDraft.fromJson(decoded);
           if (userId != null && draft.userId != userId) {
             return null;
+          }
+          if (draft.draftId != null) {
+            final queued = await _readPendingRawStrict();
+            final alreadyQueued = queued.any(
+              (entry) => entry['draft_id'] == draft.draftId,
+            );
+            if (alreadyQueued) {
+              await _deleteKeyDurably(_draftKey);
+              return null;
+            }
           }
           return draft;
         }
@@ -320,33 +359,53 @@ class ActivityDraftService {
 
   /// Appends [activity] to the durable offline queue. Returns `true` only when
   /// reading the existing queue and writing the updated queue both succeed.
-  Future<bool> enqueuePendingActivity(Activity activity) {
+  Future<bool> enqueuePendingActivity(Activity activity, {String? draftId}) {
+    return _withQueueLock(() => _enqueueLocked(activity, draftId: draftId));
+  }
+
+  /// Moves a completed workout from the active draft into the offline upload
+  /// queue inside one locked section and clears the draft. Records [draftId] on
+  /// the queue entry so an interrupted draft deletion is deduplicated on reload.
+  Future<bool> moveDraftToPendingQueue(Activity activity, {String? draftId}) {
     return _withQueueLock(() async {
-      if (!await _reconcilePendingErasure()) return false;
-      final List<Map<String, dynamic>> items;
-      try {
-        items = await _readPendingRawStrict();
-      } catch (e) {
-        debugPrint(
-          '[ActivityDraftService] Aborting enqueue after queue read failure: $e',
-        );
-        return false;
-      }
-      final localId =
-          '${DateTime.now().microsecondsSinceEpoch}-${_nextLocalId++}';
-      items.add(<String, dynamic>{
-        ...activity.toJson(),
-        'local_id': localId,
-        'user_id': activity.userId,
-        'created_at': activity.createdAt.toUtc().toIso8601String(),
-      });
-      return _writePendingRaw(items);
+      final enqueued = await _enqueueLocked(activity, draftId: draftId);
+      if (!enqueued) return false;
+      await _deleteKeyDurably(_draftKey);
+      return true;
     });
+  }
+
+  Future<bool> _enqueueLocked(Activity activity, {String? draftId}) async {
+    if (!await _reconcilePendingErasure()) return false;
+    final List<Map<String, dynamic>> items;
+    try {
+      items = await _readPendingRawStrict();
+    } catch (e) {
+      debugPrint(
+        '[ActivityDraftService] Aborting enqueue after queue read failure: $e',
+      );
+      return false;
+    }
+    if (draftId != null && items.any((entry) => entry['draft_id'] == draftId)) {
+      return true;
+    }
+    final localId =
+        '${DateTime.now().microsecondsSinceEpoch}-${_nextLocalId++}';
+    items.add(<String, dynamic>{
+      ...activity.toJson(),
+      'local_id': localId,
+      'draft_id': ?draftId,
+      'user_id': activity.userId,
+      'created_at': activity.createdAt.toUtc().toIso8601String(),
+    });
+    return _writePendingRaw(items);
   }
 
   /// Uploads queued activities for [userId] in FIFO order and returns how many
   /// succeeded. Releases the queue lock during network requests and removes
   /// only the acknowledged entry by `local_id`, preserving concurrent appends.
+  /// Stops on network errors, and skips past a non-network failure so one
+  /// rejected item does not block later queued workouts.
   Future<int> syncPendingActivities(
     Future<Activity> Function(Activity activity) upload, {
     int? userId,
@@ -367,6 +426,8 @@ class ActivityDraftService {
     int? userId,
   }) async {
     final startGeneration = _generation;
+    _lastSyncHadNonNetworkError = false;
+    final skippedLocalIds = <String>{};
     int uploaded = 0;
 
     while (true) {
@@ -377,7 +438,9 @@ class ActivityDraftService {
         try {
           final current = await _readPendingRawStrict();
           for (final entry in current) {
-            if (_matchesOwner(entry, userId)) {
+            final id = entry['local_id'] as String?;
+            if (_matchesOwner(entry, userId) &&
+                (id == null || !skippedLocalIds.contains(id))) {
               return Map<String, dynamic>.from(entry);
             }
           }
@@ -419,10 +482,15 @@ class ActivityDraftService {
         if (!removed) break;
         uploaded++;
       } catch (e) {
-        if (!isNetworkError(e)) {
-          debugPrint('[ActivityDraftService] Pending upload deferred: $e');
+        if (isNetworkError(e)) {
+          break;
         }
-        break;
+        debugPrint('[ActivityDraftService] Pending upload rejected: $e');
+        _lastSyncHadNonNetworkError = true;
+        if (localId == null) {
+          break;
+        }
+        skippedLocalIds.add(localId);
       }
     }
     return uploaded;
@@ -473,11 +541,12 @@ class ActivityDraftService {
 
   /// Removes any locally stored draft or queued activities that belong to a
   /// different account than [currentUserId], preserving data already owned by
-  /// [currentUserId]. Keeps the owner purge pending if the erasure marker
-  /// cannot be read yet, without overwriting an unread full-erasure marker.
+  /// [currentUserId]. Combines scopes with any already-pending owner erasure so
+  /// conflicting owner erasures escalate to a full wipe, and never overwrites
+  /// an unread full-erasure marker.
   Future<bool> clearOtherUsersData(int currentUserId) {
     return _withQueueLock(() async {
-      _pendingEraseOtherThanUserId = currentUserId;
+      _mergePendingOwnerErasure(currentUserId);
       return _reconcilePendingErasure();
     });
   }
@@ -522,6 +591,7 @@ class ActivityDraftService {
           .map((entry) {
             final copy = Map<String, dynamic>.from(entry);
             copy.remove('local_id');
+            copy.remove('draft_id');
             return copy;
           })
           .toList();

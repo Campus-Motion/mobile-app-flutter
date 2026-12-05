@@ -30,6 +30,8 @@ class ApiService {
   static bool isDemoModeAvailable({bool debugBuild = kDebugMode}) =>
       debugBuild || mockMode;
 
+  static const Duration _storageTimeout = Duration(seconds: 2);
+
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
   String? _token;
   bool _sessionExpired = false;
@@ -61,9 +63,13 @@ class ApiService {
       if (!persist) return;
       try {
         if (token != null) {
-          await _secureStorage.write(key: _tokenStorageKey, value: token);
+          await _secureStorage
+              .write(key: _tokenStorageKey, value: token)
+              .timeout(_storageTimeout);
         } else {
-          await _secureStorage.delete(key: _tokenStorageKey);
+          await _secureStorage
+              .delete(key: _tokenStorageKey)
+              .timeout(_storageTimeout);
         }
       } catch (_) {
         // Ignore secure storage platform errors when unavailable
@@ -74,7 +80,9 @@ class ApiService {
   Future<void> _deleteToken() async {
     _token = null;
     try {
-      await _secureStorage.delete(key: _tokenStorageKey);
+      await _secureStorage
+          .delete(key: _tokenStorageKey)
+          .timeout(_storageTimeout);
     } catch (_) {
       // Ignore secure storage platform errors when unavailable
     }
@@ -92,7 +100,9 @@ class ApiService {
     final generationBeforeRead = _sessionGeneration;
     String? storedToken;
     try {
-      storedToken = await _secureStorage.read(key: _tokenStorageKey);
+      storedToken = await _secureStorage
+          .read(key: _tokenStorageKey)
+          .timeout(_storageTimeout);
     } catch (_) {
       storedToken = null;
     }

@@ -176,9 +176,11 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
       await _loadActivities();
     } else if (remaining.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Still unable to sync pending activities. Check your connection and try again.',
+            _draftService.lastSyncHadNonNetworkError
+                ? 'One or more pending activities could not be accepted by the server.'
+                : 'Still unable to sync pending activities. Check your connection and try again.',
           ),
         ),
       );

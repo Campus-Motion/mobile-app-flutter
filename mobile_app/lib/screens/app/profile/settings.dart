@@ -101,9 +101,17 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
       // Capture local workout records before fetching remote activities so an
       // in-flight queue sync cannot move an item between the two snapshots.
-      final localWorkoutData = await ActivityDraftService().exportLocalData(
-        userId: user.id,
-      );
+      // If local storage cannot be read, still allow exporting server data and
+      // explicitly record the omission in the JSON payload.
+      Map<String, dynamic>? localWorkoutData;
+      bool localDataUnavailable = false;
+      try {
+        localWorkoutData = await ActivityDraftService().exportLocalData(
+          userId: user.id,
+        );
+      } catch (_) {
+        localDataUnavailable = true;
+      }
 
       final results = await Future.wait<Object>([
         ActivityService().exportActivities(),
@@ -121,8 +129,12 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         'preferences': prefs.toJson(),
         'health_data': health?.toJson(),
         'activities': activitiesJson,
-        'workout_draft': localWorkoutData['workout_draft'],
-        'pending_activities': localWorkoutData['pending_activities'],
+        if (localDataUnavailable)
+          'local_workout_data_status': 'unavailable_due_to_local_storage_error'
+        else ...{
+          'workout_draft': localWorkoutData?['workout_draft'],
+          'pending_activities': localWorkoutData?['pending_activities'],
+        },
         'followed_organizations': [
           for (final organization in followedOrganizations)
             organization.toJson(),
@@ -136,6 +148,16 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
       if (!mounted) return;
       Navigator.pop(context); // Dismiss loading dialog
+
+      if (localDataUnavailable) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Account data exported, but local workout drafts could not be read from this device.',
+            ),
+          ),
+        );
+      }
 
       await SharePlus.instance.share(
         ShareParams(text: jsonString, subject: 'Campus Motion Data Export'),

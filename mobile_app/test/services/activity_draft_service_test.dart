@@ -669,5 +669,115 @@ void main() {
         expect(faulty.data.containsKey('workout_active_draft'), isFalse);
       },
     );
+
+    test(
+      'conflicting owner erasure scopes escalate to full erasure instead of keeping either owner',
+      () async {
+        final faulty = _FaultySecureStorage();
+        faulty.data['workout_active_draft'] = json.encode(
+          WorkoutDraft(
+            userId: 2,
+            sportType: 'hike',
+            elapsedSeconds: 120,
+            distanceKm: 0.4,
+            savedAt: DateTime.utc(2026, 12, 5, 17, 15),
+          ).toJson(),
+        );
+        // Earlier failed purge targeted everyone except user 1.
+        faulty.data['workout_erasure_pending'] = 'not:1';
+        draftService.setStorageForTesting(faulty);
+
+        // User 2 signs in: intersection of keep(1) and keep(2) is empty -> wipe all.
+        expect(await draftService.clearOtherUsersData(2), isTrue);
+        expect(faulty.data.containsKey('workout_active_draft'), isFalse);
+        expect(faulty.data.containsKey('workout_erasure_pending'), isFalse);
+      },
+    );
+
+    test(
+      'loadDraft deduplicates a draft whose draftId was already moved to the pending queue',
+      () async {
+        final faulty = _FaultySecureStorage();
+        draftService.setStorageForTesting(faulty);
+
+        await draftService.saveDraft(
+          WorkoutDraft(
+            draftId: 'draft-42',
+            userId: 1,
+            sportType: 'run',
+            elapsedSeconds: 300,
+            distanceKm: 0.8,
+            savedAt: DateTime.utc(2026, 12, 5, 17, 20),
+          ),
+        );
+
+        // Simulate draft delete failing right after queue commit.
+        faulty.failDeleteKey = 'workout_active_draft';
+        faulty.failWriteKey = 'workout_active_draft';
+        final moved = await draftService.moveDraftToPendingQueue(
+          Activity(
+            id: 0,
+            title: 'Queued Once Run',
+            type: 'run',
+            userId: 1,
+            isPublic: false,
+            createdAt: DateTime.utc(2026, 12, 5, 17, 25),
+          ),
+          draftId: 'draft-42',
+        );
+        expect(moved, isTrue);
+
+        // On recovery, loadDraft detects draft-42 is already queued and drops the draft.
+        faulty.failDeleteKey = null;
+        faulty.failWriteKey = null;
+        expect(await draftService.loadDraft(userId: 1), isNull);
+        expect(faulty.data.containsKey('workout_active_draft'), isFalse);
+        expect((await draftService.getPendingActivities(userId: 1)).length, 1);
+      },
+    );
+
+    test(
+      'a non-network rejection on the head item does not block later queued workouts from syncing',
+      () async {
+        await draftService.enqueuePendingActivity(
+          Activity(
+            id: 0,
+            title: 'Rejected Workout',
+            type: 'run',
+            userId: 1,
+            isPublic: false,
+            createdAt: DateTime.utc(2026, 12, 5, 18, 0),
+          ),
+        );
+        await draftService.enqueuePendingActivity(
+          Activity(
+            id: 0,
+            title: 'Valid Later Workout',
+            type: 'cycle',
+            userId: 1,
+            isPublic: false,
+            createdAt: DateTime.utc(2026, 12, 5, 18, 10),
+          ),
+        );
+
+        final uploadedTitles = <String>[];
+        final synced = await draftService.syncPendingActivities((
+          activity,
+        ) async {
+          if (activity.title == 'Rejected Workout') {
+            throw Exception('400 validation error');
+          }
+          uploadedTitles.add(activity.title);
+          return activity;
+        }, userId: 1);
+
+        expect(synced, 1);
+        expect(uploadedTitles, ['Valid Later Workout']);
+        expect(draftService.lastSyncHadNonNetworkError, isTrue);
+        final remaining = await draftService.getPendingActivities(userId: 1);
+        expect(remaining.length, 1);
+        expect(remaining.first.title, 'Rejected Workout');
+      },
+    );
   });
 }
