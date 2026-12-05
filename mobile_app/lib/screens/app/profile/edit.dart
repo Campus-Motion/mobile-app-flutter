@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_app/widgets/labeled_text_field.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/services/error_messages.dart';
@@ -357,12 +358,20 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   ),
                 ),
                 const SizedBox(height: 15),
-                _buildTextField('Username', _usernameController, (val) {}),
-                _buildTextField(
-                  'Email Address',
-                  _emailController,
-                  (val) {},
+                LabeledTextField(
+                  label: 'Username',
+                  controller: _usernameController,
+                  validator: (value) => (value == null || value.trim().isEmpty)
+                      ? 'Username cannot be empty'
+                      : null,
+                ),
+                LabeledTextField(
+                  label: 'Email Address',
+                  controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
+                  validator: (value) => (value == null || value.trim().isEmpty)
+                      ? 'Email cannot be empty'
+                      : null,
                 ),
 
                 const SizedBox(height: 30),
@@ -475,20 +484,18 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: _buildTextField(
-                        'Weight (kg)',
-                        _weightController,
-                        (val) {},
+                      child: LabeledTextField(
+                        label: 'Weight (kg)',
+                        controller: _weightController,
                         keyboardType: TextInputType.number,
                         enabled: _hasHealthConsent,
                       ),
                     ),
                     const SizedBox(width: 15),
                     Expanded(
-                      child: _buildTextField(
-                        'Height (cm)',
-                        _heightController,
-                        (val) {},
+                      child: LabeledTextField(
+                        label: 'Height (cm)',
+                        controller: _heightController,
                         keyboardType: TextInputType.number,
                         enabled: _hasHealthConsent,
                       ),
@@ -499,11 +506,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 GestureDetector(
                   onTap: _selectDate,
                   child: AbsorbPointer(
-                    child: _buildTextField(
-                      'Date of Birth',
-                      _bornController,
-                      (val) {},
-                      icon: Icons.calendar_today,
+                    child: LabeledTextField(
+                      label: 'Date of Birth',
+                      controller: _bornController,
+                      suffixIcon: Icons.calendar_today,
                       enabled: _hasHealthConsent,
                       validator: (value) {
                         if (!_hasHealthConsent) return null;
@@ -525,57 +531,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           ),
         ],
       ],
-    );
-  }
-
-  Widget _buildTextField(
-    String label,
-    TextEditingController controller,
-    Function(String) onSave, {
-    TextInputType keyboardType = TextInputType.text,
-    IconData? icon,
-    bool enabled = true,
-    FormFieldValidator<String>? validator,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: TextFormField(
-        controller: controller,
-        keyboardType: keyboardType,
-        enabled: enabled,
-        decoration: InputDecoration(
-          labelText: label,
-          labelStyle: const TextStyle(color: Colors.grey),
-          suffixIcon: icon != null ? Icon(icon, color: Colors.grey) : null,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.grey.shade300),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.grey.shade300),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: AppColors.primary),
-          ),
-          filled: true,
-          fillColor: Colors.white,
-        ),
-        validator:
-            validator ??
-            (value) {
-              if (label == 'Username' &&
-                  (value == null || value.trim().isEmpty)) {
-                return 'Username cannot be empty';
-              }
-              if (label == 'Email Address' &&
-                  (value == null || value.trim().isEmpty)) {
-                return 'Email cannot be empty';
-              }
-              return null;
-            },
-      ),
     );
   }
 
