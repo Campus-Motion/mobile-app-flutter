@@ -12,6 +12,12 @@ enum OrganizationStatus {
       );
 }
 
+/// Whether [url] is a Strava club page (`https://www.strava.com/clubs/<id or
+/// slug>`). Proposals must use one, and the app only opens such links.
+bool isStravaClubUrl(String? url) => RegExp(
+  r'^https://(www\.)?strava\.com/clubs/[A-Za-z0-9_-]+/?$',
+).hasMatch((url ?? '').trim());
+
 class Organization {
   final int id;
   final String name;

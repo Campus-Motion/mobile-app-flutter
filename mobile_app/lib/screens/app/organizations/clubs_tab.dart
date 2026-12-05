@@ -32,6 +32,9 @@ class _ClubsTabState extends State<ClubsTab> with OrganizationFollowToggle {
   bool _isLoading = true;
   bool _failed = false;
 
+  /// Only the latest load may update the screen.
+  int _loadId = 0;
+
   String get _query => _searchController.text.trim();
 
   @override
@@ -49,17 +52,19 @@ class _ClubsTabState extends State<ClubsTab> with OrganizationFollowToggle {
 
   Future<void> _load() async {
     final query = _query;
+    final loadId = ++_loadId;
     setState(() {
       _isLoading = true;
       _failed = false;
     });
     try {
+      await OrganizationFollowToggle.pendingFollows();
       final results = await Future.wait([
         _service.getOrganizations(query: query),
         _service.getFollowedOrganizations(),
       ]);
-      // Ignore a response that arrives after the user changed the query.
-      if (!mounted || query != _query) return;
+      // Ignore a response that a newer load or search has replaced.
+      if (!mounted || loadId != _loadId) return;
       setState(() {
         _clubs = results[0];
         _followed = results[1]
@@ -68,7 +73,7 @@ class _ClubsTabState extends State<ClubsTab> with OrganizationFollowToggle {
         _isLoading = false;
       });
     } catch (_) {
-      if (!mounted || query != _query) return;
+      if (!mounted || loadId != _loadId) return;
       setState(() {
         _failed = true;
         _isLoading = false;

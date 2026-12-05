@@ -47,7 +47,7 @@ class LabeledTextField extends StatelessWidget {
         onChanged: onChanged,
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: const TextStyle(color: AppColors.textMuted),
+          labelStyle: const TextStyle(color: AppColors.textSecondary),
           alignLabelWithHint: maxLines > 1,
           suffixIcon: suffixIcon != null
               ? Icon(suffixIcon, color: AppColors.textMuted)

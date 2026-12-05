@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_app/constants/colors.dart';
+import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/models/organization_proposal.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
@@ -16,9 +17,6 @@ class ProposeOrganizationScreen extends StatefulWidget {
 
   static const int maxDescriptionLength = 500;
 
-  static final RegExp _stravaClubUrl = RegExp(
-    r'^https://(www\.)?strava\.com/clubs/[A-Za-z0-9_-]+/?$',
-  );
   static final RegExp _email = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
   static String? validateRequired(String? value, String field) =>
@@ -27,7 +25,7 @@ class ProposeOrganizationScreen extends StatefulWidget {
   static String? validateStravaUrl(String? value) {
     final url = (value ?? '').trim();
     if (url.isEmpty) return 'Strava club URL is required';
-    return _stravaClubUrl.hasMatch(url)
+    return isStravaClubUrl(url)
         ? null
         : 'Use the club link, like https://www.strava.com/clubs/123456';
   }

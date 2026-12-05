@@ -13,7 +13,7 @@ import 'package:mobile_app/widgets/event_preview_card.dart';
 import 'package:mobile_app/widgets/follow_button.dart';
 import 'package:mobile_app/widgets/loading_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
-import 'package:mobile_app/widgets/organization_card.dart';
+import 'package:mobile_app/widgets/organization_avatar.dart';
 import 'package:mobile_app/widgets/screen_header.dart';
 import 'package:mobile_app/widgets/source_badge.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -60,6 +60,7 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen>
       _error = null;
     });
     try {
+      await OrganizationFollowToggle.pendingFollows();
       final results = await Future.wait<Object>([
         _service.getOrganization(id),
         _service.getOrganizationEvents(
@@ -176,9 +177,9 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen>
                 ),
               ),
               const Spacer(),
-              if (stravaUrl != null && stravaUrl.isNotEmpty)
+              if (isStravaClubUrl(stravaUrl))
                 TextButton.icon(
-                  onPressed: () => _openStrava(stravaUrl),
+                  onPressed: () => _openStrava(stravaUrl!),
                   icon: const Icon(Icons.open_in_new, size: 18),
                   label: const Text('View on Strava'),
                   style: TextButton.styleFrom(

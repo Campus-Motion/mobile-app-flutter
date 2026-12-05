@@ -81,6 +81,7 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `SearchField` | `search_field.dart` | Filled search input with a search icon (Find people, Clubs). |
 | `FollowButton` | `follow_button.dart` | Compact Follow / Following toggle for members and clubs; the "following" label is configurable ("Unfollow" for members). |
 | `SourceBadge` | `source_badge.dart` | Small "via Strava" chip on clubs and relayed events. |
+| `OrganizationAvatar` | `organization_avatar.dart` | A club's logo, or its initials on the brand tint when it has none. |
 | `OrganizationCard` | `organization_card.dart` | One partner club in a list: `OrganizationAvatar` (logo or initials), name, sports from `ActivityType`, follower count, `SourceBadge` and an optional `FollowButton`. |
 | `PasswordField` | `password_field.dart` | Filled password input with lock prefix icon, error border styling, and an accessible show/hide visibility toggle. |
 

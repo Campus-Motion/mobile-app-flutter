@@ -61,7 +61,7 @@ void main() {
       ]);
       expect(await service.follow(2), isNull, reason: '409 is a success');
       expect(await service.unfollow(2), 27);
-      expect(service.unfollow(2), throwsA(isA<UserFacingException>()));
+      expect(await service.unfollow(2), isNull, reason: '404 is a success');
     });
 
     test('a paused organization can still be unfollowed', () async {
@@ -70,6 +70,17 @@ void main() {
       final followed = await service.getFollowedOrganizations();
       expect(followed.single.status, OrganizationStatus.paused);
       expect(await service.unfollow(1), 41);
+    });
+
+    test('a proposal link must be a Strava club page', () {
+      final res = mock.handlePost('/organization-proposals', {
+        'club_name': 'Club',
+        'strava_url': 'https://example.com/clubs/1',
+        'contact_name': 'A',
+        'contact_email': 'a@epfl.ch',
+        'is_organizer': true,
+      });
+      expect(res.statusCode, 400);
     });
 
     test('a non-text proposal field is a 400, not a crash', () {
@@ -216,6 +227,9 @@ void main() {
       final res = mock.handlePut(path, {'strava_club_id': '777'});
       expect(res.statusCode, 200);
       expect(json.decode(res.body)['strava_club_id'], '777');
+      final unlinked = mock.handlePut(path, {'strava_club_id': null});
+      expect(unlinked.statusCode, 200);
+      expect(json.decode(unlinked.body)['strava_club_id'], isNull);
     });
 
     test('reject needs a reason', () {

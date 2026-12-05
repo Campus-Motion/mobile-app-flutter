@@ -79,7 +79,7 @@ Admin responses also include `is_hidden` (boolean).
 | DELETE | `/organizations/{id}/followers` | 200 `{ "follower_count": 42 }` | 404 unknown or not following. Works on a paused organization, so a user can always unfollow. |
 | GET | `/users/me/organizations` | 200, the organizations the user follows, paused ones included (with their `status`), so the data export is complete | |
 | GET | `/users/me/organization-proposals` | 200, the proposals the user submitted, for the data export | |
-| POST | `/organization-proposals` | 201, the proposal (`status: pending`) | 400 missing or non-text field, or no consent, 409 the club is already proposed or a partner |
+| POST | `/organization-proposals` | 201, the proposal (`status: pending`) | 400 missing or non-text field, a `strava_url` that is not a Strava club link (`https://www.strava.com/clubs/<id or slug>`), or no consent, 409 the club is already proposed or a partner |
 
 `GET /events` gains two query parameters:
 
@@ -102,7 +102,7 @@ All return **403** `{ "message": "Forbidden" }` to anyone who is not an `admin`.
 | POST | `/admin/organization-proposals/{id}/approve` | `{ "strava_club_id": "1234567", "sport_types": ["run"] }`, both required | 200, the new organization (`active`) | 400 missing or invalid field, 404, 409 not pending or club id used by another club |
 | POST | `/admin/organization-proposals/{id}/reject` | `{ "reason": "..." }` (at least 10 characters) | 200, the proposal | 400, 404, 409 not pending |
 | GET | `/admin/organizations?status=` | | 200, all organizations, any status | |
-| PUT | `/admin/organizations/{id}` | any of `name`, `description`, `logo_url`, `strava_club_id`, `sport_types`, `status` (`active` or `paused`) | 200, the organization | 400, 404, 409 club id used by another club |
+| PUT | `/admin/organizations/{id}` | any of `name`, `description`, `logo_url`, `strava_club_id` (`null` unlinks the club from Strava: the relay ignores it), `sport_types`, `status` (`active` or `paused`) | 200, the organization | 400, 404, 409 club id used by another club |
 | GET | `/admin/organizations/{id}/managers` | | 200, users (`id`, `username`, `photo_url`) | 404 |
 | POST | `/admin/organizations/{id}/managers/{user_id}` | | 201, the managers | 404, 409 already a manager |
 | DELETE | `/admin/organizations/{id}/managers/{user_id}` | | 200, the managers | 404 |

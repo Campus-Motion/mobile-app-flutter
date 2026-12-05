@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/activity_type.dart';
+import '../models/organization.dart';
 
 /// Mock backend for partner organizations, their relayed Strava events and
 /// their administration (docs/api/organizations.md). [MockDataService] owns
@@ -393,6 +394,9 @@ class MockOrganizationStore {
       return _error('The club organizer must agree to the listing', 400);
     }
     final stravaUrl = field('strava_url');
+    if (!isStravaClubUrl(stravaUrl)) {
+      return _error('strava_url must be a Strava club link', 400);
+    }
     final known =
         _organizations.any((o) => o['strava_url'] == stravaUrl) ||
         _proposals.any(
@@ -580,7 +584,10 @@ class MockOrganizationStore {
     required bool required,
     int? organizationId,
   }) {
-    if (required || body.containsKey('strava_club_id')) {
+    // null unlinks a club from Strava (the relay then ignores it).
+    if (required ||
+        (body.containsKey('strava_club_id') &&
+            body['strava_club_id'] != null)) {
       final clubId = body['strava_club_id'];
       if (clubId is! String || !RegExp(r'^\d+$').hasMatch(clubId)) {
         return _error(

@@ -20,12 +20,20 @@ class FollowButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return ElevatedButton(
       onPressed: onPressed,
+      // Dark text on both states: white on primary is only 3.1:1.
       style: ElevatedButton.styleFrom(
-        backgroundColor: isFollowing ? AppColors.divider : AppColors.primary,
-        foregroundColor: isFollowing ? AppColors.textPrimary : Colors.white,
+        backgroundColor: isFollowing
+            ? AppColors.divider
+            : AppColors.primaryLight,
+        foregroundColor: AppColors.textPrimary,
         elevation: 0,
         minimumSize: const Size(48, 40),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: isFollowing
+              ? BorderSide.none
+              : const BorderSide(color: AppColors.primary, width: 1.5),
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       ),
       child: Text(

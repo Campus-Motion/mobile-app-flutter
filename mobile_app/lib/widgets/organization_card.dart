@@ -4,6 +4,7 @@ import 'package:mobile_app/models/activity_type.dart';
 import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/follow_button.dart';
+import 'package:mobile_app/widgets/organization_avatar.dart';
 import 'package:mobile_app/widgets/source_badge.dart';
 
 /// One partner club in a list: logo or initials, name, sports, followers,
@@ -77,47 +78,6 @@ class OrganizationCard extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-/// A club's logo, or its initials when it has none.
-class OrganizationAvatar extends StatelessWidget {
-  const OrganizationAvatar({
-    super.key,
-    required this.organization,
-    this.radius = 24,
-  });
-
-  final Organization organization;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    final logo = organization.logoUrl;
-    final initials = organization.name
-        .split(' ')
-        .where((w) => w.isNotEmpty)
-        .take(2)
-        .map((w) => w[0].toUpperCase())
-        .join();
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: AppColors.primaryLight,
-      foregroundImage: logo != null && logo.isNotEmpty
-          ? NetworkImage(logo)
-          : null,
-      onForegroundImageError: logo != null && logo.isNotEmpty
-          ? (_, _) {}
-          : null,
-      child: Text(
-        initials,
-        style: TextStyle(
-          color: AppColors.primary,
-          fontWeight: FontWeight.bold,
-          fontSize: radius * 0.6,
-        ),
       ),
     );
   }
