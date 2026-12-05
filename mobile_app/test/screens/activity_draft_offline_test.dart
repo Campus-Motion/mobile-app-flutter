@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -54,24 +55,64 @@ class _ControllableActivityService implements ActivityService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _FailingWriteStorage extends FlutterSecureStorage {
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => null;
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    throw PlatformException(code: 'write_failed', message: 'Keystore full');
+  }
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {}
+}
+
 void main() {
   final draftService = ActivityDraftService();
 
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
+    draftService.setStorageForTesting(const FlutterSecureStorage());
     ApiService.mockMode = true;
     await AuthService().enterDemoMode();
     await draftService.clearAll();
   });
 
   tearDown(() async {
+    draftService.setStorageForTesting(const FlutterSecureStorage());
     await draftService.clearAll();
     ApiService.mockMode = false;
   });
 
-  group('ActivityRecordScreen draft restoration', () {
+  group('ActivityRecordScreen draft restoration and offline queue', () {
     testWidgets(
-      'restores an in-progress workout after recreating ActivityRecordScreen',
+      'restores an in-progress workout and summary edits after recreating ActivityRecordScreen',
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(home: ActivityRecordScreen(draftService: draftService)),
@@ -84,8 +125,28 @@ void main() {
         await tester.tap(find.text('Start activity'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 6));
+        await tester.tap(find.text('Pause'));
+        await tester.pump();
+        await tester.tap(find.text('Finish'));
+        await tester.pumpAndSettle();
 
-        // Simulate app/screen recreation while the workout is active.
+        await tester.enterText(
+          find.byKey(const ValueKey<String>('workout_title_field')),
+          'Edited Summary Ride',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey<String>('workout_notes_field')),
+          'Saved before crash',
+        );
+        // Let debounce persist summary edits even before dispose.
+        await tester.pump(const Duration(milliseconds: 500));
+
+        final savedBeforeDispose = await draftService.loadDraft(userId: 1);
+        expect(savedBeforeDispose, isNotNull);
+        expect(savedBeforeDispose!.title, 'Edited Summary Ride');
+        expect(savedBeforeDispose.notes, 'Saved before crash');
+
+        // Recreate screen and restore the saved draft.
         await tester.pumpWidget(const MaterialApp(home: Scaffold()));
         await tester.pumpAndSettle();
 
@@ -107,12 +168,66 @@ void main() {
         await tester.tap(find.widgetWithText(AppButton, 'Resume'));
         await tester.pumpAndSettle();
 
-        expect(
-          find.byKey(const ValueKey<String>('workout_draft_banner')),
-          findsNothing,
+        expect(find.text('Edited Summary Ride'), findsOneWidget);
+        expect(find.text('Saved before crash'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'disposing ActivityRecordScreen after session expires does not rewrite the cleared draft',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(home: ActivityRecordScreen(draftService: draftService)),
         );
-        expect(find.text('Paused'), findsOneWidget);
-        expect(find.text('00:06'), findsOneWidget);
+
+        await tester.tap(find.text('Start activity'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 6));
+
+        // Simulate session expiration (token cleared + drafts erased) before route disposal.
+        await ApiService().clearToken();
+        await draftService.clearAll();
+
+        await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+        await tester.pumpAndSettle();
+
+        expect(await draftService.loadDraft(), isNull);
+      },
+    );
+
+    testWidgets(
+      'does not acknowledge offline save or pop when durable storage write fails',
+      (tester) async {
+        final fakeService = _ControllableActivityService()..failOffline = true;
+        draftService.setStorageForTesting(_FailingWriteStorage());
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ActivityRecordScreen(
+              activityService: fakeService,
+              draftService: draftService,
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Start activity'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 3));
+        await tester.tap(find.text('Pause'));
+        await tester.pump();
+        await tester.tap(find.text('Finish'));
+        await tester.pumpAndSettle();
+
+        final saveButton = find.widgetWithText(AppButton, 'Save activity');
+        await tester.ensureVisible(saveButton);
+        await tester.tap(saveButton);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ActivityRecordScreen), findsOneWidget);
+        expect(
+          find.text('Could not save activity locally. Please try again.'),
+          findsOneWidget,
+        );
       },
     );
 
@@ -170,15 +285,13 @@ void main() {
         await tester.tap(saveButton);
         await tester.pumpAndSettle();
 
-        // Screen popped cleanly, draft cleared, activity queued locally as private.
         expect(find.byType(ActivityRecordScreen), findsNothing);
-        expect(await draftService.loadDraft(), isNull);
-        final queued = await draftService.getPendingActivities();
+        expect(await draftService.loadDraft(userId: 1), isNull);
+        final queued = await draftService.getPendingActivities(userId: 1);
         expect(queued.length, 1);
         expect(queued.first.title, 'Offline Forest Run');
         expect(queued.first.isPublic, isFalse);
 
-        // Opening ActivityIndexScreen while still offline shows the pending banner.
         await tester.pumpWidget(
           MaterialApp(
             home: ActivityIndexScreen(
@@ -195,7 +308,6 @@ void main() {
         );
         expect(find.text('1 activity waiting to sync'), findsOneWidget);
 
-        // Connectivity returns and tapping Sync now uploads the activity.
         fakeService.failOffline = false;
         await tester.tap(find.widgetWithText(AppButton, 'Sync now'));
         await tester.pumpAndSettle();
@@ -207,7 +319,7 @@ void main() {
           findsNothing,
         );
         expect(find.text('Offline Forest Run'), findsOneWidget);
-        expect(await draftService.getPendingActivities(), isEmpty);
+        expect(await draftService.getPendingActivities(userId: 1), isEmpty);
       },
     );
   });

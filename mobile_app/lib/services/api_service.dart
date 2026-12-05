@@ -34,24 +34,41 @@ class ApiService {
   String? _token;
   bool _sessionExpired = false;
   int _sessionGeneration = 0;
+  Future<void>? _activeSessionOp;
 
   String? get token => _token;
 
-  /// Sets the access token. With [persist] false it stays in memory only.
-  Future<void> setToken(String? token, {bool persist = true}) async {
-    _token = token;
-    _sessionGeneration++;
-    _sessionExpired = false;
-    if (!persist) return;
-    try {
-      if (token != null) {
-        await _secureStorage.write(key: _tokenStorageKey, value: token);
-      } else {
-        await _secureStorage.delete(key: _tokenStorageKey);
-      }
-    } catch (_) {
-      // Ignore secure storage platform errors when unavailable
+  Future<T> _withSessionLock<T>(Future<T> Function() action) async {
+    while (_activeSessionOp != null) {
+      await _activeSessionOp;
     }
+    final done = Completer<void>();
+    _activeSessionOp = done.future;
+    try {
+      return await action();
+    } finally {
+      _activeSessionOp = null;
+      done.complete();
+    }
+  }
+
+  /// Sets the access token. With [persist] false it stays in memory only.
+  Future<void> setToken(String? token, {bool persist = true}) {
+    return _withSessionLock(() async {
+      _token = token;
+      _sessionGeneration++;
+      _sessionExpired = false;
+      if (!persist) return;
+      try {
+        if (token != null) {
+          await _secureStorage.write(key: _tokenStorageKey, value: token);
+        } else {
+          await _secureStorage.delete(key: _tokenStorageKey);
+        }
+      } catch (_) {
+        // Ignore secure storage platform errors when unavailable
+      }
+    });
   }
 
   Future<void> _deleteToken() async {
@@ -63,10 +80,12 @@ class ApiService {
     }
   }
 
-  Future<void> clearToken() async {
-    _sessionGeneration++;
-    _sessionExpired = false;
-    await _deleteToken();
+  Future<void> clearToken() {
+    return _withSessionLock(() async {
+      _sessionGeneration++;
+      _sessionExpired = false;
+      await _deleteToken();
+    });
   }
 
   Future<String?> loadStoredToken() async {
@@ -133,12 +152,14 @@ class ApiService {
     if (response.statusCode != 401 || _isExcludedAuthEndpoint(method, uri)) {
       return;
     }
-    if (requestGeneration != _sessionGeneration || _sessionExpired) return;
-    _sessionExpired = true;
-    await _deleteToken();
-    await ActivityDraftService().clearAll();
-    if (requestGeneration != _sessionGeneration) return;
-    onSessionExpired?.call();
+    await _withSessionLock(() async {
+      if (requestGeneration != _sessionGeneration || _sessionExpired) return;
+      _sessionExpired = true;
+      await _deleteToken();
+      await ActivityDraftService().clearAll();
+      if (requestGeneration != _sessionGeneration) return;
+      onSessionExpired?.call();
+    });
   }
 
   /// Sends one request. A timeout is always rethrown. In debug builds any other

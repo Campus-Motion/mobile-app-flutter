@@ -80,7 +80,7 @@ class UserService {
     if (response.statusCode != 200) {
       throw Exception('Failed to request account deletion');
     }
-    await ActivityDraftService().clearAll();
+    await ActivityDraftService().clearAll(throwOnError: true);
   }
 
   Future<UserPreferences> getPreferences() async {

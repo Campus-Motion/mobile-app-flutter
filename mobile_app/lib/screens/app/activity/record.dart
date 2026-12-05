@@ -8,6 +8,7 @@ import 'package:mobile_app/models/loop_route.dart';
 import 'package:mobile_app/models/workout_draft.dart';
 import 'package:mobile_app/services/activity_draft_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
+import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/loop_route_service.dart';
@@ -62,6 +63,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   Duration _elapsed = Duration.zero;
   double _distanceKm = 0.0;
   Timer? _timer;
+  Timer? _summarySaveDebounce;
 
   bool _isLoopMode = false;
   double _targetDistanceKm = LoopRoute.defaultDistanceKm;
@@ -86,25 +88,40 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       : null;
 
   bool get _hasActiveWorkout => _status != WorkoutStatus.idle || _isSummarizing;
+  bool get _hasValidSession => ApiService().isAuthenticated;
 
   @override
   void initState() {
     super.initState();
+    _titleController.addListener(_scheduleSummaryDraftSave);
+    _notesController.addListener(_scheduleSummaryDraftSave);
     _loadPreferredDistance();
     _loadSavedDraft();
   }
 
+  void _scheduleSummaryDraftSave() {
+    if (!_isSummarizing || !_hasValidSession) return;
+    _summarySaveDebounce?.cancel();
+    _summarySaveDebounce = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted || !_isSummarizing || !_hasValidSession) return;
+      unawaited(_persistDraft());
+    });
+  }
+
   Future<void> _loadSavedDraft() async {
-    final draft = await _draftService.loadDraft();
+    final userId = _authService.currentUser?.id;
+    final draft = await _draftService.loadDraft(userId: userId);
     if (!mounted || draft == null || _hasActiveWorkout) return;
     setState(() {
       _savedDraft = draft;
     });
   }
 
-  Future<void> _persistDraft() {
+  Future<bool> _persistDraft() {
+    if (!_hasValidSession) return Future<bool>.value(false);
     return _draftService.saveDraft(
       WorkoutDraft(
+        userId: _authService.currentUser?.id,
         sportType: _selectedSport,
         elapsedSeconds: _elapsed.inSeconds,
         distanceKm: _distanceKm,
@@ -201,7 +218,10 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    if (_hasActiveWorkout) {
+    _summarySaveDebounce?.cancel();
+    _titleController.removeListener(_scheduleSummaryDraftSave);
+    _notesController.removeListener(_scheduleSummaryDraftSave);
+    if (_hasActiveWorkout && _hasValidSession) {
       unawaited(_persistDraft());
     }
     _titleController.dispose();
@@ -319,6 +339,8 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       body: trimmedNotes.isEmpty ? null : trimmedNotes,
     );
 
+    final startGeneration = _draftService.sessionGeneration;
+
     try {
       await _activityService.createActivity(activity);
       await _draftService.clearDraft();
@@ -329,7 +351,32 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       }
     } catch (e) {
       if (isNetworkError(e)) {
-        await _draftService.enqueuePendingActivity(activity);
+        if (!_hasValidSession ||
+            _draftService.sessionGeneration != startGeneration) {
+          if (!mounted) return;
+          setState(() {
+            _isSaving = false;
+          });
+          return;
+        }
+        final savedDurably = await _draftService.enqueuePendingActivity(
+          activity,
+          ambiguousUpload: e is TimeoutException,
+        );
+        if (!savedDurably) {
+          if (!mounted) return;
+          setState(() {
+            _isSaving = false;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Could not save activity locally. Please try again.',
+              ),
+            ),
+          );
+          return;
+        }
         await _draftService.clearDraft();
         if (!mounted) return;
         _resetWorkoutState();
@@ -523,6 +570,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
                       setState(() {
                         _isPublic = val;
                       });
+                      unawaited(_persistDraft());
                     },
             ),
           ),

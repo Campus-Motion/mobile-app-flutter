@@ -73,6 +73,16 @@ class AuthService {
       unawaited(
         ActivityDraftService().syncPendingActivities(
           ActivityService().createActivity,
+          userId: user.id,
+          isAlreadyUploaded: (candidate) async {
+            final recent = await ActivityService().getActivities(limit: 20);
+            return recent.any(
+              (existing) => ActivityDraftService.matchesUploadedActivity(
+                candidate,
+                existing,
+              ),
+            );
+          },
         ),
       );
       return true;
@@ -107,6 +117,7 @@ class AuthService {
       // Fetch the current user profile
       final user = await UserService().getMe();
       _currentUser = user;
+      await ActivityDraftService().clearOtherUsersData(user.id);
       return user;
     }
     // Rejections such as wrong credentials are shown, never bypassed.

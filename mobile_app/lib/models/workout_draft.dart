@@ -1,4 +1,5 @@
 class WorkoutDraft {
+  final int? userId;
   final String sportType;
   final int elapsedSeconds;
   final double distanceKm;
@@ -9,6 +10,7 @@ class WorkoutDraft {
   final DateTime savedAt;
 
   const WorkoutDraft({
+    this.userId,
     required this.sportType,
     required this.elapsedSeconds,
     required this.distanceKm,
@@ -27,6 +29,7 @@ class WorkoutDraft {
         ? double.tryParse(json['distance_km'].toString()) ?? 0.0
         : 0.0;
     return WorkoutDraft(
+      userId: json['user_id'] as int?,
       sportType: json['sport_type'] as String? ?? 'run',
       elapsedSeconds: rawElapsed < 0 ? 0 : rawElapsed,
       distanceKm: rawDistance < 0 ? 0.0 : rawDistance,
@@ -43,6 +46,7 @@ class WorkoutDraft {
 
   Map<String, dynamic> toJson() {
     return {
+      if (userId != null) 'user_id': userId,
       'sport_type': sportType,
       'elapsed_seconds': elapsedSeconds,
       'distance_km': distanceKm,

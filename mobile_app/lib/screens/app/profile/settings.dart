@@ -8,6 +8,7 @@ import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/user_service.dart';
+import 'package:mobile_app/services/activity_draft_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
 import 'package:mobile_app/widgets/privacy_policy_dialog.dart';
 import 'package:mobile_app/widgets/screen_header.dart';
@@ -101,10 +102,12 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         ActivityService().exportActivities(),
         OrganizationService().getFollowedOrganizations(),
         OrganizationService().getMyProposals(),
+        ActivityDraftService().exportLocalData(userId: user.id),
       ]);
       final activitiesJson = results[0] as List<Map<String, dynamic>>;
       final followedOrganizations = results[1] as List<Organization>;
       final proposals = results[2] as List<OrganizationProposal>;
+      final localWorkoutData = results[3] as Map<String, dynamic>;
 
       final exportMap = {
         'exported_at': DateTime.now().toUtc().toIso8601String(),
@@ -113,6 +116,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         'preferences': prefs.toJson(),
         'health_data': health?.toJson(),
         'activities': activitiesJson,
+        'workout_draft': localWorkoutData['workout_draft'],
+        'pending_activities': localWorkoutData['pending_activities'],
         'followed_organizations': [
           for (final organization in followedOrganizations)
             organization.toJson(),
