@@ -12,6 +12,12 @@ enum OrganizationStatus {
       );
 }
 
+/// Whether [url] is a Strava club page (`https://www.strava.com/clubs/<id or
+/// slug>`). Proposals must use one, and the app only opens such links.
+bool isStravaClubUrl(String? url) => RegExp(
+  r'^https://(www\.)?strava\.com/clubs/[A-Za-z0-9_-]+/?$',
+).hasMatch((url ?? '').trim());
+
 class Organization {
   final int id;
   final String name;
@@ -54,6 +60,22 @@ class Organization {
       followerCount: json['follower_count'] as int? ?? 0,
       isFollowed: json['is_followed'] as bool? ?? false,
       status: OrganizationStatus.fromJson(json['status']),
+    );
+  }
+
+  Organization copyWith({int? followerCount, bool? isFollowed}) {
+    return Organization(
+      id: id,
+      name: name,
+      description: description,
+      logoUrl: logoUrl,
+      stravaClubId: stravaClubId,
+      stravaUrl: stravaUrl,
+      sportTypes: sportTypes,
+      city: city,
+      followerCount: followerCount ?? this.followerCount,
+      isFollowed: isFollowed ?? this.isFollowed,
+      status: status,
     );
   }
 

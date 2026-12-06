@@ -7,6 +7,8 @@ import 'package:mobile_app/screens/app/activity/record.dart';
 import 'package:mobile_app/screens/app/events/details.dart';
 import 'package:mobile_app/screens/app/heatmap/index.dart';
 import 'package:mobile_app/screens/app/home/index.dart';
+import 'package:mobile_app/screens/app/organizations/details.dart';
+import 'package:mobile_app/screens/app/organizations/propose.dart';
 import 'package:mobile_app/screens/app/profile/change_password.dart';
 import 'package:mobile_app/screens/app/profile/edit.dart';
 import 'package:mobile_app/screens/app/profile/index.dart';
@@ -40,6 +42,8 @@ class AppRoutes {
   static const String activityDetails = '/activities/details';
   static const String heatmaps = '/heatmaps';
   static const String admin = '/admin';
+  static const String organizationDetails = '/organizations/details';
+  static const String proposeOrganization = '/organizations/propose';
 
   /// Builds the app route path for a member profile (`/users/<id>`).
   static String userProfilePath(int userId) => '$userProfile/$userId';
@@ -184,6 +188,20 @@ class AppRoutes {
       case heatmaps:
         return MaterialPageRoute(
           builder: (_) => const HeatmapScreen(),
+          settings: routeSettings,
+        );
+      case organizationDetails:
+        final organizationId = routeSettings.arguments is int
+            ? routeSettings.arguments as int
+            : null;
+        return MaterialPageRoute(
+          builder: (_) =>
+              OrganizationDetailsScreen(organizationId: organizationId),
+          settings: routeSettings,
+        );
+      case proposeOrganization:
+        return MaterialPageRoute(
+          builder: (_) => const ProposeOrganizationScreen(),
           settings: routeSettings,
         );
       case admin:
