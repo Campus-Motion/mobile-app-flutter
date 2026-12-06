@@ -24,6 +24,8 @@ This README is the entry point. Each document below has one job.
 | [AGENTS.md](AGENTS.md) | Operating contract for AI coding agents. |
 | [CLAUDE.md](CLAUDE.md) | Claude Code specifics (commands and slash workflows). |
 | [LICENSE](LICENSE) | MIT License for the source code (see [License](#license) for what it does not cover). |
+| [SECURITY.md](SECURITY.md) | How to report a vulnerability privately, and what to expect. |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release, and how entries are written. |
 
 ## New here? Read in this order
 
