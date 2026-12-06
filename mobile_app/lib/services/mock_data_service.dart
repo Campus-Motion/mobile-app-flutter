@@ -1,7 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import '../models/activity.dart';
+import '../models/activity_type.dart';
 import '../models/health.dart';
+import '../models/waypoint.dart';
+import 'activity_service.dart' show DisciplineSummary;
 import 'fit_decoder.dart';
 import 'mock_organization_store.dart';
 
@@ -931,6 +935,10 @@ class MockDataService {
 
     if (cleanPath == '/users/me/activities') {
       return _handleGetMyActivities(uri);
+    }
+
+    if (cleanPath == '/users/me/activities/stats') {
+      return _handleGetMyActivityStats(uri);
     }
 
     if (cleanPath == '/health') {
@@ -1878,6 +1886,101 @@ class MockDataService {
       200,
       headers: _jsonHeaders,
     );
+  }
+
+  Map<String, dynamic> _computeStatsBucket(
+    List<Map<String, dynamic>> rows, {
+    String? sportFilter,
+  }) {
+    final activities = rows.map(Activity.fromJson).toList();
+    final waypointsById = <int, List<Waypoint>>{
+      for (final act in activities)
+        if (_mockWaypoints[act.id] != null)
+          act.id: _mockWaypoints[act.id]!.map(Waypoint.fromJson).toList(),
+    };
+    return DisciplineSummary.fromActivities(
+      activities,
+      waypointsById,
+      sport: sportFilter,
+      includeTracks: false,
+    ).toStatsJson();
+  }
+
+  http.Response _handleGetMyActivityStats(Uri uri) {
+    DateTime? afterUtc;
+    final afterParam = uri.queryParameters['after'];
+    if (afterParam != null && afterParam.isNotEmpty) {
+      afterUtc = DateTime.tryParse(afterParam)?.toUtc();
+      if (afterUtc == null) {
+        return http.Response(
+          json.encode({'message': 'Invalid after parameter'}),
+          400,
+          headers: _jsonHeaders,
+        );
+      }
+    }
+
+    DateTime? beforeUtc;
+    final beforeParam = uri.queryParameters['before'];
+    if (beforeParam != null && beforeParam.isNotEmpty) {
+      beforeUtc = DateTime.tryParse(beforeParam)?.toUtc();
+      if (beforeUtc == null) {
+        return http.Response(
+          json.encode({'message': 'Invalid before parameter'}),
+          400,
+          headers: _jsonHeaders,
+        );
+      }
+    }
+
+    final groupBy = uri.queryParameters['group_by']?.trim().toLowerCase();
+    if (groupBy != null && groupBy.isNotEmpty && groupBy != 'type') {
+      return http.Response(
+        json.encode({'message': 'Invalid group_by parameter'}),
+        400,
+        headers: _jsonHeaders,
+      );
+    }
+
+    final typeParam = uri.queryParameters['type']?.trim();
+    final ActivityType? filterType = (typeParam != null && typeParam.isNotEmpty)
+        ? ActivityType.fromKey(typeParam)
+        : null;
+
+    final currentUserId = _mockUser['id'];
+    final owned = _mockActivities.where((activity) {
+      if (activity['user_id'] != currentUserId) return false;
+      if (filterType != null &&
+          ActivityType.fromKey(activity['type'] as String? ?? '') !=
+              filterType) {
+        return false;
+      }
+      final rowDate = _activityEffectiveDateUtc(activity);
+      if (afterUtc != null && rowDate.isBefore(afterUtc)) return false;
+      if (beforeUtc != null && rowDate.isAfter(beforeUtc)) return false;
+      return true;
+    }).toList();
+
+    final headers = <String, String>{
+      ..._jsonHeaders,
+      'cache-control': 'no-store',
+    };
+
+    if (groupBy == 'type') {
+      final grouped = <String, List<Map<String, dynamic>>>{};
+      for (final row in owned) {
+        final key = ActivityType.fromKey(row['type'] as String? ?? '').key;
+        grouped.putIfAbsent(key, () => <Map<String, dynamic>>[]).add(row);
+      }
+      final data = <String, dynamic>{
+        for (final entry in grouped.entries)
+          entry.key: _computeStatsBucket(entry.value, sportFilter: entry.key),
+      };
+      return http.Response(json.encode({'data': data}), 200, headers: headers);
+    }
+
+    final payload = _computeStatsBucket(owned, sportFilter: filterType?.key);
+    return http.Response(json.encode(payload), 200, headers: headers);
   }
 
   void seedMockActivities(List<Map<String, dynamic>> activities) {

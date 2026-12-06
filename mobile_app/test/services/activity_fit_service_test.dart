@@ -8,6 +8,7 @@ import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/waypoint.dart';
 import 'package:mobile_app/services/activity_service.dart';
 import 'package:mobile_app/services/api_service.dart';
+import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
 
 void main() {
@@ -247,6 +248,208 @@ void main() {
         expect(swimSummary.totalDistanceKm, closeTo(1.5, 0.01));
         expect(swimSummary.totalDurationMinutes, closeTo(45.0, 0.01));
         expect(swimSummary.elevationGainLoss, isNull);
+      },
+    );
+
+    test(
+      'getDisciplineStats calls GET /users/me/activities/stats without fetching waypoints, isolates owner, and validates filters',
+      () async {
+        ApiService.mockMode = true;
+        final mock = MockDataService();
+        addTearDown(() {
+          mock.requestOverride = null;
+          mock.resetMockActivities();
+        });
+
+        final baseTime = DateTime.utc(2026, 11, 1, 8, 0);
+        mock.seedMockActivities([
+          {
+            'id': 301,
+            'title': 'Owned Run A',
+            'type': 'run',
+            'user_id': 1,
+            'is_public': false,
+            'duration': 30.0,
+            'distance_km': 6.0,
+            'elevation_gain_m': 80,
+            'elevation_loss_m': 70,
+            'waypoint_count': 120,
+            'created_at': baseTime.toIso8601String(),
+            'started_at': baseTime.toIso8601String(),
+          },
+          {
+            'id': 302,
+            'title': 'Owned Run B',
+            'type': 'run',
+            'user_id': 1,
+            'is_public': true,
+            'duration': 50.0,
+            'distance_km': 10.5,
+            'elevation_gain_m': 120,
+            'elevation_loss_m': 110,
+            'waypoint_count': 0,
+            'source': 'manual',
+            'created_at': baseTime
+                .add(const Duration(days: 5))
+                .toIso8601String(),
+            'started_at': baseTime
+                .add(const Duration(days: 5))
+                .toIso8601String(),
+          },
+          {
+            'id': 303,
+            'title': 'Other User Public Run',
+            'type': 'run',
+            'user_id': 2,
+            'is_public': true,
+            'duration': 90.0,
+            'distance_km': 20.0,
+            'elevation_gain_m': 500,
+            'elevation_loss_m': 500,
+            'waypoint_count': 300,
+            'created_at': baseTime
+                .add(const Duration(days: 2))
+                .toIso8601String(),
+            'started_at': baseTime
+                .add(const Duration(days: 2))
+                .toIso8601String(),
+          },
+        ]);
+
+        final requestedPaths = <String>[];
+        mock.requestOverride = (method, path) {
+          requestedPaths.add('$method $path');
+          return null;
+        };
+
+        final stats = await ActivityService().getDisciplineStats('run');
+        expect(requestedPaths, ['GET /users/me/activities/stats']);
+        expect(stats.activityCount, 2);
+        expect(stats.analyzedCount, 1);
+        expect(stats.totalDistanceKm, closeTo(16.5, 0.01));
+        expect(stats.totalDurationMinutes, closeTo(80.0, 0.01));
+        expect(stats.elevationGainLoss, (200, 180));
+        expect(stats.longestDistanceKm, closeTo(10.5, 0.01));
+        expect(stats.longestDurationMinutes, closeTo(50.0, 0.01));
+        expect(stats.biggestAbsoluteElevationM, 230);
+
+        // Date-range filtering and empty discipline return zeroed counts and null records.
+        final ranged = await ActivityService().getDisciplineStats(
+          'run',
+          after: baseTime.add(const Duration(days: 3)),
+        );
+        expect(ranged.activityCount, 1);
+        expect(ranged.totalDistanceKm, closeTo(10.5, 0.01));
+
+        final empty = await ActivityService().getDisciplineStats('cycle');
+        expect(empty.activityCount, 0);
+        expect(empty.analyzedCount, 0);
+        expect(empty.totalDistanceKm, 0.0);
+        expect(empty.longestDistanceKm, isNull);
+        expect(empty.longestDurationMinutes, isNull);
+        expect(empty.biggestAbsoluteElevationM, isNull);
+
+        // group_by=type and Cache-Control header + 400 validation.
+        final groupedResp = mock.handleGet(
+          '/users/me/activities/stats?group_by=type',
+        );
+        expect(groupedResp.statusCode, 200);
+        expect(groupedResp.headers['cache-control'], 'no-store');
+        final groupedBody =
+            json.decode(groupedResp.body) as Map<String, dynamic>;
+        expect((groupedBody['data'] as Map<String, dynamic>)['run'], isNotNull);
+
+        expect(
+          mock
+              .handleGet('/users/me/activities/stats?group_by=invalid')
+              .statusCode,
+          400,
+        );
+        expect(
+          mock
+              .handleGet('/users/me/activities/stats?after=bad-date')
+              .statusCode,
+          400,
+        );
+      },
+    );
+
+    test(
+      'getDisciplineSummary caps waypoint fetches at 20 while preserving full server counts and falls back cleanly on 404',
+      () async {
+        ApiService.mockMode = true;
+        final mock = MockDataService();
+        addTearDown(() async {
+          mock.requestOverride = null;
+          mock.resetMockActivities();
+          await AuthService().logout();
+        });
+
+        await AuthService().login('robin.doe@epfl.ch', 'password123');
+        final baseTime = DateTime.utc(2026, 10, 1, 8, 0);
+        mock.seedMockActivities([
+          for (int i = 1; i <= 30; i++)
+            {
+              'id': 400 + i,
+              'title': 'GPS Run #$i',
+              'type': 'run',
+              'user_id': 1,
+              'is_public': false,
+              'duration': 30.0,
+              'distance_km': 5.0,
+              'has_fit': true,
+              'waypoint_count': 100,
+              'elevation_gain_m': 40,
+              'elevation_loss_m': 40,
+              'created_at': baseTime.add(Duration(days: i)).toIso8601String(),
+              'started_at': baseTime.add(Duration(days: i)).toIso8601String(),
+            },
+        ]);
+
+        int waypointCalls = 0;
+        mock.requestOverride = (method, path) {
+          if (method == 'GET' && path.endsWith('/waypoints')) {
+            waypointCalls++;
+          }
+          return null;
+        };
+
+        final summary = await ActivityService().getDisciplineSummary('run');
+        expect(summary.activityCount, 30);
+        expect(summary.analyzedCount, 30);
+        expect(summary.totalDistanceKm, closeTo(150.0, 0.01));
+        expect(
+          waypointCalls,
+          lessThanOrEqualTo(ActivityService.maxHeatmapTrackActivities),
+        );
+
+        // Simulate unmerged Back_End_App#34 returning HTTP 404 on stats.
+        waypointCalls = 0;
+        mock.requestOverride = (method, path) {
+          if (method == 'GET' && path == '/users/me/activities/stats') {
+            return http.Response(
+              json.encode({'message': 'Not Found'}),
+              404,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (method == 'GET' && path.endsWith('/waypoints')) {
+            waypointCalls++;
+          }
+          return null;
+        };
+
+        final fallbackSummary = await ActivityService().getDisciplineSummary(
+          'run',
+        );
+        expect(fallbackSummary.activityCount, 30);
+        expect(fallbackSummary.analyzedCount, 30);
+        expect(fallbackSummary.totalDistanceKm, closeTo(150.0, 0.01));
+        expect(fallbackSummary.elevationGainLoss, (1200, 1200));
+        expect(
+          waypointCalls,
+          lessThanOrEqualTo(ActivityService.maxHeatmapTrackActivities),
+        );
       },
     );
   });
