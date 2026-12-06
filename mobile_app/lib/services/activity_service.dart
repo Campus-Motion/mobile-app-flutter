@@ -772,6 +772,14 @@ class ActivityService {
   /// a discipline map overlay, matching the server heatmap cap of 20 routes.
   static const int maxHeatmapTrackActivities = 20;
 
+  /// Maximum legacy activities scanned during the temporary HTTP 404 fallback
+  /// (before `Back_End_App#34` is deployed), matching the pre-#175 cap of 200.
+  static const int _maxLegacyFallbackActivities = 200;
+
+  static bool _isKnownGpsActivity(Activity activity) =>
+      activity.hasFit ||
+      (activity.waypointCount != null && activity.waypointCount! >= 2);
+
   static bool _couldHaveWaypoints(Activity activity) {
     if (activity.waypointCount != null) {
       return activity.waypointCount! >= 2;
@@ -786,10 +794,12 @@ class ActivityService {
     if (activityType == ActivityType.other) return false;
     if (activity.waypointCount == null) return true;
     if (activity.waypointCount! < 2) return false;
+    final missingDuration =
+        activity.duration == null || activity.duration! <= 0;
     if (activityType == ActivityType.swim) {
-      return activity.duration == null || activity.distanceKm == null;
+      return missingDuration || activity.distanceKm == null;
     }
-    return activity.duration == null ||
+    return missingDuration ||
         activity.distanceKm == null ||
         (activity.elevationGainM == null && activity.elevationLossM == null);
   }
@@ -911,6 +921,14 @@ class ActivityService {
     );
   }
 
+  /// Temporary compatibility fallback used only when a live backend has not yet
+  /// deployed `GET /users/me/activities/stats` (`Back_End_App#34`) and returns
+  /// HTTP 404.
+  ///
+  /// Aggregates up to [_maxLegacyFallbackActivities] (200) owned activities
+  /// (matching the pre-#175 workload budget) and batches waypoint fetches by
+  /// [maxHeatmapTrackActivities] (20) for legacy rows missing precomputed
+  /// summary metrics.
   Future<DisciplineSummary> _fallbackLegacyDisciplineSummary(
     String normalizedSport, {
     DateTime? after,
@@ -922,9 +940,11 @@ class ActivityService {
     final matchingActivities = <Activity>[];
     final seenIds = <int>{};
     String? cursor;
-    while (true) {
+    while (matchingActivities.length < _maxLegacyFallbackActivities) {
+      final remaining =
+          _maxLegacyFallbackActivities - matchingActivities.length;
       final page = await getMyActivitiesPage(
-        limit: 100,
+        limit: remaining < 100 ? remaining : 100,
         cursor: cursor,
         type: normalizedSport,
         after: after,
@@ -934,6 +954,7 @@ class ActivityService {
         if (ActivityType.fromKey(activity.type) == activityType &&
             seenIds.add(activity.id)) {
           matchingActivities.add(activity);
+          if (matchingActivities.length >= _maxLegacyFallbackActivities) break;
         }
       }
       if (!page.hasMore ||
@@ -987,22 +1008,28 @@ class ActivityService {
 
     final normalizedSport = activityType.key;
     final effectiveLimit = limit.clamp(1, maxHeatmapTrackActivities);
-    final candidates = <Activity>[];
+    final knownCandidates = <Activity>[];
+    final unknownCandidates = <Activity>[];
     final seenIds = <int>{};
     String? cursor;
 
-    while (candidates.length < effectiveLimit) {
+    while (knownCandidates.length < effectiveLimit) {
       final page = await getMyActivitiesPage(
         limit: 100,
         cursor: cursor,
         type: normalizedSport,
       );
       for (final activity in page.items) {
-        if (ActivityType.fromKey(activity.type) == activityType &&
-            seenIds.add(activity.id) &&
-            _couldHaveWaypoints(activity)) {
-          candidates.add(activity);
-          if (candidates.length >= effectiveLimit) break;
+        if (ActivityType.fromKey(activity.type) != activityType ||
+            !seenIds.add(activity.id) ||
+            !_couldHaveWaypoints(activity)) {
+          continue;
+        }
+        if (_isKnownGpsActivity(activity)) {
+          knownCandidates.add(activity);
+          if (knownCandidates.length >= effectiveLimit) break;
+        } else if (unknownCandidates.length < effectiveLimit) {
+          unknownCandidates.add(activity);
         }
       }
       if (!page.hasMore ||
@@ -1012,6 +1039,13 @@ class ActivityService {
       }
       cursor = page.nextCursor;
     }
+
+    final candidates = <Activity>[
+      ...knownCandidates.take(effectiveLimit),
+      ...unknownCandidates.take(
+        effectiveLimit - knownCandidates.length.clamp(0, effectiveLimit),
+      ),
+    ];
 
     if (candidates.isEmpty) {
       return [];

@@ -557,5 +557,50 @@ void main() {
         );
       },
     );
+
+    test(
+      'getDisciplineTracks prioritizes known GPS activities ahead of unknown-count manual rows',
+      () async {
+        ApiService.mockMode = true;
+        final mock = MockDataService();
+        addTearDown(() {
+          mock.requestOverride = null;
+          mock.resetMockActivities();
+        });
+
+        final baseTime = DateTime.utc(2026, 7, 1, 8, 0);
+        // 25 newer manual rows without waypoint_count + 1 older known GPS run (id 201).
+        mock.seedMockActivities([
+          {
+            'id': 201,
+            'title': 'Known Older GPS Run',
+            'type': 'run',
+            'user_id': 1,
+            'is_public': false,
+            'duration': 35.0,
+            'distance_km': 6.2,
+            'has_fit': true,
+            'created_at': baseTime.toIso8601String(),
+            'started_at': baseTime.toIso8601String(),
+          },
+          for (int i = 1; i <= 25; i++)
+            {
+              'id': 700 + i,
+              'title': 'Recent Manual Unknown Count #$i',
+              'type': 'run',
+              'user_id': 1,
+              'is_public': false,
+              'duration': 20.0,
+              'distance_km': 4.0,
+              'source': 'manual',
+              'created_at': baseTime.add(Duration(hours: i)).toIso8601String(),
+              'started_at': baseTime.add(Duration(hours: i)).toIso8601String(),
+            },
+        ]);
+
+        final tracks = await ActivityService().getDisciplineTracks('run');
+        expect(tracks.length, 1);
+      },
+    );
   });
 }
