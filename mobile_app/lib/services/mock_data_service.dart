@@ -343,6 +343,20 @@ class MockDataService {
 
   late final List<Map<String, dynamic>> _mockActivities =
       _buildInitialActivities();
+  int _lastAllocatedActivityId = 208;
+
+  int _allocateActivityId() {
+    int maxId = _lastAllocatedActivityId;
+    for (final activity in _mockActivities) {
+      final id = activity['id'] as int? ?? 0;
+      if (id > maxId) maxId = id;
+    }
+    for (final id in _mockWaypoints.keys) {
+      if (id > maxId) maxId = id;
+    }
+    _lastAllocatedActivityId = maxId + 1;
+    return _lastAllocatedActivityId;
+  }
 
   // Default fallback Mock Waypoints (Run 1)
   final List<Map<String, dynamic>> _defaultMockWaypoints = [
@@ -1204,11 +1218,7 @@ class MockDataService {
         }
       }
 
-      final newId =
-          _mockActivities
-              .map((a) => a['id'] as int? ?? 0)
-              .fold<int>(200, (maxId, id) => id > maxId ? id : maxId) +
-          1;
+      final newId = _allocateActivityId();
       final nowIso = DateTime.now().toUtc().toIso8601String();
       final newActivity = {
         'id': newId,
@@ -1492,6 +1502,7 @@ class MockDataService {
     if (singleActivityMatch != null) {
       final activityId = int.parse(singleActivityMatch.group(1)!);
       _mockActivities.removeWhere((a) => a['id'] == activityId);
+      _mockWaypoints.remove(activityId);
       return http.Response(
         json.encode({'message': 'Activity deleted'}),
         200,
@@ -1877,6 +1888,7 @@ class MockDataService {
 
   void resetMockActivities() {
     setMockUserProfile(userId: 1);
+    _lastAllocatedActivityId = 208;
     _mockActivities
       ..clear()
       ..addAll(_buildInitialActivities());

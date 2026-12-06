@@ -120,6 +120,8 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     final loadGen = ++_activitiesLoadGeneration;
     setState(() {
       _isLoadingActivities = true;
+      _nextActivitiesCursor = null;
+      _hasMoreActivities = false;
       _activitiesErrorMessage = null;
       _loadMoreErrorMessage = null;
       _isLoadingMoreActivities = false;
@@ -174,7 +176,10 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
 
   Future<void> _loadMoreActivities() async {
     final cursor = _nextActivitiesCursor;
-    if (_isLoadingMoreActivities || !_hasMoreActivities || cursor == null) {
+    if (_isLoadingActivities ||
+        _isLoadingMoreActivities ||
+        !_hasMoreActivities ||
+        cursor == null) {
       return;
     }
 

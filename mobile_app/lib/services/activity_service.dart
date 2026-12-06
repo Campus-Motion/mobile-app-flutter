@@ -379,11 +379,10 @@ class ActivityService {
 
     if (response.statusCode == 404) {
       if (cursor != null && cursor.isNotEmpty) {
-        return ActivityPage(
-          items: const [],
-          hasMore: false,
-          limit: effectiveLimit,
+        debugPrint(
+          '[ActivityService] getMyActivitiesPage cursor continuation returned 404',
         );
+        throw Exception('Failed to load activities');
       }
       return _fallbackLegacyMyActivitiesPage(
         limit: effectiveLimit,
@@ -440,8 +439,9 @@ class ActivityService {
           return dateCmp != 0 ? dateCmp : b.id.compareTo(a.id);
         });
 
-    final sliced = owned.length > limit ? owned.sublist(0, limit) : owned;
-    return ActivityPage(items: sliced, hasMore: false, limit: limit);
+    // The legacy endpoint has no keyset cursor. Return all owned rows so none
+    // are hidden behind a missing "Load more" footer.
+    return ActivityPage(items: owned, hasMore: false, limit: owned.length);
   }
 
   Future<List<Activity>> getActivities({

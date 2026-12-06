@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/screens/app/activity/index.dart';
 import 'package:mobile_app/screens/app/profile/index.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
+import 'package:mobile_app/widgets/activity_card.dart';
 import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 
@@ -180,6 +182,57 @@ void main() {
         expect(find.text('Robin Historical FIT Run'), findsOneWidget);
         expect(find.text('Sep 14, 2026'), findsOneWidget);
         expect(find.text('Other Member Public Activity'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'ActivityCard invokes onTap on card content and edge padding, and invokes onLongPress',
+      (tester) async {
+        int tapCount = 0;
+        int longPressCount = 0;
+        final activity = Activity(
+          id: 77,
+          title: 'Tappable Campus Run',
+          type: 'run',
+          userId: 1,
+          isPublic: false,
+          duration: 30.0,
+          distanceKm: 5.5,
+          body: 'Easy lap around Dorigny',
+          createdAt: DateTime(2026, 12, 6, 9, 0),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(24),
+                child: ActivityCard(
+                  activity: activity,
+                  showBody: true,
+                  onTap: () => tapCount++,
+                  onLongPress: () => longPressCount++,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Tap card content directly.
+        await tester.tap(find.text('Tappable Campus Run'));
+        await tester.pump();
+        expect(tapCount, 1);
+
+        // Tap near the card edge inside the 16 px padding.
+        final cardRect = tester.getRect(find.byType(ActivityCard));
+        await tester.tapAt(cardRect.topLeft + const Offset(4, 4));
+        await tester.pump();
+        expect(tapCount, 2);
+
+        // Long press still triggers onLongPress.
+        await tester.longPress(find.text('Tappable Campus Run'));
+        await tester.pump();
+        expect(longPressCount, 1);
       },
     );
   });

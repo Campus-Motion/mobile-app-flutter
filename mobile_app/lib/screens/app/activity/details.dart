@@ -649,7 +649,7 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
     final color = ActivityCard.getActivityColor(activity.type);
     final dateFormatted = DateFormat(
       'EEEE, MMM d, yyyy • HH:mm',
-    ).format(activity.createdAt);
+    ).format(activity.effectiveDate);
     final distanceStr = ActivityCard.getActivityDistanceString(activity);
     String durationValue = '--';
     String? durationUnit;

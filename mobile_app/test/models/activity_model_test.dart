@@ -405,7 +405,7 @@ void main() {
     );
 
     test(
-      'getMyActivitiesPage falls back to GET /activities filtered by current user when backend returns 404',
+      'getMyActivitiesPage falls back to GET /activities without truncating owned rows on 404 and throws on cursor 404',
       () async {
         final mock = MockDataService();
         addTearDown(() async {
@@ -415,28 +415,32 @@ void main() {
         });
 
         await AuthService().login('robin.doe@epfl.ch', 'password123');
-        mock.seedMockActivities([
+        final baseTime = DateTime.utc(2026, 11, 1, 8, 0);
+        final legacyRows = <Map<String, dynamic>>[
+          for (int i = 1; i <= 25; i++)
+            {
+              'id': i,
+              'title': 'Robin Owned Run #$i',
+              'type': 'run',
+              'user_id': 1,
+              'is_public': false,
+              'duration': 30.0,
+              'distance_km': 5.0,
+              'created_at': baseTime.add(Duration(hours: i)).toIso8601String(),
+            },
           {
-            'id': 10,
-            'title': 'Robin Private Run',
-            'type': 'run',
-            'user_id': 1,
-            'is_public': false,
-            'duration': 30.0,
-            'distance_km': 5.0,
-            'created_at': '2026-11-16T08:00:00Z',
-          },
-          {
-            'id': 11,
+            'id': 999,
             'title': 'Camille Public Run',
             'type': 'run',
             'user_id': 2,
             'is_public': true,
             'duration': 25.0,
             'distance_km': 4.5,
-            'created_at': '2026-11-17T08:00:00Z',
+            'created_at': baseTime
+                .add(const Duration(days: 5))
+                .toIso8601String(),
           },
-        ]);
+        ];
 
         // Simulate a backend without GET /users/me/activities (HTTP 404) where
         // legacy GET /activities returns mixed public + own rows.
@@ -450,30 +454,7 @@ void main() {
           }
           if (method == 'GET' && path.startsWith('/activities')) {
             return http.Response(
-              json.encode({
-                'data': [
-                  {
-                    'id': 10,
-                    'title': 'Robin Private Run',
-                    'type': 'run',
-                    'user_id': 1,
-                    'is_public': false,
-                    'duration': 30.0,
-                    'distance_km': 5.0,
-                    'created_at': '2026-11-16T08:00:00Z',
-                  },
-                  {
-                    'id': 11,
-                    'title': 'Camille Public Run',
-                    'type': 'run',
-                    'user_id': 2,
-                    'is_public': true,
-                    'duration': 25.0,
-                    'distance_km': 4.5,
-                    'created_at': '2026-11-17T08:00:00Z',
-                  },
-                ],
-              }),
+              json.encode({'data': legacyRows}),
               200,
               headers: {'content-type': 'application/json'},
             );
@@ -484,7 +465,49 @@ void main() {
         final page = await ActivityService().getMyActivitiesPage(limit: 20);
         expect(page.hasMore, isFalse);
         expect(page.nextCursor, isNull);
-        expect(page.items.map((a) => a.title).toList(), ['Robin Private Run']);
+        expect(page.items.length, 25);
+        expect(page.limit, 25);
+        expect(page.items.every((a) => a.userId == 1), isTrue);
+
+        // Cursor continuation returning 404 must surface an error rather than
+        // pretending the history reached its end.
+        await expectLater(
+          ActivityService().getMyActivitiesPage(
+            limit: 20,
+            cursor: 'stale-cursor',
+          ),
+          throwsException,
+        );
+      },
+    );
+
+    test(
+      'deleting a mock activity with waypoints and creating a manual activity does not reuse its ID or inherit its route',
+      () async {
+        final mock = MockDataService();
+        addTearDown(mock.resetMockActivities);
+        mock.resetMockActivities();
+
+        expect(await ActivityService().getWaypoints(208), isNotEmpty);
+        await ActivityService().deleteActivity(208);
+
+        final created = await ActivityService().createActivity(
+          Activity(
+            id: 0,
+            title: 'Fresh Manual Run',
+            type: 'run',
+            userId: 1,
+            isPublic: false,
+            duration: 20.0,
+            distanceKm: 3.0,
+            createdAt: DateTime.now(),
+          ),
+        );
+
+        expect(created.id, greaterThan(208));
+        expect(await ActivityService().getWaypoints(created.id), isEmpty);
+        // Routes of existing activities remain intact.
+        expect(await ActivityService().getWaypoints(201), isNotEmpty);
       },
     );
   });
