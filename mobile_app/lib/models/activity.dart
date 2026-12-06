@@ -7,9 +7,14 @@ class Activity {
   final int userId;
   final bool isPublic;
   final DateTime createdAt;
+  final DateTime? startedAt;
   final double?
   duration; // In minutes, hours, or seconds depending on frontend representation
   final double? distanceKm;
+  final int? elevationGainM;
+  final int? elevationLossM;
+  final int? waypointCount;
+  final String? source;
   final String? body;
   final bool hasFit;
   final bool isFromEvent;
@@ -21,17 +26,38 @@ class Activity {
     required this.userId,
     required this.isPublic,
     required this.createdAt,
+    this.startedAt,
     this.duration,
     this.distanceKm,
+    this.elevationGainM,
+    this.elevationLossM,
+    this.waypointCount,
+    this.source,
     this.body,
     this.hasFit = false,
     this.isFromEvent = false,
   });
 
+  /// Activity start time when available, falling back to creation time for
+  /// legacy payloads that omit `started_at`.
+  DateTime get effectiveDate => startedAt ?? createdAt;
+
   /// Default cruising speed in km/h for a sport type, used when estimating
   /// activity distance or preview loop duration.
   static double defaultSpeedKmh(String type) =>
       ActivityType.fromKey(type).defaultSpeedKmh;
+
+  static int? _parseOptionalInt(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is num) return value.round();
+    return int.tryParse(value.toString());
+  }
+
+  static DateTime? _parseOptionalDateTime(dynamic value) {
+    if (value is! String || value.isEmpty) return null;
+    return DateTime.tryParse(value)?.toLocal();
+  }
 
   static double? _parseDistanceKm(Map<String, dynamic> json) {
     final km = json['distance_km'] != null
@@ -51,14 +77,16 @@ class Activity {
       type: json['type'] as String? ?? '',
       userId: json['user_id'] as int? ?? 0,
       isPublic: json['is_public'] as bool? ?? false,
-      createdAt: json['created_at'] != null
-          ? DateTime.tryParse(json['created_at'] as String)?.toLocal() ??
-                DateTime.now()
-          : DateTime.now(),
+      createdAt: _parseOptionalDateTime(json['created_at']) ?? DateTime.now(),
+      startedAt: _parseOptionalDateTime(json['started_at']),
       duration: json['duration'] != null
           ? double.tryParse(json['duration'].toString())
           : null,
       distanceKm: _parseDistanceKm(json),
+      elevationGainM: _parseOptionalInt(json['elevation_gain_m']),
+      elevationLossM: _parseOptionalInt(json['elevation_loss_m']),
+      waypointCount: _parseOptionalInt(json['waypoint_count']),
+      source: json['source'] as String?,
       body: json['body'] as String?,
       hasFit: json['has_fit'] as bool? ?? (json['hasFit'] as bool? ?? false),
       isFromEvent:

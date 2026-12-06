@@ -48,7 +48,7 @@ class PersonalMilestonesCard extends StatelessWidget {
 
     final activeWeeks = <DateTime>{};
     for (final activity in activities) {
-      activeWeeks.add(isoWeekStart(activity.createdAt));
+      activeWeeks.add(isoWeekStart(activity.effectiveDate));
     }
 
     final currentWeek = isoWeekStart(now ?? DateTime.now());

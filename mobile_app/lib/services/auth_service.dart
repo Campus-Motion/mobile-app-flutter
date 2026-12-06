@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:mobile_app/services/activity_draft_service.dart';
+import 'package:mobile_app/services/activity_service.dart';
 import 'user_service.dart';
 import 'api_service.dart';
 import 'error_messages.dart';
@@ -33,6 +36,7 @@ class AuthService {
   Future<User> enterDemoMode() async {
     if (_apiService.isAuthenticated && !_inDemoSession) await logout();
     await _apiService.clearToken();
+    await ActivityDraftService().clearAll();
     _apiService.enableMockMode();
     MockDataService().setMockUserProfile(userId: 1);
     await _apiService.setToken(demoToken, persist: false);
@@ -66,6 +70,12 @@ class AuthService {
     }
     final user = await getProfile();
     if (user != null) {
+      unawaited(
+        ActivityDraftService().syncPendingActivities(
+          ActivityService().createActivity,
+          userId: user.id,
+        ),
+      );
       return true;
     }
     await _apiService.clearToken();
@@ -98,6 +108,14 @@ class AuthService {
       // Fetch the current user profile
       final user = await UserService().getMe();
       _currentUser = user;
+      final clearedPrevious = await ActivityDraftService().clearOtherUsersData(
+        user.id,
+      );
+      if (!clearedPrevious) {
+        debugPrint(
+          '[AuthService] Deferred cleanup of previous account local workout data',
+        );
+      }
       return user;
     }
     // Rejections such as wrong credentials are shown, never bypassed.
@@ -157,6 +175,7 @@ class AuthService {
 
   Future<void> logout() async {
     final wasDemoSession = _inDemoSession;
+    final startGeneration = _apiService.sessionGeneration;
     try {
       if (_apiService.isAuthenticated && !wasDemoSession) {
         await _apiService.post('/auth/logout', null);
@@ -164,9 +183,11 @@ class AuthService {
     } catch (_) {
       // Ignore logout backend failures, proceed to local logout
     } finally {
-      await _apiService.clearToken();
-      _currentUser = null;
-      if (wasDemoSession) _apiService.disableMockMode();
+      final cleared = await _apiService.clearSessionIfCurrent(startGeneration);
+      if (cleared) {
+        _currentUser = null;
+        if (wasDemoSession) _apiService.disableMockMode();
+      }
     }
   }
 }

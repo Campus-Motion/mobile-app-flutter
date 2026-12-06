@@ -3,6 +3,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart'
     show debugPrint, kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'api_service.dart';
+import 'auth_service.dart';
 import '../models/activity.dart';
 import '../models/activity_type.dart';
 import '../models/fit_import_exception.dart';
@@ -10,6 +11,20 @@ import '../models/heatmap.dart';
 import '../models/waypoint.dart';
 import 'fit_decoder.dart';
 import 'fit_folder_picker.dart';
+
+class ActivityPage {
+  final List<Activity> items;
+  final String? nextCursor;
+  final bool hasMore;
+  final int limit;
+
+  const ActivityPage({
+    required this.items,
+    this.nextCursor,
+    required this.hasMore,
+    required this.limit,
+  });
+}
 
 class FitFolderImportResult {
   final List<Activity> importedActivities;
@@ -305,6 +320,128 @@ class ActivityService {
     return HeatmapData.fromJson(
       json.decode(response.body) as Map<String, dynamic>,
     );
+  }
+
+  /// Fetches one cursor-paginated page of the signed-in user's own activities
+  /// from `GET /users/me/activities`.
+  ///
+  /// While `Back_End_App#33` is not yet deployed on a live backend, an HTTP 404
+  /// on the first page falls back to `GET /activities` filtered strictly to the
+  /// signed-in user's own rows so personal screens remain functional and never
+  /// mix in other users' public activities.
+  Future<ActivityPage> getMyActivitiesPage({
+    int limit = 20,
+    String? cursor,
+    String? type,
+    DateTime? after,
+    DateTime? before,
+    bool? isPublic,
+  }) async {
+    final effectiveLimit = limit.clamp(1, 100);
+    final params = <String, String>{'limit': effectiveLimit.toString()};
+    if (cursor != null && cursor.isNotEmpty) params['cursor'] = cursor;
+    if (type != null && type.trim().isNotEmpty) params['type'] = type.trim();
+    if (after != null) params['after'] = after.toUtc().toIso8601String();
+    if (before != null) params['before'] = before.toUtc().toIso8601String();
+    if (isPublic != null) params['public'] = isPublic.toString();
+
+    final queryString = '?${Uri(queryParameters: params).query}';
+    final response = await _apiService.get('/users/me/activities$queryString');
+
+    if (response.statusCode == 200) {
+      final decoded = json.decode(response.body);
+      final Map<String, dynamic> body = decoded is Map<String, dynamic>
+          ? decoded
+          : <String, dynamic>{};
+      final List<dynamic> list = body['data'] as List? ?? [];
+      final items = list
+          .whereType<Map<String, dynamic>>()
+          .map(Activity.fromJson)
+          .toList();
+      final meta = body['meta'] is Map<String, dynamic>
+          ? body['meta'] as Map<String, dynamic>
+          : const <String, dynamic>{};
+      final rawNextCursor = meta['next_cursor'] as String?;
+      final hasMore =
+          (meta['has_more'] as bool? ?? false) &&
+          rawNextCursor != null &&
+          rawNextCursor.isNotEmpty;
+      final metaLimit = meta['limit'] is int
+          ? meta['limit'] as int
+          : effectiveLimit;
+      return ActivityPage(
+        items: items,
+        nextCursor: hasMore ? rawNextCursor : null,
+        hasMore: hasMore,
+        limit: metaLimit,
+      );
+    }
+
+    if (response.statusCode == 404) {
+      if (cursor != null && cursor.isNotEmpty) {
+        debugPrint(
+          '[ActivityService] getMyActivitiesPage cursor continuation returned 404',
+        );
+        throw Exception('Failed to load activities');
+      }
+      return _fallbackLegacyMyActivitiesPage(
+        limit: effectiveLimit,
+        type: type,
+        after: after,
+        before: before,
+        isPublic: isPublic,
+      );
+    }
+
+    debugPrint(
+      '[ActivityService] getMyActivitiesPage failed (${response.statusCode})',
+    );
+    throw Exception('Failed to load activities');
+  }
+
+  Future<ActivityPage> _fallbackLegacyMyActivitiesPage({
+    required int limit,
+    String? type,
+    DateTime? after,
+    DateTime? before,
+    bool? isPublic,
+  }) async {
+    int? currentUserId = AuthService().currentUser?.id;
+    if (currentUserId == null && _apiService.isAuthenticated) {
+      final profile = await AuthService().getProfile();
+      currentUserId = profile?.id;
+    }
+    if (currentUserId == null) {
+      throw Exception('Failed to load activities');
+    }
+
+    final legacy = await getActivities(
+      limit: 100,
+      type: type,
+      public: isPublic,
+    );
+    final afterUtc = after?.toUtc();
+    final beforeUtc = before?.toUtc();
+
+    final owned =
+        legacy.where((activity) {
+          if (activity.userId != currentUserId) {
+            return false;
+          }
+          final dateUtc = activity.effectiveDate.toUtc();
+          if (afterUtc != null && dateUtc.isBefore(afterUtc)) return false;
+          if (beforeUtc != null && dateUtc.isAfter(beforeUtc)) return false;
+          return true;
+        }).toList()..sort((a, b) {
+          final dateCmp = b.effectiveDate.toUtc().compareTo(
+            a.effectiveDate.toUtc(),
+          );
+          return dateCmp != 0 ? dateCmp : b.id.compareTo(a.id);
+        });
+
+    // The legacy endpoint has no keyset cursor. Return all owned rows so none
+    // are hidden behind a missing "Load more" footer.
+    return ActivityPage(items: owned, hasMore: false, limit: owned.length);
   }
 
   Future<List<Activity>> getActivities({
