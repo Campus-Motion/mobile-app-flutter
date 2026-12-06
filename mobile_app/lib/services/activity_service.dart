@@ -776,6 +776,11 @@ class ActivityService {
   /// (before `Back_End_App#34` is deployed), matching the pre-#175 cap of 200.
   static const int _maxLegacyFallbackActivities = 200;
 
+  /// Maximum activity metadata pages (100 rows each) scanned while searching
+  /// for up to [maxHeatmapTrackActivities] GPS tracks, keeping worst-case scan
+  /// volume bounded to 200 rows (matching the pre-#175 budget).
+  static const int _maxTrackMetadataScanPages = 2;
+
   static bool _isKnownGpsActivity(Activity activity) =>
       activity.hasFit ||
       (activity.waypointCount != null && activity.waypointCount! >= 2);
@@ -1012,8 +1017,11 @@ class ActivityService {
     final unknownCandidates = <Activity>[];
     final seenIds = <int>{};
     String? cursor;
+    int pagesScanned = 0;
 
-    while (knownCandidates.length < effectiveLimit) {
+    while (knownCandidates.length < effectiveLimit &&
+        pagesScanned < _maxTrackMetadataScanPages) {
+      pagesScanned++;
       final page = await getMyActivitiesPage(
         limit: 100,
         cursor: cursor,
