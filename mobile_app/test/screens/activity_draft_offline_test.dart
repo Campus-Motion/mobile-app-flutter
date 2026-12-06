@@ -145,6 +145,7 @@ void main() {
           find.byKey(const ValueKey<String>('sport_pill_cycle')),
         );
         await tester.pump();
+        await tester.ensureVisible(find.text('Start activity'));
         await tester.tap(find.text('Start activity'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 6));
@@ -203,6 +204,7 @@ void main() {
           MaterialApp(home: ActivityRecordScreen(draftService: draftService)),
         );
 
+        await tester.ensureVisible(find.text('Start activity'));
         await tester.tap(find.text('Start activity'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 6));
@@ -233,6 +235,7 @@ void main() {
           ),
         );
 
+        await tester.ensureVisible(find.text('Start activity'));
         await tester.tap(find.text('Start activity'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 3));
@@ -270,6 +273,7 @@ void main() {
           ),
         );
 
+        await tester.ensureVisible(find.text('Start activity'));
         await tester.tap(find.text('Start activity'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 3));
@@ -331,6 +335,7 @@ void main() {
         await tester.tap(find.text('Open Record'));
         await tester.pumpAndSettle();
 
+        await tester.ensureVisible(find.text('Start activity'));
         await tester.tap(find.text('Start activity'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 5));

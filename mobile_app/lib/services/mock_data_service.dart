@@ -1259,7 +1259,7 @@ class MockDataService {
                 .map((w) => Map<String, dynamic>.from(w as Map))
                 .toList()
           : <Map<String, dynamic>>[];
-      _mockWaypoints[activityId] = wpList;
+      _mockWaypoints[activityId] = [...?_mockWaypoints[activityId], ...wpList];
       return http.Response(
         json.encode({'inserted': wpList.length, 'waypoints': wpList}),
         201,

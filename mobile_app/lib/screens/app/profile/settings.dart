@@ -123,6 +123,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         'activities': activitiesJson,
         'workout_draft': localWorkoutData['workout_draft'],
         'pending_activities': localWorkoutData['pending_activities'],
+        'record_route': localWorkoutData['record_route'],
         'followed_organizations': [
           for (final organization in followedOrganizations)
             organization.toJson(),

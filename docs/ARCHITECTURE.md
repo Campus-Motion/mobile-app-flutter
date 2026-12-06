@@ -12,7 +12,7 @@ This document is the technical source of truth: tech stack, layers, repository l
 | State | `StatefulWidget` + `setState`, `FutureBuilder` | No state-management library. Do not add one for a single feature. |
 | Networking | `http` package behind `ApiService` | Bearer JWT, JSON in and out. |
 | Backend | Campus Motion REST API, `https://api.campusmotion.ch` | Self-hosted and GDPR-compliant. **No Firebase.** |
-| Other packages | `intl` (dates), `share_plus` (data export), `flutter_secure_storage` (token storage), `file_selector` (user-selected FIT files), `url_launcher` (opening map copyright links) | Add a package only with team agreement. |
+| Other packages | `intl` (dates), `share_plus` (data export), `flutter_secure_storage` (token storage), `file_selector` (user-selected FIT files), `url_launcher` (opening map copyright links), `geolocator` (route recording, behind `LocationService`) | Add a package only with team agreement. |
 | Quality | `flutter_lints`, `dart format`, `flutter test`, coverage floor | Enforced in CI. |
 
 ## 2. History and key decisions
@@ -186,6 +186,7 @@ Health metrics are special-category data under GDPR Article 9. These mechanisms 
 | Explicit consent (Art. 9) | `ProfileEditScreen` shows a consent checkbox. Health data is only sent with `consent_given_at` set; unchecking deletes it (`UserService.deleteHealth`). |
 | Encapsulation | `HealthData.toJson` wraps `weight_kg` and `height_cm` in a `sensitive_data` JSON string with `client_key_version`. |
 | Private by default | The log-activity form starts with `isPublic = false`. |
+| Location | Read only while recording a workout with "Record my route" turned on, through `LocationService`. The switch is off until the user first turns it on, which shows a notice before the phone permission request ("Not now" keeps it off). Its last position is remembered on the device per user in `ActivityDraftService` (exported, erased on logout and account deletion) and shows off when the permission or location services were turned off since, checked without asking. On Android, positions come from the platform `LocationManager`, not Google Play Services. Points stay in memory until the activity is saved, then are stored as its waypoints, so they are exported and deleted with it. Drafts and the offline queue do not hold routes. |
 | Erasure (Art. 17) | Settings: delete health data (`DELETE /health`) and delete account (`DELETE /users/me`). |
 | Portability (Art. 20) | Settings: export profile, preferences, health and activities as JSON through `share_plus` (`_exportData`). |
 | Storage limitation (Art. 5) | Health records carry `retain_until`. |
