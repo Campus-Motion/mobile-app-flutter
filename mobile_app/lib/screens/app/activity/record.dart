@@ -139,6 +139,11 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   bool get _supportsRouteSuggestions =>
       _selectedSport == 'run' || _selectedSport == 'walk';
 
+  /// Route recording is not offered for swimming, where GPS does not work
+  /// in water, or for Other, which has no meaningful path.
+  bool get _supportsRouteRecording =>
+      _selectedSport != 'swim' && _selectedSport != 'other';
+
   /// Route selection needs a picked route before the workout can start.
   bool get _needsRoute => _isLoopMode && _selectedRoute == null;
 
@@ -487,7 +492,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       _isSaving = false;
       _savedDraft = null;
       _routePoints.clear();
-      _isTrackingRoute = _recordRoute;
+      _isTrackingRoute = _recordRoute && _supportsRouteRecording;
     });
     unawaited(_persistDraft());
     _startTimer();
@@ -1016,16 +1021,19 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
                 interactive: false,
               ),
             ],
-            const SizedBox(height: 12),
-            SwitchCard(
-              key: const ValueKey<String>('record_route_switch'),
-              title: 'Record my route',
-              subtitle: _locationMessage ?? _recordRouteSubtitle,
-              value: _recordRoute,
-              onChanged: _status == WorkoutStatus.idle && !_isRequestingLocation
-                  ? _handleRecordRouteChanged
-                  : null,
-            ),
+            if (_supportsRouteRecording) ...[
+              const SizedBox(height: 12),
+              SwitchCard(
+                key: const ValueKey<String>('record_route_switch'),
+                title: 'Record my route',
+                subtitle: _locationMessage ?? _recordRouteSubtitle,
+                value: _recordRoute,
+                onChanged:
+                    _status == WorkoutStatus.idle && !_isRequestingLocation
+                    ? _handleRecordRouteChanged
+                    : null,
+              ),
+            ],
             const SizedBox(height: 12),
             WorkoutMetricsPanel(
               elapsed: _elapsed,

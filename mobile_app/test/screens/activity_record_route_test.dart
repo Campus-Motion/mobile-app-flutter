@@ -316,6 +316,26 @@ void main() {
   });
 
   group('ActivityRecordScreen remembered route choice', () {
+    testWidgets('swimming and Other offer no route recording', (tester) async {
+      final location = _FakeLocationService();
+      await pumpScreen(tester, location, _FakeActivityService());
+      await turnOnRoute(tester);
+
+      for (final sport in ['swim', 'other']) {
+        final pill = find.byKey(ValueKey<String>('sport_pill_$sport'));
+        await tester.ensureVisible(pill);
+        await tester.tap(pill);
+        await tester.pump();
+        expect(_routeSwitch, findsNothing);
+      }
+
+      // The remembered "on" stays for other sports but records nothing here.
+      await tapText(tester, 'Start activity');
+      expect(location.streamCalls, 0);
+      await tapText(tester, 'Pause');
+      await tapText(tester, 'Discard');
+    });
+
     testWidgets('the first turn-on shows a notice; Not now keeps it off', (
       tester,
     ) async {
