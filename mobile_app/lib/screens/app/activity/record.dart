@@ -6,12 +6,14 @@ import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/loop_route.dart';
 import 'package:mobile_app/models/planned_route.dart';
+import 'package:mobile_app/models/waypoint.dart';
 import 'package:mobile_app/models/workout_draft.dart';
 import 'package:mobile_app/services/activity_draft_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
+import 'package:mobile_app/services/location_service.dart';
 import 'package:mobile_app/services/loop_route_service.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/widgets/activity_card.dart';
@@ -24,17 +26,20 @@ import 'package:mobile_app/widgets/route_map.dart';
 import 'package:mobile_app/widgets/section_header.dart';
 import 'package:mobile_app/widgets/sport_type_selector.dart';
 import 'package:mobile_app/widgets/stat_item.dart';
+import 'package:mobile_app/widgets/switch_card.dart';
 import 'package:mobile_app/widgets/workout_control_bar.dart';
 import 'package:mobile_app/widgets/workout_metrics_panel.dart';
 
 /// Live workout recording screen with sport selection, optional target-distance
-/// route suggestions, periodic timer, pause/resume controls, post-workout summary,
-/// and exit confirmation while active.
+/// route suggestions, optional GPS route recording, periodic timer,
+/// pause/resume controls, post-workout summary, and exit confirmation while
+/// active.
 class ActivityRecordScreen extends StatefulWidget {
   final ActivityService? activityService;
   final UserService? userService;
   final LoopRouteService? loopRouteService;
   final ActivityDraftService? draftService;
+  final LocationService? locationService;
 
   const ActivityRecordScreen({
     super.key,
@@ -42,6 +47,7 @@ class ActivityRecordScreen extends StatefulWidget {
     this.userService,
     this.loopRouteService,
     this.draftService,
+    this.locationService,
   });
 
   @override
@@ -56,6 +62,8 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       widget.loopRouteService ?? LoopRouteService();
   late final ActivityDraftService _draftService =
       widget.draftService ?? ActivityDraftService();
+  late final LocationService _locationService =
+      widget.locationService ?? LocationService();
   final AuthService _authService = AuthService();
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
@@ -84,6 +92,38 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   bool _isPublic = false;
   bool _isSaving = false;
 
+  static const String _recordRouteSubtitle =
+      'Save the path you take using your phone location';
+  static const String _locationDeniedMessage =
+      'Location is disabled for Campus Motion in your phone settings.';
+
+  /// The "Record my route" switch. Off for a user who has never turned it on;
+  /// otherwise restored from the last position remembered on this device.
+  bool _recordRoute = false;
+  bool _isRequestingLocation = false;
+  String? _locationMessage;
+
+  /// Whether this user has seen the route recording notice, which is shown
+  /// the first time they turn the switch on.
+  bool _hasSeenRouteNotice = false;
+
+  /// Set once the user touches the switch, so a slow restore never overrides
+  /// their choice.
+  bool _hasChangedRecordRoute = false;
+
+  /// True while GPS points drive the distance of the current workout. Turns
+  /// false if location is lost, and the distance is then estimated.
+  bool _isTrackingRoute = false;
+  StreamSubscription<Waypoint>? _positionSubscription;
+
+  /// Points of the current workout in recording order (drawn live by #167).
+  /// They stay in memory only; a restored draft has no route.
+  final List<Waypoint> _routePoints = [];
+
+  /// Last point of the current unpaused stretch, so the distance never
+  /// bridges a pause.
+  Waypoint? _lastSegmentPoint;
+
   double? get _paceMinPerKm {
     if (_distanceKm <= 0 || _elapsed.inSeconds <= 0) {
       return null;
@@ -98,6 +138,11 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   /// sport starts as a free workout.
   bool get _supportsRouteSuggestions =>
       _selectedSport == 'run' || _selectedSport == 'walk';
+
+  /// Route recording is not offered for swimming, where GPS does not work
+  /// in water, or for Other, which has no meaningful path.
+  bool get _supportsRouteRecording =>
+      _selectedSport != 'swim' && _selectedSport != 'other';
 
   /// Route selection needs a picked route before the workout can start.
   bool get _needsRoute => _isLoopMode && _selectedRoute == null;
@@ -115,6 +160,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     _notesController.addListener(_scheduleSummaryDraftSave);
     _loadPreferredDistance();
     _loadSavedDraft();
+    _restoreRecordRoute();
   }
 
   void _scheduleSummaryDraftSave() {
@@ -163,6 +209,8 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       _titleController.text = draft.title;
       _notesController.text = draft.notes;
       _savedDraft = null;
+      _routePoints.clear();
+      _isTrackingRoute = false;
     });
   }
 
@@ -244,9 +292,166 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     }
   }
 
+  /// Restores the remembered switch position. A remembered "on" is kept only
+  /// while location services and the permission are still on, checked without
+  /// asking; otherwise the switch shows off and "off" is remembered.
+  Future<void> _restoreRecordRoute() async {
+    final userId = _authService.currentUser?.id;
+    final remembered = await _draftService.loadRecordRoute(userId: userId);
+    if (!mounted || _hasChangedRecordRoute || remembered == null) return;
+    final available = remembered && await _locationService.hasPermission();
+    if (!mounted || _hasChangedRecordRoute) return;
+    if (remembered && !available) {
+      unawaited(_draftService.saveRecordRoute(userId: userId, enabled: false));
+    }
+    setState(() {
+      _hasSeenRouteNotice = true;
+      _recordRoute = available && _status == WorkoutStatus.idle;
+    });
+  }
+
+  Future<void> _handleRecordRouteChanged(bool enabled) async {
+    _hasChangedRecordRoute = true;
+    final userId = _authService.currentUser?.id;
+    if (!enabled) {
+      setState(() {
+        _recordRoute = false;
+        _locationMessage = null;
+      });
+      unawaited(_draftService.saveRecordRoute(userId: userId, enabled: false));
+      return;
+    }
+    setState(() {
+      _isRequestingLocation = true;
+      _locationMessage = null;
+    });
+    if (!_hasSeenRouteNotice) {
+      final accepted = await _showRouteNotice();
+      if (!mounted) return;
+      if (accepted == null) {
+        // Closed without an answer: nothing changes and nothing is remembered.
+        setState(() {
+          _isRequestingLocation = false;
+        });
+        return;
+      }
+      _hasSeenRouteNotice = true;
+      if (!accepted) {
+        setState(() {
+          _isRequestingLocation = false;
+        });
+        unawaited(
+          _draftService.saveRecordRoute(userId: userId, enabled: false),
+        );
+        return;
+      }
+    }
+    final granted = await _locationService.requestPermission();
+    if (!mounted) return;
+    final enabledNow = granted && _status == WorkoutStatus.idle;
+    setState(() {
+      _isRequestingLocation = false;
+      _recordRoute = enabledNow;
+      _locationMessage = granted ? null : _locationDeniedMessage;
+    });
+    unawaited(
+      _draftService.saveRecordRoute(userId: userId, enabled: enabledNow),
+    );
+  }
+
+  /// Explains route recording before the phone's own permission request.
+  /// Returns true for "Turn on", false for "Not now" and null if closed.
+  Future<bool?> _showRouteNotice() {
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Record your route?'),
+        content: const Text(
+          'Campus Motion uses your phone location only while a workout is '
+          'recording, and saves the path with the activity. The route has '
+          'the same visibility as the activity. You can turn this off at any '
+          'time.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Not now'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Turn on'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _startRouteTracking() {
+    if (!_isTrackingRoute) return;
+    _lastSegmentPoint = null;
+    _positionSubscription = _locationService.positionStream().listen(
+      _addRoutePoint,
+      onError: (Object e) {
+        debugPrint('[ActivityRecordScreen] Location lost: ${e.runtimeType}');
+        _loseRouteTracking();
+      },
+      onDone: _loseRouteTracking,
+    );
+  }
+
+  void _stopRouteTracking() {
+    _positionSubscription?.cancel();
+    _positionSubscription = null;
+  }
+
+  /// Location was revoked or turned off during the workout: keep the points
+  /// already collected and continue with the estimated distance.
+  void _loseRouteTracking() {
+    _stopRouteTracking();
+    if (!mounted) return;
+    setState(() {
+      _isTrackingRoute = false;
+    });
+  }
+
+  void _addRoutePoint(Waypoint fix) {
+    if (!mounted || _status != WorkoutStatus.recording) return;
+    final point = Waypoint(
+      id: 0,
+      sequenceOrder: _routePoints.length + 1,
+      recordedAt: fix.recordedAt,
+      latitude: fix.latitude,
+      longitude: fix.longitude,
+      altitudeM: fix.altitudeM,
+    );
+    final previous = _lastSegmentPoint;
+    setState(() {
+      _routePoints.add(point);
+      if (previous != null) {
+        _distanceKm += Waypoint.trackDistanceKm([previous, point]);
+      }
+      _lastSegmentPoint = point;
+    });
+  }
+
+  /// Uploads the recorded route of a saved activity. Returns false when the
+  /// upload fails; the activity stays saved, since saving again would create
+  /// a duplicate.
+  Future<bool> _uploadRoute(int activityId) async {
+    if (_routePoints.isEmpty) return true;
+    try {
+      await _activityService.addRecordedRoute(activityId, _routePoints);
+      return true;
+    } catch (e) {
+      debugPrint('[ActivityRecordScreen] Failed to upload route: $e');
+      return false;
+    }
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
+    _positionSubscription?.cancel();
     _summarySaveDebounce?.cancel();
     _titleController.removeListener(_scheduleSummaryDraftSave);
     _notesController.removeListener(_scheduleSummaryDraftSave);
@@ -266,8 +471,10 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       }
       setState(() {
         _elapsed += const Duration(seconds: 1);
-        _distanceKm +=
-            ActivityCard.getActivitySpeedKmh(_selectedSport) / 3600.0;
+        if (!_isTrackingRoute) {
+          _distanceKm +=
+              ActivityCard.getActivitySpeedKmh(_selectedSport) / 3600.0;
+        }
       });
       if (_elapsed.inSeconds % 5 == 0) {
         unawaited(_persistDraft());
@@ -284,14 +491,18 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       _isPublic = false;
       _isSaving = false;
       _savedDraft = null;
+      _routePoints.clear();
+      _isTrackingRoute = _recordRoute && _supportsRouteRecording;
     });
     unawaited(_persistDraft());
     _startTimer();
+    _startRouteTracking();
   }
 
   void _pauseWorkout() {
     _timer?.cancel();
     _timer = null;
+    _stopRouteTracking();
     setState(() {
       _status = WorkoutStatus.paused;
     });
@@ -303,10 +514,12 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       _status = WorkoutStatus.recording;
     });
     _startTimer();
+    _startRouteTracking();
   }
 
   void _resetWorkoutState() {
     _summarySaveDebounce?.cancel();
+    _stopRouteTracking();
     setState(() {
       _status = WorkoutStatus.idle;
       _elapsed = Duration.zero;
@@ -315,6 +528,8 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       _isPublic = false;
       _isSaving = false;
       _savedDraft = null;
+      _routePoints.clear();
+      _isTrackingRoute = false;
     });
   }
 
@@ -328,6 +543,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   void _finishWorkout() {
     _timer?.cancel();
     _timer = null;
+    _stopRouteTracking();
     setState(() {
       _status = WorkoutStatus.paused;
       _isSummarizing = true;
@@ -373,10 +589,21 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     final startGeneration = _draftService.sessionGeneration;
 
     try {
-      await _activityService.createActivity(activity);
+      final created = await _activityService.createActivity(activity);
+      final routeUploaded = await _uploadRoute(created.id);
       await _draftService.clearDraft();
       if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
       _resetWorkoutState();
+      if (!routeUploaded) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Activity saved, but its route could not be uploaded.',
+            ),
+          ),
+        );
+      }
       if (Navigator.canPop(context)) {
         Navigator.of(context).pop(true);
       }
@@ -428,11 +655,17 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
           return;
         }
         if (!mounted) return;
+        // The offline queue holds the activity only, not its route.
+        final hadRoute = _routePoints.isNotEmpty;
         _resetWorkoutState();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Offline: activity saved locally and will sync when you reconnect.',
+              hadRoute
+                  ? 'Offline: activity saved locally without its route and '
+                        'will sync when you reconnect.'
+                  : 'Offline: activity saved locally and will sync when you '
+                        'reconnect.',
             ),
           ),
         );
@@ -595,37 +828,18 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
           decoration: _inputDecoration('Notes (optional)'),
         ),
         const SizedBox(height: 16),
-        AppCard(
-          margin: EdgeInsets.zero,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Material(
-            type: MaterialType.transparency,
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text(
-                'Make activity public',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              subtitle: const Text(
-                'Visible to other campus users in their social feeds',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-              value: _isPublic,
-              activeThumbColor: AppColors.primary,
-              onChanged: _isSaving
-                  ? null
-                  : (val) {
-                      setState(() {
-                        _isPublic = val;
-                      });
-                      unawaited(_persistDraft());
-                    },
-            ),
-          ),
+        SwitchCard(
+          title: 'Make activity public',
+          subtitle: 'Visible to other campus users in their social feeds',
+          value: _isPublic,
+          onChanged: _isSaving
+              ? null
+              : (val) {
+                  setState(() {
+                    _isPublic = val;
+                  });
+                  unawaited(_persistDraft());
+                },
         ),
         const SizedBox(height: 24),
         AppButton(
@@ -805,6 +1019,19 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
                 plannedPath: workoutRoute.latLngPath,
                 height: 180,
                 interactive: false,
+              ),
+            ],
+            if (_supportsRouteRecording) ...[
+              const SizedBox(height: 12),
+              SwitchCard(
+                key: const ValueKey<String>('record_route_switch'),
+                title: 'Record my route',
+                subtitle: _locationMessage ?? _recordRouteSubtitle,
+                value: _recordRoute,
+                onChanged:
+                    _status == WorkoutStatus.idle && !_isRequestingLocation
+                    ? _handleRecordRouteChanged
+                    : null,
               ),
             ],
             const SizedBox(height: 12),
