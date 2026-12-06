@@ -10,12 +10,14 @@ class ActivityCard extends StatelessWidget {
   final Activity activity;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final bool showBody;
 
   const ActivityCard({
     super.key,
     required this.activity,
     this.onTap,
     this.onLongPress,
+    this.showBody = false,
   });
 
   static IconData getActivityIcon(String type) =>
@@ -55,7 +57,9 @@ class ActivityCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = getActivityColor(activity.type);
-    final formattedDate = DateFormat('MMM d, yyyy').format(activity.createdAt);
+    final formattedDate = DateFormat(
+      'MMM d, yyyy',
+    ).format(activity.effectiveDate);
 
     return AppCard(
       margin: const EdgeInsets.only(bottom: 12),
@@ -119,6 +123,20 @@ class ActivityCard extends StatelessWidget {
                       fontSize: 12,
                     ),
                   ),
+                  if (showBody &&
+                      activity.body != null &&
+                      activity.body!.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      activity.body!,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 13,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ],
               ),
             ),
