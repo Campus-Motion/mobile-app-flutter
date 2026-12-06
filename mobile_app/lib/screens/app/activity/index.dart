@@ -8,6 +8,8 @@ import 'package:mobile_app/widgets/activity_type_filter_dropdown.dart';
 import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
+import 'package:mobile_app/widgets/error_state.dart';
+import 'package:mobile_app/widgets/loading_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/bottom_bar.dart';
 import 'package:mobile_app/constants/colors.dart';
@@ -52,8 +54,16 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
 
   late TabController _tabController;
 
+  static const int _activitiesPageSize = 20;
+
   List<Activity> _myActivities = [];
   List<Activity> _pendingActivities = [];
+  String? _nextActivitiesCursor;
+  bool _hasMoreActivities = false;
+  bool _isLoadingMoreActivities = false;
+  String? _activitiesErrorMessage;
+  String? _loadMoreErrorMessage;
+  int _activitiesLoadGeneration = 0;
   bool _isSyncingPending = false;
   final Set<String> _selectedActivityTypes = Set<String>.from(
     ActivityType.allKeySet,
@@ -107,8 +117,12 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
   }
 
   Future<void> _loadActivities() async {
+    final loadGen = ++_activitiesLoadGeneration;
     setState(() {
       _isLoadingActivities = true;
+      _activitiesErrorMessage = null;
+      _loadMoreErrorMessage = null;
+      _isLoadingMoreActivities = false;
     });
 
     final userId = _authService.currentUser?.id;
@@ -122,33 +136,80 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
       // Pending items remain queued for the next retry.
     }
 
+    if (!mounted || loadGen != _activitiesLoadGeneration) return;
+
     final pendingFuture = _draftService.getPendingActivities(userId: userId);
     try {
-      final activities = await _activityService.getActivities(limit: 200);
+      final page = await _activityService.getMyActivitiesPage(
+        limit: _activitiesPageSize,
+      );
       final pending = await pendingFuture;
-      if (!mounted) return;
+      if (!mounted || loadGen != _activitiesLoadGeneration) return;
       setState(() {
-        _myActivities = activities;
+        _myActivities = page.items;
+        _nextActivitiesCursor = page.nextCursor;
+        _hasMoreActivities = page.hasMore;
         _pendingActivities = pending;
+        _activitiesErrorMessage = null;
         _isLoadingActivities = false;
       });
       if (syncedCount > 0) {
         _showSyncedSnackBar(syncedCount);
       }
-    } catch (e) {
+    } catch (_) {
       final pending = await pendingFuture;
-      if (!mounted) return;
+      if (!mounted || loadGen != _activitiesLoadGeneration) return;
+      const errorMessage =
+          'Your activities could not be loaded. Please try again.';
       setState(() {
         _pendingActivities = pending;
+        _activitiesErrorMessage = errorMessage;
         _isLoadingActivities = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Your activities could not be loaded. Please try again.',
-          ),
-        ),
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(errorMessage)));
+    }
+  }
+
+  Future<void> _loadMoreActivities() async {
+    final cursor = _nextActivitiesCursor;
+    if (_isLoadingActivities ||
+        _isLoadingMoreActivities ||
+        !_hasMoreActivities ||
+        cursor == null) {
+      return;
+    }
+
+    final loadGen = _activitiesLoadGeneration;
+    setState(() {
+      _isLoadingMoreActivities = true;
+      _loadMoreErrorMessage = null;
+    });
+
+    try {
+      final page = await _activityService.getMyActivitiesPage(
+        limit: _activitiesPageSize,
+        cursor: cursor,
       );
+      if (!mounted || loadGen != _activitiesLoadGeneration) return;
+      final existingIds = _myActivities.map((a) => a.id).toSet();
+      final newItems = page.items
+          .where((a) => !existingIds.contains(a.id))
+          .toList();
+      setState(() {
+        _myActivities = [..._myActivities, ...newItems];
+        _nextActivitiesCursor = page.nextCursor;
+        _hasMoreActivities = page.hasMore;
+        _isLoadingMoreActivities = false;
+      });
+    } catch (_) {
+      if (!mounted || loadGen != _activitiesLoadGeneration) return;
+      setState(() {
+        _isLoadingMoreActivities = false;
+        _loadMoreErrorMessage =
+            'Could not load more activities. Please try again.';
+      });
     }
   }
 
@@ -989,10 +1050,6 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     );
   }
 
-  IconData _getActivityIcon(String type) => ActivityCard.getActivityIcon(type);
-
-  Color _getActivityColor(String type) => ActivityCard.getActivityColor(type);
-
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
@@ -1110,11 +1167,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
               controller: _tabController,
               children: [
                 _isLoadingActivities
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.primary,
-                        ),
-                      )
+                    ? const LoadingState()
                     : _buildActivitiesTab(),
                 _isLoadingEvents
                     ? const Center(
@@ -1227,35 +1280,85 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     );
   }
 
+  Widget _buildLoadMoreFooter() {
+    if (_isLoadingMoreActivities) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: LoadingState(),
+      );
+    }
+    if (_loadMoreErrorMessage != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          children: [
+            Text(
+              _loadMoreErrorMessage!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.error, fontSize: 13),
+            ),
+            const SizedBox(height: 8),
+            AppButton(
+              text: 'Retry',
+              variant: AppButtonVariant.outline,
+              onPressed: _loadMoreActivities,
+            ),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: AppButton(
+        key: const ValueKey<String>('load_more_activities_button'),
+        text: 'Load more',
+        variant: AppButtonVariant.outline,
+        onPressed: _loadMoreActivities,
+      ),
+    );
+  }
+
+  Widget _buildScrollablePlaceholder(Widget child) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildActivitiesList() {
+    if (_activitiesErrorMessage != null && _myActivities.isEmpty) {
+      return RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: _loadActivities,
+        child: _buildScrollablePlaceholder(
+          ErrorState(
+            message: _activitiesErrorMessage!,
+            onRetry: _loadActivities,
+          ),
+        ),
+      );
+    }
+
     if (_myActivities.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.directions_run_outlined,
-                size: 70,
-                color: Colors.grey.shade300,
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'No activities tracked yet.',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
+      return RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: _loadActivities,
+        child: _buildScrollablePlaceholder(
+          const EmptyState(
+            icon: Icons.directions_run_outlined,
+            title: 'No activities tracked yet.',
+            subtitle:
                 'Record or log your physical workouts using the floating action button below!',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 14, color: Colors.grey),
-              ),
-            ],
           ),
         ),
       );
@@ -1270,37 +1373,46 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
         .toList();
 
     if (filteredActivities.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24.0),
-          child: EmptyState(
-            icon: Icons.filter_list_off,
-            title: 'No matching activities',
-            subtitle:
-                'Select one or more activity types above to see your workouts.',
+      return RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: _loadActivities,
+        child: _buildScrollablePlaceholder(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const EmptyState(
+                icon: Icons.filter_list_off,
+                title: 'No matching activities',
+                subtitle:
+                    'Select one or more activity types above to see your workouts.',
+              ),
+              if (_hasMoreActivities) ...[
+                const SizedBox(height: 16),
+                _buildLoadMoreFooter(),
+              ],
+            ],
           ),
         ),
       );
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-      itemCount: filteredActivities.length,
-      itemBuilder: (context, index) {
-        final activity = filteredActivities[index];
-        final formattedDate = DateFormat(
-          'MMMM d, yyyy - HH:mm',
-        ).format(activity.createdAt);
-        final color = _getActivityColor(activity.type);
+    final showFooter = _hasMoreActivities;
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: _loadActivities,
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+        itemCount: filteredActivities.length + (showFooter ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (showFooter && index == filteredActivities.length) {
+            return _buildLoadMoreFooter();
+          }
 
-        return Card(
-          margin: const EdgeInsets.only(bottom: 15),
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: Colors.grey.shade200),
-          ),
-          child: InkWell(
+          final activity = filteredActivities[index];
+          return ActivityCard(
+            activity: activity,
+            showBody: true,
             onTap: () async {
               await Navigator.pushNamed(
                 context,
@@ -1313,135 +1425,33 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
             onLongPress: () {
               showDialog(
                 context: context,
-                builder: (context) => AlertDialog(
+                builder: (dialogContext) => AlertDialog(
                   title: const Text('Delete Activity'),
                   content: Text(
                     'Are you sure you want to delete "${activity.title}"?',
                   ),
                   actions: [
                     TextButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () => Navigator.pop(dialogContext),
                       child: const Text('Cancel'),
                     ),
                     TextButton(
                       onPressed: () {
-                        Navigator.pop(context);
+                        Navigator.pop(dialogContext);
                         _deleteActivity(activity.id);
                       },
                       child: const Text(
                         'Delete',
-                        style: TextStyle(color: Colors.red),
+                        style: TextStyle(color: AppColors.error),
                       ),
                     ),
                   ],
                 ),
               );
             },
-            borderRadius: BorderRadius.circular(20),
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.1),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      _getActivityIcon(activity.type),
-                      color: color,
-                      size: 28,
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                activity.title,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (activity.isFromEvent) ...[
-                              const Icon(
-                                Icons.event,
-                                size: 14,
-                                color: Colors.grey,
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                            Icon(
-                              activity.isPublic
-                                  ? Icons.public
-                                  : Icons.lock_outline,
-                              size: 14,
-                              color: Colors.grey,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          formattedDate,
-                          style: const TextStyle(
-                            color: Colors.grey,
-                            fontSize: 12,
-                          ),
-                        ),
-                        if (activity.body != null &&
-                            activity.body!.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            activity.body!,
-                            style: const TextStyle(
-                              color: Colors.black87,
-                              fontSize: 13,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        ActivityCard.getActivityDistanceString(activity),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        ActivityCard.getActivityDurationString(
-                          activity.duration,
-                        ),
-                        style: const TextStyle(
-                          color: Colors.grey,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 

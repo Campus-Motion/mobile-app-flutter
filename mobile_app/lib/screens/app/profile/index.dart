@@ -52,13 +52,15 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
         prefs = UserPreferences.empty();
       }
 
-      final activities = await _activityService.getActivities(limit: 50);
+      final activitiesPage = await _activityService.getMyActivitiesPage(
+        limit: 50,
+      );
 
       if (!mounted) return;
       setState(() {
         _user = user;
         _preferences = prefs;
-        _activities = activities;
+        _activities = activitiesPage.items;
         _isLoading = false;
       });
     } catch (_) {
@@ -279,7 +281,7 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
             ..._activities.take(5).map((activity) {
               final formattedDate = DateFormat(
                 'MMM d, yyyy',
-              ).format(activity.createdAt);
+              ).format(activity.effectiveDate);
               return _buildActivityCard(
                 icon: _getActivityIcon(activity.type),
                 title: activity.title,

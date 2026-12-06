@@ -43,6 +43,25 @@ class _ControllableActivityService implements ActivityService {
   }
 
   @override
+  Future<ActivityPage> getMyActivitiesPage({
+    int limit = 20,
+    String? cursor,
+    String? type,
+    DateTime? after,
+    DateTime? before,
+    bool? isPublic,
+  }) async {
+    if (failOffline) {
+      throw TimeoutException('Offline');
+    }
+    return ActivityPage(
+      items: List<Activity>.from(uploaded),
+      hasMore: false,
+      limit: limit,
+    );
+  }
+
+  @override
   Future<List<Activity>> getActivities({
     int? limit,
     int? cursor,

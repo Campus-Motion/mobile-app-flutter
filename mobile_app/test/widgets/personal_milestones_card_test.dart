@@ -132,6 +132,29 @@ void main() {
       expect(result.activeWeekStreak, 3);
       expect(result.activityCount, 3);
     });
+
+    test(
+      'buckets ISO weeks by effectiveDate (startedAt) rather than createdAt',
+      () {
+        final now = DateTime(2026, 12, 6, 12, 0);
+        final historicalFitImport = Activity(
+          id: 1,
+          title: 'Old FIT Run Imported Today',
+          type: 'run',
+          userId: 1,
+          isPublic: false,
+          createdAt: now,
+          startedAt: DateTime(2026, 9, 14, 8, 0),
+        );
+
+        final result = PersonalMilestonesCard.compute([
+          historicalFitImport,
+        ], now: now);
+
+        expect(result.activeWeekStreak, 0);
+        expect(result.activityCount, 1);
+      },
+    );
   });
 
   group('PersonalMilestonesCard widget tests', () {
