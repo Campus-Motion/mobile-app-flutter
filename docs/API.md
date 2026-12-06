@@ -6,7 +6,7 @@ The REST contract the app consumes, as implemented in `mobile_app/lib/services/`
 
 | | |
 |---|---|
-| Base URL | `https://api.campusmotion.ch` (`ApiService.baseUrl`) |
+| Base URL | `https://api.campusmotion.ch` (`ApiService.baseUrl`). Debug and profile builds can use another server with `--dart-define=API_BASE_URL=http://localhost:3000`; release builds ignore the override |
 | Format | JSON request and response bodies, `Content-Type: application/json; charset=UTF-8` |
 | Auth | `Authorization: Bearer <access_token>`, token returned by `POST /auth/login`, stored in platform secure storage and held in memory by `ApiService` |
 | List envelope | List endpoints return `{ "data": [ ... ] }` |
@@ -84,6 +84,12 @@ Special-category data. See [ARCHITECTURE.md](ARCHITECTURE.md#6-privacy-architect
 | GET | `/events/{id}/participants` | Participants (list of users). |
 | POST | `/events/{id}/participants` | Join. |
 | DELETE | `/events/{id}/participants` | Leave. |
+
+### Routes (`LoopRouteService`)
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/routes/generate` | Up to three running loops for `distance_km` (1 to 12) and `difficulty` (`easy`, `moderate`, `hard`), starting inside EPFL. Returns `{ "data": [ route ] }`; each route has `id`, `length_km`, `gain_m`, `loss_m`, `mean_difficulty`, `max_grade_pct`, `path` (`[latitude, longitude]` points) and `difficulty` (one value per step of `path`). `503` when the planner is busy. |
 
 ### News (`NewsService`)
 

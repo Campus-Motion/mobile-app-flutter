@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/waypoint.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
@@ -835,5 +836,71 @@ void main() {
         expect(find.text('Analyzed workouts'), findsOneWidget);
       },
     );
+
+    testWidgets('draws a planned path in one colour without a pace scale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const path = [
+        LatLng(46.5191, 6.5668),
+        LatLng(46.5230, 6.5668),
+        LatLng(46.5230, 6.5740),
+        LatLng(46.5191, 6.5740),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: RouteMap(plannedPath: path, tileProvider: FakeTileProvider()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FlutterMap), findsOneWidget);
+      final polylines = tester
+          .widget<PolylineLayer>(find.byType(PolylineLayer))
+          .polylines;
+      expect(polylines, hasLength(1));
+      expect(polylines.single.color, AppColors.primary);
+      expect(polylines.single.points, path);
+      expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+      expect(find.byIcon(Icons.flag), findsOneWidget);
+      expect(find.text('Pace Scale (min/km)'), findsNothing);
+      expect(find.text('Dark'), findsOneWidget);
+      expect(
+        find.text('© MapTiler © OpenStreetMap contributors'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('shows only the start badge on a closed loop', (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: RouteMap(
+              plannedPath: const [
+                LatLng(46.5191, 6.5668),
+                LatLng(46.5230, 6.5668),
+                LatLng(46.5230, 6.5740),
+                LatLng(46.5191, 6.5668),
+              ],
+              tileProvider: FakeTileProvider(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+      expect(find.byIcon(Icons.flag), findsNothing);
+    });
   });
 }
