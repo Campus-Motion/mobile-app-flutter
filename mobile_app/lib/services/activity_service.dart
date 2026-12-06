@@ -776,9 +776,41 @@ class ActivityService {
     if (activity.waypointCount != null) {
       return activity.waypointCount! >= 2;
     }
-    if (activity.hasFit) return true;
-    if (activity.source == 'manual') return false;
     return true;
+  }
+
+  static bool _needsWaypointsForStats(
+    Activity activity,
+    ActivityType activityType,
+  ) {
+    if (activityType == ActivityType.other) return false;
+    if (activity.waypointCount == null) return true;
+    if (activity.waypointCount! < 2) return false;
+    if (activityType == ActivityType.swim) {
+      return activity.duration == null || activity.distanceKm == null;
+    }
+    return activity.duration == null ||
+        activity.distanceKm == null ||
+        (activity.elevationGainM == null && activity.elevationLossM == null);
+  }
+
+  Future<Map<int, List<Waypoint>>> _fetchWaypointsBatched(
+    List<Activity> activities,
+  ) async {
+    final result = <int, List<Waypoint>>{};
+    for (int i = 0; i < activities.length; i += maxHeatmapTrackActivities) {
+      final end = (i + maxHeatmapTrackActivities < activities.length)
+          ? i + maxHeatmapTrackActivities
+          : activities.length;
+      final batch = activities.sublist(i, end);
+      final fetched = await Future.wait(
+        batch.map((activity) => getWaypoints(activity.id)),
+      );
+      for (int j = 0; j < batch.length; j++) {
+        result[batch[j].id] = fetched[j];
+      }
+    }
+    return result;
   }
 
   Future<({DisciplineSummary? summary, bool notFound})>
@@ -887,42 +919,63 @@ class ActivityService {
     required int maxTrackCount,
   }) async {
     final activityType = ActivityType.fromKey(normalizedSport);
-    final page = await getMyActivitiesPage(
-      limit: 100,
-      type: normalizedSport,
-      after: after,
-      before: before,
-    );
-    final matchingActivities = page.items
-        .where((a) => ActivityType.fromKey(a.type) == activityType)
-        .toList();
+    final matchingActivities = <Activity>[];
+    final seenIds = <int>{};
+    String? cursor;
+    while (true) {
+      final page = await getMyActivitiesPage(
+        limit: 100,
+        cursor: cursor,
+        type: normalizedSport,
+        after: after,
+        before: before,
+      );
+      for (final activity in page.items) {
+        if (ActivityType.fromKey(activity.type) == activityType &&
+            seenIds.add(activity.id)) {
+          matchingActivities.add(activity);
+        }
+      }
+      if (!page.hasMore ||
+          page.nextCursor == null ||
+          page.nextCursor == cursor) {
+        break;
+      }
+      cursor = page.nextCursor;
+    }
 
     final boundedCap = maxTrackCount.clamp(0, maxHeatmapTrackActivities);
-    final gpsCandidates = activityType == ActivityType.other
-        ? const <Activity>[]
-        : matchingActivities
-              .where(_couldHaveWaypoints)
-              .take(boundedCap)
-              .toList();
+    final waypointTargets = <Activity>[];
+    if (activityType != ActivityType.other) {
+      int trackCandidatesAdded = 0;
+      for (final activity in matchingActivities) {
+        if (!_couldHaveWaypoints(activity)) continue;
+        final neededForTrack =
+            includeTracks && trackCandidatesAdded < boundedCap;
+        final neededForStats = _needsWaypointsForStats(activity, activityType);
+        if (neededForTrack || neededForStats) {
+          waypointTargets.add(activity);
+          if (neededForTrack) trackCandidatesAdded++;
+        }
+      }
+    }
 
-    final waypointsList = await Future.wait(
-      gpsCandidates.map((activity) => getWaypoints(activity.id)),
-    );
-    final waypointsById = <int, List<Waypoint>>{
-      for (int i = 0; i < gpsCandidates.length; i++)
-        gpsCandidates[i].id: waypointsList[i],
-    };
-
-    return DisciplineSummary.fromActivities(
+    final waypointsById = await _fetchWaypointsBatched(waypointTargets);
+    final summary = DisciplineSummary.fromActivities(
       matchingActivities,
       waypointsById,
       sport: normalizedSport,
       includeTracks: includeTracks,
     );
+    if (includeTracks && summary.tracks.length > boundedCap) {
+      return summary.copyWith(tracks: summary.tracks.sublist(0, boundedCap));
+    }
+    return summary;
   }
 
   /// Fetches up to [limit] recent owned GPS tracks for [sport], skipping
-  /// activities known to have no waypoints.
+  /// activities known to have no waypoints and following cursors across pages
+  /// when recent pages contain only non-GPS workouts.
   Future<List<List<Waypoint>>> getDisciplineTracks(
     String sport, {
     int limit = maxHeatmapTrackActivities,
@@ -934,15 +987,31 @@ class ActivityService {
 
     final normalizedSport = activityType.key;
     final effectiveLimit = limit.clamp(1, maxHeatmapTrackActivities);
-    final page = await getMyActivitiesPage(limit: 100, type: normalizedSport);
-    final candidates = page.items
-        .where(
-          (a) =>
-              ActivityType.fromKey(a.type) == activityType &&
-              _couldHaveWaypoints(a),
-        )
-        .take(effectiveLimit)
-        .toList();
+    final candidates = <Activity>[];
+    final seenIds = <int>{};
+    String? cursor;
+
+    while (candidates.length < effectiveLimit) {
+      final page = await getMyActivitiesPage(
+        limit: 100,
+        cursor: cursor,
+        type: normalizedSport,
+      );
+      for (final activity in page.items) {
+        if (ActivityType.fromKey(activity.type) == activityType &&
+            seenIds.add(activity.id) &&
+            _couldHaveWaypoints(activity)) {
+          candidates.add(activity);
+          if (candidates.length >= effectiveLimit) break;
+        }
+      }
+      if (!page.hasMore ||
+          page.nextCursor == null ||
+          page.nextCursor == cursor) {
+        break;
+      }
+      cursor = page.nextCursor;
+    }
 
     if (candidates.isEmpty) {
       return [];

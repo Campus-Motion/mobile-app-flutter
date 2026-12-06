@@ -452,5 +452,110 @@ void main() {
         );
       },
     );
+
+    test(
+      'getDisciplineTracks includes manual activities with attached waypoints and follows cursors past non-GPS pages',
+      () async {
+        ApiService.mockMode = true;
+        final mock = MockDataService();
+        addTearDown(() {
+          mock.requestOverride = null;
+          mock.resetMockActivities();
+        });
+
+        // 1. Manual activity with waypoints attached via addWaypoints (unknown waypoint_count).
+        mock.seedMockActivities([]);
+        final created = await ActivityService().createActivity(
+          Activity(
+            id: 0,
+            title: 'Manual With Attached Route',
+            type: 'run',
+            userId: 1,
+            isPublic: false,
+            duration: 20.0,
+            distanceKm: 3.0,
+            createdAt: DateTime.now(),
+          ),
+        );
+        await ActivityService().addWaypoints(created.id, [
+          {
+            'sequence_order': 0,
+            'latitude': 46.5200,
+            'longitude': 6.5650,
+            'altitude_m': 390.0,
+            'recorded_at': '2026-11-10T08:00:00Z',
+          },
+          {
+            'sequence_order': 1,
+            'latitude': 46.5220,
+            'longitude': 6.5680,
+            'altitude_m': 405.0,
+            'recorded_at': '2026-11-10T08:05:00Z',
+          },
+        ]);
+
+        final attachedTracks = await ActivityService().getDisciplineTracks(
+          'run',
+        );
+        expect(attachedTracks.length, 1);
+
+        // 2. Latest 105 runs have waypoint_count = 0; oldest run on page 2 has GPS.
+        final baseTime = DateTime.utc(2026, 6, 1, 8, 0);
+        mock.seedMockActivities([
+          {
+            'id': 201,
+            'title': 'Older GPS Run On Page 2',
+            'type': 'run',
+            'user_id': 1,
+            'is_public': false,
+            'duration': 35.0,
+            'distance_km': 6.2,
+            'has_fit': true,
+            'waypoint_count': 7,
+            'created_at': baseTime.toIso8601String(),
+            'started_at': baseTime.toIso8601String(),
+          },
+          for (int i = 1; i <= 105; i++)
+            {
+              'id': 600 + i,
+              'title': 'No-GPS Run #$i',
+              'type': 'run',
+              'user_id': 1,
+              'is_public': false,
+              'duration': 25.0,
+              'distance_km': 5.0,
+              'waypoint_count': 0,
+              'source': 'manual',
+              'created_at': baseTime.add(Duration(hours: i)).toIso8601String(),
+              'started_at': baseTime.add(Duration(hours: i)).toIso8601String(),
+            },
+        ]);
+
+        final pagedTracks = await ActivityService().getDisciplineTracks('run');
+        expect(pagedTracks.length, 1);
+
+        // 3. 404 fallback aggregates all 106 runs across cursor pages without truncating at 100.
+        mock.requestOverride = (method, path) {
+          if (method == 'GET' && path == '/users/me/activities/stats') {
+            return http.Response(
+              json.encode({'message': 'Not Found'}),
+              404,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return null;
+        };
+
+        final fallbackAllPages = await ActivityService().getDisciplineStats(
+          'run',
+        );
+        expect(fallbackAllPages.activityCount, 106);
+        expect(fallbackAllPages.analyzedCount, 1);
+        expect(
+          fallbackAllPages.totalDistanceKm,
+          closeTo(6.2 + 105 * 5.0, 0.01),
+        );
+      },
+    );
   });
 }
