@@ -1,4 +1,4 @@
-package com.example.mobile_app
+package ch.campusmotion.app
 
 import io.flutter.embedding.android.FlutterActivity
 
