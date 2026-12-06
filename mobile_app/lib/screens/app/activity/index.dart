@@ -120,8 +120,6 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     final loadGen = ++_activitiesLoadGeneration;
     setState(() {
       _isLoadingActivities = true;
-      _nextActivitiesCursor = null;
-      _hasMoreActivities = false;
       _activitiesErrorMessage = null;
       _loadMoreErrorMessage = null;
       _isLoadingMoreActivities = false;
