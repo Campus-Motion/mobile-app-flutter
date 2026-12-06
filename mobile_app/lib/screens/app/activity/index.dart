@@ -6,10 +6,12 @@ import 'package:mobile_app/constants/activity_types.dart';
 import 'package:mobile_app/widgets/activity_card.dart';
 import 'package:mobile_app/widgets/activity_type_filter_dropdown.dart';
 import 'package:mobile_app/widgets/app_button.dart';
+import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/bottom_bar.dart';
 import 'package:mobile_app/constants/colors.dart';
+import 'package:mobile_app/services/activity_draft_service.dart';
 import 'package:mobile_app/services/fit_decoder.dart';
 import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/event_service.dart';
@@ -24,8 +26,16 @@ import 'package:mobile_app/models/user.dart';
 class ActivityIndexScreen extends StatefulWidget {
   final Future<XFile?> Function()? pickFitFile;
   final Future<List<XFile>?> Function()? pickFitFolder;
+  final ActivityService? activityService;
+  final ActivityDraftService? draftService;
 
-  const ActivityIndexScreen({super.key, this.pickFitFile, this.pickFitFolder});
+  const ActivityIndexScreen({
+    super.key,
+    this.pickFitFile,
+    this.pickFitFolder,
+    this.activityService,
+    this.draftService,
+  });
 
   @override
   State<ActivityIndexScreen> createState() => _ActivityIndexScreenState();
@@ -34,12 +44,17 @@ class ActivityIndexScreen extends StatefulWidget {
 class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     with SingleTickerProviderStateMixin {
   final EventService _eventService = EventService();
-  final ActivityService _activityService = ActivityService();
+  late final ActivityService _activityService =
+      widget.activityService ?? ActivityService();
+  late final ActivityDraftService _draftService =
+      widget.draftService ?? ActivityDraftService();
   final AuthService _authService = AuthService();
 
   late TabController _tabController;
 
   List<Activity> _myActivities = [];
+  List<Activity> _pendingActivities = [];
+  bool _isSyncingPending = false;
   final Set<String> _selectedActivityTypes = Set<String>.from(
     ActivityType.allKeySet,
   );
@@ -79,27 +94,93 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     _loadActivities();
   }
 
+  void _showSyncedSnackBar(int syncedCount) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          syncedCount == 1
+              ? 'Synced 1 pending activity.'
+              : 'Synced $syncedCount pending activities.',
+        ),
+      ),
+    );
+  }
+
   Future<void> _loadActivities() async {
     setState(() {
       _isLoadingActivities = true;
     });
 
+    final userId = _authService.currentUser?.id;
+    int syncedCount = 0;
+    try {
+      syncedCount = await _draftService.syncPendingActivities(
+        _activityService.createActivity,
+        userId: userId,
+      );
+    } catch (_) {
+      // Pending items remain queued for the next retry.
+    }
+
+    final pendingFuture = _draftService.getPendingActivities(userId: userId);
     try {
       final activities = await _activityService.getActivities(limit: 200);
+      final pending = await pendingFuture;
       if (!mounted) return;
       setState(() {
         _myActivities = activities;
+        _pendingActivities = pending;
         _isLoadingActivities = false;
       });
+      if (syncedCount > 0) {
+        _showSyncedSnackBar(syncedCount);
+      }
     } catch (e) {
+      final pending = await pendingFuture;
       if (!mounted) return;
       setState(() {
+        _pendingActivities = pending;
         _isLoadingActivities = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
             'Your activities could not be loaded. Please try again.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _syncPendingActivities() async {
+    if (_isSyncingPending) return;
+    setState(() {
+      _isSyncingPending = true;
+    });
+
+    final userId = _authService.currentUser?.id;
+    final syncedCount = await _draftService.syncPendingActivities(
+      _activityService.createActivity,
+      userId: userId,
+    );
+    final remaining = await _draftService.getPendingActivities(userId: userId);
+    if (!mounted) return;
+
+    setState(() {
+      _pendingActivities = remaining;
+      _isSyncingPending = false;
+    });
+
+    if (syncedCount > 0) {
+      _showSyncedSnackBar(syncedCount);
+      await _loadActivities();
+    } else if (remaining.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _draftService.lastSyncHadNonNetworkError
+                ? 'One or more pending activities could not be accepted by the server.'
+                : 'Still unable to sync pending activities. Check your connection and try again.',
           ),
         ),
       );
@@ -1061,6 +1142,60 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     });
   }
 
+  Widget _buildPendingSyncCard() {
+    final count = _pendingActivities.length;
+    final label = count == 1
+        ? '1 activity waiting to sync'
+        : '$count activities waiting to sync';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+      child: AppCard(
+        key: const ValueKey<String>('pending_sync_card'),
+        margin: EdgeInsets.zero,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.cloud_upload_outlined,
+                  color: AppColors.warning,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Saved on this device. It will upload once you are back online.',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 12),
+            AppButton(
+              text: 'Sync now',
+              icon: Icons.sync,
+              variant: AppButtonVariant.outline,
+              isLoading: _isSyncingPending,
+              onPressed: _syncPendingActivities,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // ==========================================
   // TAB 1: MY PERSONAL ACTIVITIES FEED
   // ==========================================
@@ -1075,6 +1210,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
             onPressed: _openRecordActivity,
           ),
         ),
+        if (_pendingActivities.isNotEmpty) _buildPendingSyncCard(),
         const SizedBox(height: 6),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),

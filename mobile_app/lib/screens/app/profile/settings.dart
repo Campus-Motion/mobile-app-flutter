@@ -8,7 +8,9 @@ import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/user_service.dart';
+import 'package:mobile_app/services/activity_draft_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
+import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/widgets/privacy_policy_dialog.dart';
 import 'package:mobile_app/widgets/screen_header.dart';
 import 'package:mobile_app/services/organization_service.dart';
@@ -97,6 +99,12 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         health = null;
       }
 
+      // Capture local workout records before fetching remote activities so an
+      // in-flight queue sync cannot move an item between the two snapshots.
+      final localWorkoutData = await ActivityDraftService().exportLocalData(
+        userId: user.id,
+      );
+
       final results = await Future.wait<Object>([
         ActivityService().exportActivities(),
         OrganizationService().getFollowedOrganizations(),
@@ -113,6 +121,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         'preferences': prefs.toJson(),
         'health_data': health?.toJson(),
         'activities': activitiesJson,
+        'workout_draft': localWorkoutData['workout_draft'],
+        'pending_activities': localWorkoutData['pending_activities'],
         'followed_organizations': [
           for (final organization in followedOrganizations)
             organization.toJson(),
@@ -236,23 +246,47 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       );
 
       try {
-        await _userService.deleteMe();
+        bool localErasureFailed = false;
+        try {
+          await _userService.deleteMe();
+        } on LocalDataErasureException {
+          localErasureFailed = true;
+        }
         await AuthService().logout();
 
         if (!mounted) return;
         Navigator.pop(context); // Dismiss loading dialog
+        final messenger = ScaffoldMessenger.of(context);
         Navigator.pushNamedAndRemoveUntil(
           context,
           AppRoutes.login,
           (route) => false,
         );
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Your account and all associated data have been permanently deleted.',
+        if (localErasureFailed) {
+          messenger.showSnackBar(
+            SnackBar(
+              content: const Text(
+                'Your account was deleted, but local workout drafts could not be cleared from this device.',
+              ),
+              action: SnackBarAction(
+                label: 'Retry',
+                onPressed: () {
+                  if (!ApiService().isAuthenticated) {
+                    ActivityDraftService().retryPendingErasure();
+                  }
+                },
+              ),
             ),
-          ),
-        );
+          );
+        } else {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Your account and all associated data have been permanently deleted.',
+              ),
+            ),
+          );
+        }
       } catch (e) {
         if (!mounted) return;
         Navigator.pop(context); // Dismiss loading dialog
