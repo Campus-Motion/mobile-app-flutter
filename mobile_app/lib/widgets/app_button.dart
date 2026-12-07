@@ -32,8 +32,8 @@ class AppButton extends StatelessWidget {
 
     switch (variant) {
       case AppButtonVariant.primary:
-        backgroundColor = AppColors.primary;
-        foregroundColor = Colors.white;
+        backgroundColor = AppColors.primaryDark;
+        foregroundColor = AppColors.background;
         break;
       case AppButtonVariant.secondary:
         backgroundColor = AppColors.surfaceLight;
@@ -41,12 +41,12 @@ class AppButton extends StatelessWidget {
         break;
       case AppButtonVariant.danger:
         backgroundColor = AppColors.error;
-        foregroundColor = Colors.white;
+        foregroundColor = AppColors.background;
         break;
       case AppButtonVariant.outline:
         backgroundColor = Colors.transparent;
-        foregroundColor = AppColors.primary;
-        borderSide = const BorderSide(color: AppColors.primary, width: 1.5);
+        foregroundColor = AppColors.primaryDark;
+        borderSide = const BorderSide(color: AppColors.primaryDark, width: 1.5);
         break;
     }
 

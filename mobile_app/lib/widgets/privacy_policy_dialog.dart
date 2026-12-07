@@ -102,8 +102,8 @@ class PrivacyPolicyDialog extends StatelessWidget {
               child: ElevatedButton(
                 onPressed: () => Navigator.pop(context),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+                  backgroundColor: AppColors.primaryDark,
+                  foregroundColor: AppColors.background,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -129,7 +129,7 @@ class PrivacyPolicyDialog extends StatelessWidget {
         style: const TextStyle(
           fontSize: 15,
           fontWeight: FontWeight.bold,
-          color: AppColors.primary,
+          color: AppColors.primaryDark,
         ),
       ),
     );
