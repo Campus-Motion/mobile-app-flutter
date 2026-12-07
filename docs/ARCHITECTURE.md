@@ -14,6 +14,7 @@ This document is the technical source of truth: tech stack, layers, repository l
 | Backend | Campus Motion REST API, `https://api.campusmotion.ch` | Self-hosted and GDPR-compliant. **No Firebase.** |
 | Other packages | `intl` (dates), `share_plus` (data export), `flutter_secure_storage` (token storage), `file_selector` (user-selected FIT files), `url_launcher` (opening map copyright links) | Add a package only with team agreement. |
 | Quality | `flutter_lints`, `dart format`, `flutter test`, coverage floor | Enforced in CI. |
+| Application ID | `ch.campusmotion.app` | Android `applicationId` and `namespace`, iOS and macOS bundle ID (test targets add `.RunnerTests`). The stores tie the app to it, so it never changes after the first upload. |
 
 ## 2. History and key decisions
 
