@@ -220,14 +220,8 @@ class _EventsFeedViewState extends State<EventsFeedView> {
     return result;
   }
 
-  Future<void> _openEventDetails(Event event) async {
-    await Navigator.pushNamed(
-      context,
-      AppRoutes.eventDetails,
-      arguments: event.id,
-    );
-    if (!mounted) return;
-    await _fetchFirstPage(isRefresh: true);
+  void _openEventDetails(Event event) {
+    Navigator.pushNamed(context, AppRoutes.eventDetails, arguments: event.id);
   }
 
   List<_FeedEntry> _buildEntries() {

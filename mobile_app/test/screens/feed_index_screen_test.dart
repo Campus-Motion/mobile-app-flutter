@@ -291,6 +291,22 @@ void main() {
         await tester.drag(find.byType(ListView), const Offset(0, -600));
         await tester.pumpAndSettle();
 
+        final loadedCardsBeforeDetails = tester
+            .widgetList<EventPreviewCard>(find.byType(EventPreviewCard))
+            .toList();
+        expect(loadedCardsBeforeDetails.length, greaterThan(3));
+
+        // Opening an event from page 2 and returning preserves loaded pages.
+        final secondPageTitle = loadedCardsBeforeDetails.last.event.title;
+        await tester.ensureVisible(find.text(secondPageTitle));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(secondPageTitle));
+        await tester.pumpAndSettle();
+        expect(find.byType(EventDetailsScreen), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        expect(find.text(secondPageTitle), findsOneWidget);
         expect(
           tester
               .widgetList<EventPreviewCard>(find.byType(EventPreviewCard))
