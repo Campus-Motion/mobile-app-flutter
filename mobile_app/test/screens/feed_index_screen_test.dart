@@ -639,5 +639,97 @@ void main() {
         expect(find.text('No upcoming events'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'keeps pagination available when all loaded page-1 events expire while more pages remain',
+      (tester) async {
+        usePhoneViewport(tester);
+        ApiService.mockMode = false;
+
+        final t0 = DateTime(2026, 6, 15, 10, 0);
+        var currentNow = t0;
+        String? page2AfterParam;
+
+        Map<String, dynamic> eventJson(int id, String title, DateTime start) =>
+            {
+              'id': id,
+              'title': title,
+              'body': 'Event body',
+              'start_time': start.toUtc().toIso8601String(),
+              'end_time': start
+                  .add(const Duration(hours: 1))
+                  .toUtc()
+                  .toIso8601String(),
+              'participant_count': 3,
+              'created_at': t0.toUtc().toIso8601String(),
+            };
+
+        final client = MockClient((request) async {
+          if (request.url.path != '/events') {
+            return http.Response('{}', 404);
+          }
+          final offset = request.url.queryParameters['offset'] ?? '0';
+          if (offset == '0') {
+            return http.Response(
+              json.encode({
+                'data': [
+                  eventJson(1, 'Early Run 1', DateTime(2026, 6, 15, 10, 5)),
+                  eventJson(2, 'Early Run 2', DateTime(2026, 6, 15, 10, 10)),
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          page2AfterParam = request.url.queryParameters['after'];
+          return http.Response(
+            json.encode({
+              'data': [
+                eventJson(3, 'Afternoon Ride', DateTime(2026, 6, 15, 16, 0)),
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+
+        await http.runWithClient(() async {
+          late StateSetter rebuildHost;
+          await tester.pumpWidget(
+            MaterialApp(
+              home: StatefulBuilder(
+                builder: (context, setState) {
+                  rebuildHost = setState;
+                  return FeedIndexScreen(
+                    pageSize: 2,
+                    nowProvider: () => currentNow,
+                  );
+                },
+              ),
+              onGenerateRoute: AppRoutes.generateRoute,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Early Run 1'), findsOneWidget);
+          expect(find.text('Early Run 2'), findsOneWidget);
+
+          // Both page-1 events expire while page 2 still exists (_hasMore == true).
+          currentNow = DateTime(2026, 6, 15, 10, 15);
+          rebuildHost(() {});
+          await tester.pump();
+
+          expect(find.text('No upcoming events'), findsNothing);
+          expect(find.text('Load more events'), findsOneWidget);
+
+          // Scrolling still loads page 2 with the preserved threshold.
+          await tester.drag(find.byType(ListView), const Offset(0, -600));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Afternoon Ride'), findsOneWidget);
+          expect(page2AfterParam, t0.toUtc().toIso8601String());
+        }, () => client);
+      },
+    );
   });
 }

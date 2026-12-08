@@ -5,6 +5,7 @@ import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/event_service.dart';
+import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
@@ -273,7 +274,13 @@ class _EventsFeedViewState extends State<EventsFeedView> {
     }
 
     final entries = _buildEntries();
-    final showFooter = _isLoadingMore || _loadMoreError != null;
+    final showLoadMoreAction =
+        entries.isEmpty &&
+        _hasMore &&
+        !_isLoadingMore &&
+        _loadMoreError == null;
+    final showFooter =
+        _isLoadingMore || _loadMoreError != null || showLoadMoreAction;
 
     if (entries.isEmpty && !showFooter) {
       return RefreshIndicator(
@@ -324,9 +331,29 @@ class _EventsFeedViewState extends State<EventsFeedView> {
                   child: LoadingState(height: 48),
                 );
               }
-              return ErrorState(
-                message: _loadMoreError!,
-                onRetry: _loadNextPage,
+              if (_loadMoreError != null) {
+                return ErrorState(
+                  message: _loadMoreError!,
+                  onRetry: _loadNextPage,
+                );
+              }
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 32),
+                child: Column(
+                  children: [
+                    const EmptyState(
+                      icon: Icons.event_outlined,
+                      title: 'Earlier events have started',
+                      subtitle: 'Scroll or load more to see later events.',
+                    ),
+                    AppButton(
+                      text: 'Load more events',
+                      variant: AppButtonVariant.outline,
+                      onPressed: _loadNextPage,
+                      width: 200,
+                    ),
+                  ],
+                ),
               );
             }
 
