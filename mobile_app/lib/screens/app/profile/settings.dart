@@ -21,7 +21,9 @@ import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/models/organization_proposal.dart';
 
 class ProfileSettingsScreen extends StatefulWidget {
-  const ProfileSettingsScreen({super.key});
+  final Future<void> Function(ShareParams params)? shareData;
+
+  const ProfileSettingsScreen({super.key, this.shareData});
 
   @override
   State<ProfileSettingsScreen> createState() => _ProfileSettingsScreenState();
@@ -146,9 +148,15 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       if (!mounted) return;
       Navigator.pop(context); // Dismiss loading dialog
 
-      await SharePlus.instance.share(
-        ShareParams(text: jsonString, subject: 'Campus Motion Data Export'),
+      final shareParams = ShareParams(
+        text: jsonString,
+        subject: 'Campus Motion Data Export',
       );
+      if (widget.shareData != null) {
+        await widget.shareData!(shareParams);
+      } else {
+        await SharePlus.instance.share(shareParams);
+      }
     } catch (e) {
       if (!mounted) return;
       Navigator.pop(context); // Dismiss loading dialog
