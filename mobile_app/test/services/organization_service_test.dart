@@ -141,6 +141,30 @@ void main() {
       final followed = await EventService().getEvents(followedOnly: true);
       expect(followed.map((e) => e.id), [201, 202]);
     });
+
+    test('paginates /events with limit and offset without overlap', () async {
+      final after = DateTime.now().toUtc().toIso8601String();
+      final page1 = await EventService().getEvents(
+        limit: 3,
+        offset: '0',
+        after: after,
+      );
+      final page2 = await EventService().getEvents(
+        limit: 3,
+        offset: '3',
+        after: after,
+      );
+
+      expect(page1.length, 3);
+      expect(page2, isNotEmpty);
+      expect(
+        page1
+            .map((e) => e.id)
+            .toSet()
+            .intersection(page2.map((e) => e.id).toSet()),
+        isEmpty,
+      );
+    });
   });
 
   group('Admin endpoints', () {

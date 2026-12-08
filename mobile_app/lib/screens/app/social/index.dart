@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:mobile_app/config/routes.dart';
+import 'package:mobile_app/screens/app/feed/index.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/loading_state.dart';
@@ -166,7 +167,7 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: MasterContainer(
         scrollable: false,
         padding: EdgeInsets.zero,
@@ -195,11 +196,13 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
 
           // TabBar
           const TabBar(
+            labelPadding: EdgeInsets.symmetric(horizontal: 6),
             indicatorColor: AppColors.primary,
             labelColor: AppColors.primary,
-            unselectedLabelColor: Colors.grey,
-            labelStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            unselectedLabelColor: AppColors.textSecondary,
+            labelStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             tabs: [
+              Tab(text: 'Feed'),
               Tab(text: 'Following'),
               Tab(text: 'Followers'),
               Tab(text: 'Find people'),
@@ -210,6 +213,7 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
           Expanded(
             child: TabBarView(
               children: [
+                const EventsFeedView(),
                 _isLoading
                     ? const Center(
                         child: CircularProgressIndicator(

@@ -1,10 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/models/event.dart';
+import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
 import 'package:mobile_app/widgets/section_header.dart';
+import 'package:mobile_app/widgets/source_badge.dart';
 
-Event _event({String title = 'Campus Fun Run'}) => Event(
+Event _event({
+  String title = 'Campus Fun Run',
+  EventSource source = EventSource.campusMotion,
+  OrganizationSummary? organization,
+  bool isPinned = false,
+  String? location,
+}) => Event(
   id: 42,
   title: title,
   body: '5 km loop around the lake',
@@ -12,6 +20,10 @@ Event _event({String title = 'Campus Fun Run'}) => Event(
   endTime: DateTime(2026, 10, 12, 19, 30),
   participantCount: 12,
   createdAt: DateTime(2026, 10, 1),
+  source: source,
+  organization: organization,
+  isPinned: isPinned,
+  location: location,
 );
 
 Widget _wrap(Widget child) => MaterialApp(
@@ -56,6 +68,63 @@ void main() {
 
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'fullWidth mode renders organization, pin icon, location and Strava badge',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 320,
+                child: EventPreviewCard(
+                  fullWidth: true,
+                  event: _event(
+                    title: 'Sunday Long Run',
+                    source: EventSource.strava,
+                    organization: const OrganizationSummary(
+                      id: 1,
+                      name: 'Lakeside Runners',
+                    ),
+                    isPinned: true,
+                    location: 'Centre Sportif Dorigny',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('Sunday Long Run'), findsOneWidget);
+        expect(find.text('Lakeside Runners'), findsOneWidget);
+        expect(find.text('LR'), findsOneWidget);
+        expect(find.text('via Strava'), findsOneWidget);
+        expect(find.byType(SourceBadge), findsOneWidget);
+        expect(find.byIcon(Icons.push_pin), findsOneWidget);
+        expect(find.text('Centre Sportif Dorigny'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('fullWidth Campus Motion event omits Strava badge and pin', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: EventPreviewCard(fullWidth: true, event: _event()),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Campus Motion'), findsOneWidget);
+      expect(find.byType(SourceBadge), findsNothing);
+      expect(find.byIcon(Icons.push_pin), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('SectionHeader', () {
@@ -67,6 +136,31 @@ void main() {
       );
 
       expect(find.text('Latest News'), findsOneWidget);
+    });
+
+    testWidgets('renders optional trailing widget alongside title', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: SectionHeader(
+                title: 'Upcoming Events',
+                trailing: TextButton(
+                  onPressed: () {},
+                  child: const Text('See all events'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Upcoming Events'), findsOneWidget);
+      expect(find.text('See all events'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }
