@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:mobile_app/config/routes.dart';
-import 'package:mobile_app/screens/app/feed/index.dart';
+import 'package:mobile_app/screens/app/feed/events_feed_view.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/loading_state.dart';

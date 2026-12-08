@@ -980,6 +980,9 @@ class MockDataService {
         }
       }
       events.sort((a, b) {
+        final aPinned = a['is_pinned'] == true;
+        final bPinned = b['is_pinned'] == true;
+        if (aPinned != bPinned) return aPinned ? -1 : 1;
         final aStart = DateTime.tryParse(a['start_time'] as String? ?? '');
         final bStart = DateTime.tryParse(b['start_time'] as String? ?? '');
         if (aStart != null && bStart != null) {

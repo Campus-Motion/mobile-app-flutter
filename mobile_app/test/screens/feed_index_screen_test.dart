@@ -1,12 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/screens/app/events/details.dart';
+import 'package:mobile_app/screens/app/feed/events_feed_view.dart';
 import 'package:mobile_app/screens/app/feed/index.dart';
 import 'package:mobile_app/screens/app/home/index.dart';
 import 'package:mobile_app/screens/app/social/index.dart';
@@ -14,7 +17,9 @@ import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
+import 'package:mobile_app/widgets/loading_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
+import 'package:mobile_app/widgets/screen_header.dart';
 import 'package:mobile_app/widgets/source_badge.dart';
 
 void main() {
@@ -46,10 +51,24 @@ void main() {
   }
 
   group('formatFeedDayLabel', () {
-    test('returns Today, Tomorrow, and formatted intl dates', () {
+    test('returns Today, Tomorrow, and formatted intl dates including DST', () {
       final now = DateTime(2026, 6, 15, 10, 0);
       expect(formatFeedDayLabel(DateTime(2026, 6, 15, 18, 0), now), 'Today');
       expect(formatFeedDayLabel(DateTime(2026, 6, 16, 9, 0), now), 'Tomorrow');
+      expect(
+        formatFeedDayLabel(
+          DateTime(2026, 3, 30, 8, 0),
+          DateTime(2026, 3, 29, 10, 0),
+        ),
+        'Tomorrow',
+      );
+      expect(
+        formatFeedDayLabel(
+          DateTime(2026, 4, 1, 8, 0),
+          DateTime(2026, 3, 31, 22, 0),
+        ),
+        'Tomorrow',
+      );
       expect(
         formatFeedDayLabel(DateTime(2026, 6, 19, 14, 0), now),
         DateFormat('EEEE, MMM d').format(DateTime(2026, 6, 19)),
@@ -193,6 +212,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(MasterContainer), findsOneWidget);
+        expect(find.byType(ScreenHeader), findsOneWidget);
         expect(find.text('Past Run Excluded'), findsNothing);
         expect(find.text('Pinned'), findsOneWidget);
         expect(find.text('Today'), findsOneWidget);
@@ -255,8 +275,17 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Initial page loads 3 events out of the 7 upcoming mock events.
+        // Initial page loads 3 events with the pinned event already on page 1.
         expect(find.byType(EventPreviewCard), findsNWidgets(3));
+        expect(find.text('Sunday Long Run'), findsOneWidget);
+        expect(
+          tester
+              .widgetList<EventPreviewCard>(find.byType(EventPreviewCard))
+              .first
+              .event
+              .isPinned,
+          isTrue,
+        );
 
         // Scroll to trigger next pages.
         await tester.drag(find.byType(ListView), const Offset(0, -600));
@@ -371,5 +400,130 @@ void main() {
       expect(find.byType(EventsFeedView), findsOneWidget);
       expect(find.text('Sunday Long Run'), findsOneWidget);
     });
+
+    testWidgets(
+      'failed refresh keeps the previous pagination threshold and clears superseded load-more state',
+      (tester) async {
+        usePhoneViewport(tester);
+        ApiService.mockMode = false;
+
+        final t0 = DateTime(2026, 6, 15, 10, 0);
+        var currentNow = t0;
+        final recordedAfterByOffset = <String, List<String?>>{};
+        Completer<http.Response>? firstPage2Completer;
+        var failNextRefresh = false;
+        var page2Calls = 0;
+
+        Map<String, dynamic> eventJson(int id, String title, DateTime start) =>
+            {
+              'id': id,
+              'title': title,
+              'body': 'Event body',
+              'start_time': start.toUtc().toIso8601String(),
+              'end_time': start
+                  .add(const Duration(hours: 1))
+                  .toUtc()
+                  .toIso8601String(),
+              'participant_count': 3,
+              'created_at': t0.toUtc().toIso8601String(),
+            };
+
+        final client = MockClient((request) async {
+          if (request.url.path != '/events') {
+            return http.Response('{}', 404);
+          }
+          final offset = request.url.queryParameters['offset'] ?? '0';
+          final after = request.url.queryParameters['after'];
+          recordedAfterByOffset.putIfAbsent(offset, () => []).add(after);
+
+          if (offset == '0') {
+            if (failNextRefresh) {
+              failNextRefresh = false;
+              return http.Response('{"message":"Unavailable"}', 400);
+            }
+            return http.Response(
+              json.encode({
+                'data': [
+                  eventJson(1, 'Event A', DateTime(2026, 6, 15, 11, 0)),
+                  eventJson(2, 'Event B', DateTime(2026, 6, 15, 12, 0)),
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+
+          page2Calls++;
+          if (page2Calls == 1) {
+            firstPage2Completer = Completer<http.Response>();
+            return firstPage2Completer!.future;
+          }
+          return http.Response(
+            json.encode({
+              'data': [eventJson(3, 'Event C', DateTime(2026, 6, 15, 13, 0))],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+
+        await http.runWithClient(() async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: FeedIndexScreen(pageSize: 2, nowProvider: () => currentNow),
+              onGenerateRoute: AppRoutes.generateRoute,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Event A'), findsOneWidget);
+          expect(find.text('Event B'), findsOneWidget);
+
+          // Trigger page 2 and keep it in flight.
+          await tester.drag(find.byType(ListView), const Offset(0, -600));
+          await tester.pump();
+          expect(page2Calls, 1);
+          expect(find.byType(LoadingState), findsOneWidget);
+
+          // Start a refresh at a later timestamp that fails while page 2 is pending.
+          currentNow = t0.add(const Duration(minutes: 5));
+          failNextRefresh = true;
+          final refreshIndicator = tester.widget<RefreshIndicator>(
+            find.byType(RefreshIndicator),
+          );
+          await refreshIndicator.onRefresh();
+          await tester.pumpAndSettle();
+
+          // Complete the superseded page 2 response late; it must be ignored.
+          firstPage2Completer!.complete(
+            http.Response(
+              json.encode({
+                'data': [
+                  eventJson(99, 'Stale Event', DateTime(2026, 6, 15, 14, 0)),
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Footer spinner is cleared, stale event ignored, and pagination resumes
+          // using the original t0 threshold instead of the failed refresh time.
+          expect(find.byType(LoadingState), findsNothing);
+          expect(find.text('Stale Event'), findsNothing);
+          expect(find.text('Event A'), findsOneWidget);
+
+          await tester.drag(find.byType(ListView), const Offset(0, -600));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Event C'), findsOneWidget);
+          expect(
+            recordedAfterByOffset['2']?.last,
+            t0.toUtc().toIso8601String(),
+          );
+        }, () => client);
+      },
+    );
   });
 }

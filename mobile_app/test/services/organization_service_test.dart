@@ -139,10 +139,10 @@ void main() {
       expect(byOrganization.map((e) => e.id), [203, 204]);
 
       final followed = await EventService().getEvents(followedOnly: true);
-      expect(followed.map((e) => e.id), [201, 202]);
+      expect(followed.map((e) => e.id), [202, 201]);
     });
 
-    test('paginates /events with limit and offset without overlap', () async {
+    test('paginates /events with pinned events first and no overlap', () async {
       final after = DateTime.now().toUtc().toIso8601String();
       final page1 = await EventService().getEvents(
         limit: 3,
@@ -156,6 +156,8 @@ void main() {
       );
 
       expect(page1.length, 3);
+      expect(page1.first.id, 202);
+      expect(page1.first.isPinned, isTrue);
       expect(page2, isNotEmpty);
       expect(
         page1
