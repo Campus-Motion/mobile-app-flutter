@@ -1024,7 +1024,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                             }
                           },
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
+                            backgroundColor: AppColors.primaryDark,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -1061,7 +1061,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
         onRefresh: _loadAllData,
         floatingActionButton: _tabController.index == 0
             ? FloatingActionButton(
-                backgroundColor: AppColors.primary,
+                backgroundColor: AppColors.primaryDark,
                 onPressed: _showLogActivityDialog,
                 child: const Icon(Icons.add, color: Colors.white),
               )
@@ -1841,7 +1841,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                       onPressed: () =>
                           isPast ? _openEventDetails(id) : _joinEvent(id),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
+                        backgroundColor: AppColors.primaryDark,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),

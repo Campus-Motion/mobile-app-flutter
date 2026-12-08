@@ -18,10 +18,10 @@ Every colour comes from `AppColors` (`mobile_app/lib/constants/colors.dart`). Wr
 
 | Group | Tokens | Use for |
 |---|---|---|
-| Brand | `primary` (#DE7356), `primaryLight`, `primaryDark` | Primary buttons, active tab, links, highlighted figures. `primaryLight` for tinted backgrounds, `primaryDark` for pressed states. |
+| Brand | `primary` (#DE7356), `primaryLight`, `primaryDark` (#B54A2E) | `primary` for brand accents, icons and illustrations; `primaryLight` for tinted backgrounds; `primaryDark` for primary buttons with white text, outline buttons, active tab labels and links (meets WCAG AA 4.5:1 on white and `primaryLight`). |
 | Surfaces | `background`, `cardBackground`, `surfaceLight`, `divider` | Screen background, cards, subtle panels and input fills, separators. |
-| Text | `textPrimary`, `textSecondary`, `textMuted` | Body and titles, supporting text, hints and timestamps. |
-| Status | `success`, `warning`, `error`, `info` | Feedback only: confirmations, warnings, errors, neutral notices. Never decoration. |
+| Text | `textPrimary`, `textSecondary`, `textMuted` (#757575) | Body and titles, supporting text, hints and timestamps (all reach at least 4.5:1 on white). |
+| Status | `success`, `warning`, `error` (#D32F2F), `info` | Feedback only: confirmations, warnings, errors (`error` reaches 4.5:1 with white text for danger buttons), neutral notices. Never decoration. |
 | Activities | `activityRun`, `activityWalk`, `activityCycle`, `activityHike`, `activitySwim`, `activityDefault` | Sport icons and accents. Canonical order, short labels (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`), icons and colours come from `ActivityType` (`lib/models/activity_type.dart` and `lib/constants/activity_types.dart`), or `ActivityCard.getActivityColor` / `getActivityIcon`, never a new switch. |
 | Shadow | `shadow` | The one card shadow (8% black). |
 
@@ -100,7 +100,7 @@ Every screen that loads data shows four states: loading (spinner in `primary`), 
 ## Accessibility floor
 
 - Tap targets at least 48 by 48.
-- Text contrast at least 4.5:1 against its background. `textMuted` is for secondary hints, not essential information.
+- Text contrast at least 4.5:1 against its background. Use `primaryDark` (not `primary`) for text on light backgrounds and for buttons with white text; `textMuted` is darkened to `#757575` so secondary hints and inactive tab labels also reach 4.5:1.
 - Never rely on colour alone: the public or private badge pairs its colour with an icon, and errors pair red with text.
 - Icon-only buttons get a `tooltip` or `Semantics` label.
 - Layouts must survive long names, large system font sizes and a 320 px wide screen without overflow.

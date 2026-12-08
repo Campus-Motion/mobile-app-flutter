@@ -20,9 +20,8 @@ class WelcomeScreen extends StatelessWidget {
           onPressed: () => Navigator.pushNamed(context, AppRoutes.signup),
           style: TextButton.styleFrom(
             minimumSize: const Size(300, 50),
-            backgroundColor: AppColors.primary,
-            foregroundColor:
-                Colors.white, // Setting text color to white for better contrast
+            backgroundColor: AppColors.primaryDark,
+            foregroundColor: AppColors.background,
           ),
           child: const Text('Sign Up'),
         ),
@@ -31,9 +30,9 @@ class WelcomeScreen extends StatelessWidget {
           onPressed: () => Navigator.pushNamed(context, AppRoutes.signin),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(300, 50),
-            backgroundColor: Colors.white,
-            foregroundColor: AppColors.primary,
-            side: const BorderSide(color: AppColors.primary),
+            backgroundColor: AppColors.background,
+            foregroundColor: AppColors.primaryDark,
+            side: const BorderSide(color: AppColors.primaryDark),
           ),
           child: const Text('Sign In'),
         ),
