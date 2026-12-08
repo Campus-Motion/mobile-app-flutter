@@ -9,17 +9,30 @@ plugins {
 
 val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties()
-if (keystorePropertiesFile.exists()) {
-    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
-}
+val keystoreLoadError: String? =
+    if (keystorePropertiesFile.exists()) {
+        try {
+            keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+            null
+        } catch (e: Exception) {
+            "Failed to read android/key.properties (${e.message ?: e.javaClass.simpleName}). " +
+                "Check file permissions and escape backslashes (for example use forward slashes on Windows)."
+        }
+    } else {
+        null
+    }
 
 val requiredKeystoreKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
 val missingKeystoreKeys = requiredKeystoreKeys.filter {
     keystoreProperties.getProperty(it).isNullOrBlank()
 }
 val resolvedStoreFile =
-    keystoreProperties.getProperty("storeFile")?.trim()?.takeIf { it.isNotEmpty() }?.let {
-        rootProject.file(it)
+    if (keystoreLoadError == null) {
+        keystoreProperties.getProperty("storeFile")?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            rootProject.file(it)
+        }
+    } else {
+        null
     }
 
 val releaseSigningError: String? =
@@ -27,11 +40,12 @@ val releaseSigningError: String? =
         !keystorePropertiesFile.exists() ->
             "Missing android/key.properties. Android release builds require a release keystore. " +
                 "See docs/GETTING_STARTED.md for setup instructions."
+        keystoreLoadError != null -> keystoreLoadError
         missingKeystoreKeys.isNotEmpty() ->
             "android/key.properties is missing required keys: ${missingKeystoreKeys.joinToString(", ")}. " +
                 "See docs/GETTING_STARTED.md for setup instructions."
-        resolvedStoreFile == null || !resolvedStoreFile.exists() ->
-            "Release keystore not found at ${resolvedStoreFile?.path ?: "<unset>"}. " +
+        resolvedStoreFile == null || !resolvedStoreFile.isFile ->
+            "Release keystore file not found at ${resolvedStoreFile?.path ?: "<unset>"}. " +
                 "Check storeFile in android/key.properties."
         else -> null
     }

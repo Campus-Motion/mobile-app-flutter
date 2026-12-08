@@ -234,7 +234,7 @@ keytool -genkey -v -keystore "$env:USERPROFILE\campus-motion-upload-keystore.jks
   -keyalg RSA -keysize 2048 -validity 10000 -alias upload
 ```
 
-Use strong, unique passwords for both the keystore and the key.
+Use a strong, unique password. Java 17's `keytool` creates a PKCS12 keystore by default (even with a `.jks` filename), which uses the same password for both the keystore (`storePassword`) and the key (`keyPassword`).
 
 ### Where the team stores it
 
@@ -248,7 +248,7 @@ Create `mobile_app/android/key.properties` locally (do not commit it):
 
 ```properties
 storePassword=<keystore-password>
-keyPassword=<key-password>
+keyPassword=<same-keystore-password>
 keyAlias=upload
 storeFile=/absolute/path/to/campus-motion-upload-keystore.jks
 ```
@@ -263,11 +263,12 @@ From `mobile_app/`:
 flutter build appbundle --release
 ```
 
-To verify that release artifacts are signed with the release certificate (and not the debug key), build a release APK and inspect it with `apksigner` from the Android SDK build-tools:
+To verify that release artifacts are signed with the expected release certificate (and not the debug key or another keystore), build a release APK and compare its SHA-256 fingerprint against the keystore:
 
 ```bash
 flutter build apk --release
 apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+keytool -list -v -keystore /path/to/campus-motion-upload-keystore.jks -alias upload
 ```
 
-Confirm that the printed signer certificate matches your release keystore's distinguished name (not `CN=Android Debug`).
+Confirm that `Signer #1 certificate SHA-256 digest` from `apksigner` matches the `SHA256:` fingerprint from `keytool` (ignoring case and colons).
