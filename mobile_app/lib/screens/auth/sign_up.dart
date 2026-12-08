@@ -148,9 +148,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
   InputDecoration _customInputDecoration(String hint, IconData icon) {
     return InputDecoration(
       hintText: hint,
-      prefixIcon: Icon(icon, color: Colors.grey),
+      prefixIcon: Icon(icon, color: AppColors.textSecondary),
       filled: true,
-      fillColor: Colors.grey.shade100,
+      fillColor: AppColors.surfaceLight,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12.0),
         borderSide: BorderSide.none,
@@ -166,10 +166,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
   @override
   Widget build(BuildContext context) {
     const legalLinkStyle = TextStyle(
-      color: AppColors.primary,
+      color: AppColors.primaryDark,
       fontWeight: FontWeight.bold,
       decoration: TextDecoration.underline,
-      decorationColor: AppColors.primary,
+      decorationColor: AppColors.primaryDark,
     );
 
     return MasterContainer(
@@ -200,7 +200,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         const SizedBox(height: 8),
         const Text(
           'Join Campus Motion today',
-          style: TextStyle(fontSize: 16, color: Colors.grey),
+          style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 40),
 
@@ -223,16 +223,19 @@ class _SignUpScreenState extends State<SignUpScreen> {
           obscureText: !_isPasswordVisible,
           decoration: InputDecoration(
             hintText: 'Password',
-            prefixIcon: const Icon(Icons.lock_outline, color: Colors.grey),
+            prefixIcon: const Icon(
+              Icons.lock_outline,
+              color: AppColors.textSecondary,
+            ),
             suffixIcon: IconButton(
               icon: Icon(
                 _isPasswordVisible ? Icons.visibility_off : Icons.visibility,
-                color: Colors.grey,
+                color: AppColors.textSecondary,
               ),
               onPressed: _togglePasswordVisibility,
             ),
             filled: true,
-            fillColor: Colors.grey.shade100,
+            fillColor: AppColors.surfaceLight,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12.0),
               borderSide: BorderSide.none,
@@ -258,18 +261,21 @@ class _SignUpScreenState extends State<SignUpScreen> {
           obscureText: !_isConfirmPasswordVisible,
           decoration: InputDecoration(
             hintText: 'Confirm Password',
-            prefixIcon: const Icon(Icons.lock_outline, color: Colors.grey),
+            prefixIcon: const Icon(
+              Icons.lock_outline,
+              color: AppColors.textSecondary,
+            ),
             suffixIcon: IconButton(
               icon: Icon(
                 _isConfirmPasswordVisible
                     ? Icons.visibility_off
                     : Icons.visibility,
-                color: Colors.grey,
+                color: AppColors.textSecondary,
               ),
               onPressed: _toggleConfirmPasswordVisibility,
             ),
             filled: true,
-            fillColor: Colors.grey.shade100,
+            fillColor: AppColors.surfaceLight,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12.0),
               borderSide: BorderSide.none,
@@ -293,7 +299,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
           children: [
             Checkbox(
               value: _acceptedTerms,
-              activeColor: AppColors.primary,
+              activeColor: AppColors.primaryDark,
               semanticLabel: 'Accept Terms of Service and Privacy Policy',
               onChanged: _isSubmitting
                   ? null
@@ -345,7 +351,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
           children: [
             const Text(
               "Already have an account? ",
-              style: TextStyle(color: Colors.grey, fontSize: 15),
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 15),
             ),
             GestureDetector(
               onTap: () => Navigator.pop(context),
@@ -354,7 +360,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.primary,
+                  color: AppColors.primaryDark,
                 ),
               ),
             ),

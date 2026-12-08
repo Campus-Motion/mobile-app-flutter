@@ -110,7 +110,7 @@ class LegalDocumentDialog extends StatelessWidget {
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
+                              color: AppColors.primaryDark,
                             ),
                           ),
                         ),
