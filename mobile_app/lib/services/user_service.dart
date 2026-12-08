@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:mobile_app/services/activity_draft_service.dart';
 import 'api_service.dart';
 import 'error_messages.dart';
 import '../models/user.dart';
@@ -79,6 +80,7 @@ class UserService {
     if (response.statusCode != 200) {
       throw Exception('Failed to request account deletion');
     }
+    await ActivityDraftService().clearAll(throwOnError: true);
   }
 
   Future<UserPreferences> getPreferences() async {

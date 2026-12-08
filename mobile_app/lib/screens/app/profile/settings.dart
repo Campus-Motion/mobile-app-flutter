@@ -8,7 +8,10 @@ import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/user_service.dart';
+import 'package:mobile_app/services/activity_draft_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
+import 'package:mobile_app/services/api_service.dart';
+import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/privacy_policy_dialog.dart';
 import 'package:mobile_app/widgets/screen_header.dart';
 import 'package:mobile_app/services/organization_service.dart';
@@ -27,6 +30,7 @@ class ProfileSettingsScreen extends StatefulWidget {
 class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   final UserService _userService = UserService();
   UserPreferences? _preferences;
+  String? _preferencesError;
   bool _isLoading = true;
 
   @override
@@ -36,29 +40,36 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   }
 
   Future<void> _loadPreferences() async {
+    if (!_isLoading) {
+      setState(() {
+        _isLoading = true;
+        _preferencesError = null;
+      });
+    }
     try {
       final prefs = await _userService.getPreferences();
       if (!mounted) return;
       setState(() {
         _preferences = prefs;
+        _preferencesError = null;
         _isLoading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _preferences = UserPreferences.empty();
+        _preferences = null;
+        _preferencesError = friendlyErrorMessage(
+          e,
+          action: 'Could not load your preferences',
+        );
         _isLoading = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Failed to load preferences. Using defaults.'),
-        ),
-      );
     }
   }
 
   Future<void> _updatePref(UserPreferences newPrefs) async {
     final oldPrefs = _preferences;
+    if (oldPrefs == null) return;
     setState(() => _preferences = newPrefs);
     try {
       await _userService.updatePreferences(newPrefs);
@@ -97,6 +108,12 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         health = null;
       }
 
+      // Capture local workout records before fetching remote activities so an
+      // in-flight queue sync cannot move an item between the two snapshots.
+      final localWorkoutData = await ActivityDraftService().exportLocalData(
+        userId: user.id,
+      );
+
       final results = await Future.wait<Object>([
         ActivityService().exportActivities(),
         OrganizationService().getFollowedOrganizations(),
@@ -113,6 +130,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         'preferences': prefs.toJson(),
         'health_data': health?.toJson(),
         'activities': activitiesJson,
+        'workout_draft': localWorkoutData['workout_draft'],
+        'pending_activities': localWorkoutData['pending_activities'],
         'followed_organizations': [
           for (final organization in followedOrganizations)
             organization.toJson(),
@@ -236,23 +255,47 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       );
 
       try {
-        await _userService.deleteMe();
+        bool localErasureFailed = false;
+        try {
+          await _userService.deleteMe();
+        } on LocalDataErasureException {
+          localErasureFailed = true;
+        }
         await AuthService().logout();
 
         if (!mounted) return;
         Navigator.pop(context); // Dismiss loading dialog
+        final messenger = ScaffoldMessenger.of(context);
         Navigator.pushNamedAndRemoveUntil(
           context,
           AppRoutes.login,
           (route) => false,
         );
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Your account and all associated data have been permanently deleted.',
+        if (localErasureFailed) {
+          messenger.showSnackBar(
+            SnackBar(
+              content: const Text(
+                'Your account was deleted, but local workout drafts could not be cleared from this device.',
+              ),
+              action: SnackBarAction(
+                label: 'Retry',
+                onPressed: () {
+                  if (!ApiService().isAuthenticated) {
+                    ActivityDraftService().retryPendingErasure();
+                  }
+                },
+              ),
             ),
-          ),
-        );
+          );
+        } else {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Your account and all associated data have been permanently deleted.',
+              ),
+            ),
+          );
+        }
       } catch (e) {
         if (!mounted) return;
         Navigator.pop(context); // Dismiss loading dialog
@@ -301,7 +344,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               child: CircularProgressIndicator(color: AppColors.primary),
             ),
           )
-        else if (_preferences != null) ...[
+        else ...[
           // Account Section
           _buildSectionHeader('Account'),
           _buildListTile(
@@ -312,94 +355,107 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
           // Sport Preferences Section
           _buildSectionHeader('Sport Preferences'),
-          SwitchListTile(
-            title: const Text('Open to Group Activities'),
-            value: _preferences!.openToGroups,
-            activeThumbColor: AppColors.primary,
-            onChanged: (val) =>
-                _updatePref(_preferences!.copyWith(openToGroups: val)),
-          ),
-          SwitchListTile(
-            title: const Text('Open to New Sports'),
-            value: _preferences!.openToNewSports,
-            activeThumbColor: AppColors.primary,
-            onChanged: (val) =>
-                _updatePref(_preferences!.copyWith(openToNewSports: val)),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16.0,
-              vertical: 8.0,
+          if (_preferences != null) ...[
+            SwitchListTile(
+              title: const Text('Open to Group Activities'),
+              value: _preferences!.openToGroups,
+              activeThumbColor: AppColors.primary,
+              onChanged: (val) =>
+                  _updatePref(_preferences!.copyWith(openToGroups: val)),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Max Distance: ${_preferences!.maxDistanceKm.toStringAsFixed(1)} km',
-                  style: const TextStyle(fontSize: 16),
-                ),
-                Slider(
-                  value: _preferences!.maxDistanceKm,
-                  min: 1.0,
-                  max: 100.0,
-                  activeColor: AppColors.primary,
-                  onChanged: (val) {
-                    setState(() {
-                      _preferences = _preferences!.copyWith(maxDistanceKm: val);
-                    });
-                  },
-                  onChangeEnd: (val) {
-                    _updatePref(_preferences!.copyWith(maxDistanceKm: val));
-                  },
-                ),
-              ],
+            SwitchListTile(
+              title: const Text('Open to New Sports'),
+              value: _preferences!.openToNewSports,
+              activeThumbColor: AppColors.primary,
+              onChanged: (val) =>
+                  _updatePref(_preferences!.copyWith(openToNewSports: val)),
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16.0,
+                vertical: 8.0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Max Distance: ${_preferences!.maxDistanceKm.toStringAsFixed(1)} km',
+                    style: const TextStyle(fontSize: 16),
+                  ),
+                  Slider(
+                    value: _preferences!.maxDistanceKm,
+                    min: 1.0,
+                    max: 100.0,
+                    activeColor: AppColors.primary,
+                    onChanged: (val) {
+                      setState(() {
+                        _preferences = _preferences!.copyWith(
+                          maxDistanceKm: val,
+                        );
+                      });
+                    },
+                    onChangeEnd: (val) {
+                      _updatePref(_preferences!.copyWith(maxDistanceKm: val));
+                    },
+                  ),
+                ],
+              ),
+            ),
 
-          // Activity Goal
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16.0,
-              vertical: 8.0,
+            // Activity Goal
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16.0,
+                vertical: 8.0,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Primary Goal', style: TextStyle(fontSize: 16)),
+                  DropdownButton<String>(
+                    value: _preferences!.goal,
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'stay_active',
+                        child: Text('Stay Active'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'lose_weight',
+                        child: Text('Lose Weight'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'build_muscle',
+                        child: Text('Build Muscle'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'improve_endurance',
+                        child: Text('Improve Endurance'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'compete',
+                        child: Text('Compete'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'have_fun',
+                        child: Text('Have Fun'),
+                      ),
+                    ],
+                    onChanged: (val) {
+                      if (val != null) {
+                        _updatePref(_preferences!.copyWith(goal: val));
+                      }
+                    },
+                  ),
+                ],
+              ),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Primary Goal', style: TextStyle(fontSize: 16)),
-                DropdownButton<String>(
-                  value: _preferences!.goal,
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'stay_active',
-                      child: Text('Stay Active'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'lose_weight',
-                      child: Text('Lose Weight'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'build_muscle',
-                      child: Text('Build Muscle'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'improve_endurance',
-                      child: Text('Improve Endurance'),
-                    ),
-                    DropdownMenuItem(value: 'compete', child: Text('Compete')),
-                    DropdownMenuItem(
-                      value: 'have_fun',
-                      child: Text('Have Fun'),
-                    ),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) {
-                      _updatePref(_preferences!.copyWith(goal: val));
-                    }
-                  },
-                ),
-              ],
+          ] else
+            ErrorState(
+              message:
+                  _preferencesError ??
+                  'Could not load your preferences. Please try again.',
+              onRetry: _loadPreferences,
             ),
-          ),
 
           // Privacy & Data Section
           _buildSectionHeader('Privacy & Data'),

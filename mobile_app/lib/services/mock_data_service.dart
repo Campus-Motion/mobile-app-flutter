@@ -1,7 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import '../models/activity.dart';
+import '../models/activity_type.dart';
 import '../models/health.dart';
+import '../models/waypoint.dart';
+import 'activity_service.dart' show DisciplineSummary;
 import 'fit_decoder.dart';
 import 'mock_organization_store.dart';
 
@@ -349,6 +353,20 @@ class MockDataService {
 
   late final List<Map<String, dynamic>> _mockActivities =
       _buildInitialActivities();
+  int _lastAllocatedActivityId = 208;
+
+  int _allocateActivityId() {
+    int maxId = _lastAllocatedActivityId;
+    for (final activity in _mockActivities) {
+      final id = activity['id'] as int? ?? 0;
+      if (id > maxId) maxId = id;
+    }
+    for (final id in _mockWaypoints.keys) {
+      if (id > maxId) maxId = id;
+    }
+    _lastAllocatedActivityId = maxId + 1;
+    return _lastAllocatedActivityId;
+  }
 
   // Default fallback Mock Waypoints (Run 1)
   final List<Map<String, dynamic>> _defaultMockWaypoints = [
@@ -921,6 +939,14 @@ class MockDataService {
       );
     }
 
+    if (cleanPath == '/users/me/activities') {
+      return _handleGetMyActivities(uri);
+    }
+
+    if (cleanPath == '/users/me/activities/stats') {
+      return _handleGetMyActivityStats(uri);
+    }
+
     if (cleanPath == '/health') {
       if (_mockHealth == null) {
         return http.Response(
@@ -1230,7 +1256,8 @@ class MockDataService {
         }
       }
 
-      final newId = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final newId = _allocateActivityId();
+      final nowIso = DateTime.now().toUtc().toIso8601String();
       final newActivity = {
         'id': newId,
         'title': data['title'] ?? 'Recorded Activity',
@@ -1242,7 +1269,9 @@ class MockDataService {
             : 30.0,
         'distance_km': ?parsedDistanceKm,
         'body': data['body'] ?? '',
-        'created_at': DateTime.now().toIso8601String(),
+        'created_at': nowIso,
+        'started_at': nowIso,
+        'source': 'manual',
       };
       _mockActivities.insert(0, newActivity);
       return http.Response(
@@ -1511,6 +1540,7 @@ class MockDataService {
     if (singleActivityMatch != null) {
       final activityId = int.parse(singleActivityMatch.group(1)!);
       _mockActivities.removeWhere((a) => a['id'] == activityId);
+      _mockWaypoints.remove(activityId);
       return http.Response(
         json.encode({'message': 'Activity deleted'}),
         200,
@@ -1737,8 +1767,265 @@ class MockDataService {
     _lastRegistrationRequest = null;
   }
 
+  static DateTime _activityEffectiveDateUtc(Map<String, dynamic> activity) {
+    final raw =
+        (activity['started_at'] as String?) ??
+        (activity['created_at'] as String?);
+    return (raw != null ? DateTime.tryParse(raw) : null)?.toUtc() ??
+        DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+  }
+
+  static String _encodeActivityCursor(Map<String, dynamic> activity) {
+    final dateIso = _activityEffectiveDateUtc(activity).toIso8601String();
+    final id = activity['id'] as int? ?? 0;
+    return base64Url.encode(utf8.encode('$dateIso|$id'));
+  }
+
+  static (DateTime, int)? _decodeActivityCursor(String cursor) {
+    try {
+      final raw = utf8.decode(base64Url.decode(cursor));
+      final sep = raw.lastIndexOf('|');
+      if (sep <= 0 || sep >= raw.length - 1) return null;
+      final dt = DateTime.tryParse(raw.substring(0, sep))?.toUtc();
+      final id = int.tryParse(raw.substring(sep + 1));
+      if (dt == null || id == null) return null;
+      return (dt, id);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  http.Response _handleGetMyActivities(Uri uri) {
+    int effectiveLimit = 20;
+    final limitParam = uri.queryParameters['limit'];
+    if (limitParam != null) {
+      final parsed = int.tryParse(limitParam);
+      if (parsed == null || parsed < 1) {
+        return http.Response(
+          json.encode({'message': 'Invalid limit parameter'}),
+          400,
+          headers: _jsonHeaders,
+        );
+      }
+      effectiveLimit = parsed > 100 ? 100 : parsed;
+    }
+
+    bool? publicFilter;
+    final publicParam = uri.queryParameters['public'];
+    if (publicParam != null) {
+      final lower = publicParam.toLowerCase();
+      if (lower == 'true') {
+        publicFilter = true;
+      } else if (lower == 'false') {
+        publicFilter = false;
+      } else {
+        return http.Response(
+          json.encode({'message': 'Invalid public parameter'}),
+          400,
+          headers: _jsonHeaders,
+        );
+      }
+    }
+
+    DateTime? afterUtc;
+    final afterParam = uri.queryParameters['after'];
+    if (afterParam != null && afterParam.isNotEmpty) {
+      afterUtc = DateTime.tryParse(afterParam)?.toUtc();
+      if (afterUtc == null) {
+        return http.Response(
+          json.encode({'message': 'Invalid after parameter'}),
+          400,
+          headers: _jsonHeaders,
+        );
+      }
+    }
+
+    DateTime? beforeUtc;
+    final beforeParam = uri.queryParameters['before'];
+    if (beforeParam != null && beforeParam.isNotEmpty) {
+      beforeUtc = DateTime.tryParse(beforeParam)?.toUtc();
+      if (beforeUtc == null) {
+        return http.Response(
+          json.encode({'message': 'Invalid before parameter'}),
+          400,
+          headers: _jsonHeaders,
+        );
+      }
+    }
+
+    (DateTime, int)? cursorTuple;
+    final cursorParam = uri.queryParameters['cursor'];
+    if (cursorParam != null && cursorParam.isNotEmpty) {
+      cursorTuple = _decodeActivityCursor(cursorParam);
+      if (cursorTuple == null) {
+        return http.Response(
+          json.encode({'message': 'Invalid cursor parameter'}),
+          400,
+          headers: _jsonHeaders,
+        );
+      }
+    }
+
+    final typeParam = uri.queryParameters['type']?.toLowerCase().trim();
+    final currentUserId = _mockUser['id'];
+
+    final matching =
+        _mockActivities.where((activity) {
+          if (activity['user_id'] != currentUserId) return false;
+          if (typeParam != null && typeParam.isNotEmpty) {
+            final rowType = (activity['type'] as String? ?? '')
+                .toLowerCase()
+                .trim();
+            if (rowType != typeParam) return false;
+          }
+          if (publicFilter != null &&
+              (activity['is_public'] as bool? ?? false) != publicFilter) {
+            return false;
+          }
+          final rowDate = _activityEffectiveDateUtc(activity);
+          if (afterUtc != null && rowDate.isBefore(afterUtc)) return false;
+          if (beforeUtc != null && rowDate.isAfter(beforeUtc)) return false;
+          if (cursorTuple != null) {
+            final (cursorDate, cursorId) = cursorTuple;
+            final rowId = activity['id'] as int? ?? 0;
+            final strictlyBefore =
+                rowDate.isBefore(cursorDate) ||
+                (rowDate.isAtSameMomentAs(cursorDate) && rowId < cursorId);
+            if (!strictlyBefore) return false;
+          }
+          return true;
+        }).toList()..sort((a, b) {
+          final dateCmp = _activityEffectiveDateUtc(
+            b,
+          ).compareTo(_activityEffectiveDateUtc(a));
+          if (dateCmp != 0) return dateCmp;
+          return (b['id'] as int? ?? 0).compareTo(a['id'] as int? ?? 0);
+        });
+
+    final hasMore = matching.length > effectiveLimit;
+    final pageItems = hasMore ? matching.sublist(0, effectiveLimit) : matching;
+    final nextCursor = hasMore && pageItems.isNotEmpty
+        ? _encodeActivityCursor(pageItems.last)
+        : null;
+
+    return http.Response(
+      json.encode({
+        'data': pageItems,
+        'meta': {
+          'limit': effectiveLimit,
+          'has_more': hasMore,
+          'next_cursor': nextCursor,
+        },
+      }),
+      200,
+      headers: _jsonHeaders,
+    );
+  }
+
+  Map<String, dynamic> _computeStatsBucket(
+    List<Map<String, dynamic>> rows, {
+    String? sportFilter,
+  }) {
+    final activities = rows.map(Activity.fromJson).toList();
+    final waypointsById = <int, List<Waypoint>>{
+      for (final act in activities)
+        if (_mockWaypoints[act.id] != null)
+          act.id: _mockWaypoints[act.id]!.map(Waypoint.fromJson).toList(),
+    };
+    return DisciplineSummary.fromActivities(
+      activities,
+      waypointsById,
+      sport: sportFilter,
+      includeTracks: false,
+    ).toStatsJson();
+  }
+
+  http.Response _handleGetMyActivityStats(Uri uri) {
+    DateTime? afterUtc;
+    final afterParam = uri.queryParameters['after'];
+    if (afterParam != null && afterParam.isNotEmpty) {
+      afterUtc = DateTime.tryParse(afterParam)?.toUtc();
+      if (afterUtc == null) {
+        return http.Response(
+          json.encode({'message': 'Invalid after parameter'}),
+          400,
+          headers: _jsonHeaders,
+        );
+      }
+    }
+
+    DateTime? beforeUtc;
+    final beforeParam = uri.queryParameters['before'];
+    if (beforeParam != null && beforeParam.isNotEmpty) {
+      beforeUtc = DateTime.tryParse(beforeParam)?.toUtc();
+      if (beforeUtc == null) {
+        return http.Response(
+          json.encode({'message': 'Invalid before parameter'}),
+          400,
+          headers: _jsonHeaders,
+        );
+      }
+    }
+
+    final groupBy = uri.queryParameters['group_by']?.trim().toLowerCase();
+    if (groupBy != null && groupBy.isNotEmpty && groupBy != 'type') {
+      return http.Response(
+        json.encode({'message': 'Invalid group_by parameter'}),
+        400,
+        headers: _jsonHeaders,
+      );
+    }
+
+    final typeParam = uri.queryParameters['type']?.trim();
+    final ActivityType? filterType = (typeParam != null && typeParam.isNotEmpty)
+        ? ActivityType.fromKey(typeParam)
+        : null;
+
+    final currentUserId = _mockUser['id'];
+    final owned = _mockActivities.where((activity) {
+      if (activity['user_id'] != currentUserId) return false;
+      if (filterType != null &&
+          ActivityType.fromKey(activity['type'] as String? ?? '') !=
+              filterType) {
+        return false;
+      }
+      final rowDate = _activityEffectiveDateUtc(activity);
+      if (afterUtc != null && rowDate.isBefore(afterUtc)) return false;
+      if (beforeUtc != null && rowDate.isAfter(beforeUtc)) return false;
+      return true;
+    }).toList();
+
+    final headers = <String, String>{
+      ..._jsonHeaders,
+      'cache-control': 'no-store',
+    };
+
+    if (groupBy == 'type') {
+      final grouped = <String, List<Map<String, dynamic>>>{};
+      for (final row in owned) {
+        final key = ActivityType.fromKey(row['type'] as String? ?? '').key;
+        grouped.putIfAbsent(key, () => <Map<String, dynamic>>[]).add(row);
+      }
+      final data = <String, dynamic>{
+        for (final entry in grouped.entries)
+          entry.key: _computeStatsBucket(entry.value, sportFilter: entry.key),
+      };
+      return http.Response(json.encode({'data': data}), 200, headers: headers);
+    }
+
+    final payload = _computeStatsBucket(owned, sportFilter: filterType?.key);
+    return http.Response(json.encode(payload), 200, headers: headers);
+  }
+
+  void seedMockActivities(List<Map<String, dynamic>> activities) {
+    _mockActivities
+      ..clear()
+      ..addAll(activities.map((a) => Map<String, dynamic>.from(a)));
+  }
+
   void resetMockActivities() {
     setMockUserProfile(userId: 1);
+    _lastAllocatedActivityId = 208;
     _mockActivities
       ..clear()
       ..addAll(_buildInitialActivities());

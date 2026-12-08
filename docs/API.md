@@ -67,7 +67,9 @@ Special-category data. See [ARCHITECTURE.md](ARCHITECTURE.md#6-privacy-architect
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/activities` | List. Query: `limit`, `cursor`, `type`, `public`. Returns `duration` (minutes) and optional `distance_km` (kilometres). |
+| GET | `/users/me/activities` | Current user's own activities (private and public), cursor-paginated in `(started_at DESC, id DESC)` order. Query: `limit` (default `20`, max `100`), `cursor`, `type`, `after`, `before`, `public`. Returns `{ data, meta: { limit, has_more, next_cursor } }`. Falls back to `GET /activities` filtered to the signed-in user on HTTP 404 until `Back_End_App#33` is deployed. |
+| GET | `/users/me/activities/stats` | Aggregated personal discipline statistics (`activity_count`, `gps_activity_count`, `total_distance_km`, `total_duration_minutes`, `total_elevation_gain_m`, `total_elevation_loss_m`, `longest_distance_km`, `longest_duration_minutes`, `biggest_elevation_m`). Query: `type`, `after`, `before`, `group_by=type`. Returns `Cache-Control: no-store`. Falls back to owned-activity aggregation with bounded waypoint fetches on HTTP 404 until `Back_End_App#34` is deployed. |
+| GET | `/activities` | Legacy list. Query: `limit`, `cursor`, `type`, `public`. Returns `duration` (minutes) and optional `distance_km` (kilometres). |
 | GET | `/activities/heatmap` | Personal GPS heatmap from the latest 20 activities with at least two waypoints; 204 when no moving route is available. |
 | GET | `/activities/{id}` | One activity (includes `duration` and optional `distance_km`). |
 | POST | `/activities` | Log an activity (`is_public` defaults to `false`; accepts `title`, `type`, optional `body`, optional `duration` in minutes, and optional `distance_km` in kilometres). |
