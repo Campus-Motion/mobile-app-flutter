@@ -90,6 +90,8 @@ void main() {
 
       expect(findDateOfBirthField(tester).controller?.text, isEmpty);
       expect(find.text('1998-11-05'), findsNothing);
+      expect(find.text('Physical Data (Private)'), findsOneWidget);
+      expect(find.textContaining('Encrypted'), findsNothing);
 
       final consentCheckbox = find.byType(CheckboxListTile);
       await tester.ensureVisible(consentCheckbox);
