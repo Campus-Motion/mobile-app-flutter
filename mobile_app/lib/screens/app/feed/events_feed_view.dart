@@ -225,14 +225,16 @@ class _EventsFeedViewState extends State<EventsFeedView> {
   }
 
   List<_FeedEntry> _buildEntries() {
+    final now = _now();
     int compareEvents(Event a, Event b) {
       final byStart = a.startTime.compareTo(b.startTime);
       return byStart != 0 ? byStart : a.id.compareTo(b.id);
     }
 
-    final pinned = _events.where((e) => e.isPinned).toList()
+    final upcoming = _events.where((e) => e.startTime.isAfter(now));
+    final pinned = upcoming.where((e) => e.isPinned).toList()
       ..sort(compareEvents);
-    final regular = _events.where((e) => !e.isPinned).toList()
+    final regular = upcoming.where((e) => !e.isPinned).toList()
       ..sort(compareEvents);
 
     final entries = <_FeedEntry>[];
@@ -242,7 +244,6 @@ class _EventsFeedViewState extends State<EventsFeedView> {
     }
 
     DateTime? currentDay;
-    final now = _now();
     for (final event in regular) {
       final eventDay = DateTime(
         event.startTime.year,
@@ -271,7 +272,10 @@ class _EventsFeedViewState extends State<EventsFeedView> {
       );
     }
 
-    if (_events.isEmpty) {
+    final entries = _buildEntries();
+    final showFooter = _isLoadingMore || _loadMoreError != null;
+
+    if (entries.isEmpty && !showFooter) {
       return RefreshIndicator(
         color: AppColors.primary,
         onRefresh: () => _fetchFirstPage(isRefresh: true),
@@ -291,9 +295,6 @@ class _EventsFeedViewState extends State<EventsFeedView> {
         ),
       );
     }
-
-    final entries = _buildEntries();
-    final showFooter = _isLoadingMore || _loadMoreError != null;
 
     return RefreshIndicator(
       color: AppColors.primary,

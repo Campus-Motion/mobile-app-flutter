@@ -541,5 +541,103 @@ void main() {
         }, () => client);
       },
     );
+
+    testWidgets(
+      'hides events whose start time has passed on rebuild without altering loaded offset',
+      (tester) async {
+        usePhoneViewport(tester);
+
+        var currentNow = DateTime(2026, 6, 15, 10, 0);
+        final payload = {
+          'data': [
+            {
+              'id': 601,
+              'title': 'Starting Soon Pinned',
+              'body': 'Pinned run',
+              'start_time': DateTime(
+                2026,
+                6,
+                15,
+                10,
+                5,
+              ).toUtc().toIso8601String(),
+              'end_time': DateTime(
+                2026,
+                6,
+                15,
+                11,
+                5,
+              ).toUtc().toIso8601String(),
+              'participant_count': 2,
+              'created_at': currentNow.toUtc().toIso8601String(),
+              'is_pinned': true,
+            },
+            {
+              'id': 602,
+              'title': 'Later Evening Run',
+              'body': 'Evening run',
+              'start_time': DateTime(
+                2026,
+                6,
+                15,
+                18,
+                0,
+              ).toUtc().toIso8601String(),
+              'end_time': DateTime(
+                2026,
+                6,
+                15,
+                19,
+                0,
+              ).toUtc().toIso8601String(),
+              'participant_count': 4,
+              'created_at': currentNow.toUtc().toIso8601String(),
+              'is_pinned': false,
+            },
+          ],
+        };
+
+        mock.requestOverride = (method, path) {
+          if (method == 'GET' && path == '/events') {
+            return http.Response(json.encode(payload), 200);
+          }
+          return null;
+        };
+
+        late StateSetter rebuildHost;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: StatefulBuilder(
+              builder: (context, setState) {
+                rebuildHost = setState;
+                return FeedIndexScreen(nowProvider: () => currentNow);
+              },
+            ),
+            onGenerateRoute: AppRoutes.generateRoute,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Starting Soon Pinned'), findsOneWidget);
+        expect(find.text('Later Evening Run'), findsOneWidget);
+
+        // Advance the clock past the pinned event and rebuild without refetching.
+        currentNow = DateTime(2026, 6, 15, 10, 10);
+        rebuildHost(() {});
+        await tester.pump();
+
+        expect(find.text('Starting Soon Pinned'), findsNothing);
+        expect(find.text('Pinned'), findsNothing);
+        expect(find.text('Later Evening Run'), findsOneWidget);
+
+        // Advance past all loaded events -> empty state shown.
+        currentNow = DateTime(2026, 6, 15, 19, 0);
+        rebuildHost(() {});
+        await tester.pump();
+
+        expect(find.text('Later Evening Run'), findsNothing);
+        expect(find.text('No upcoming events'), findsOneWidget);
+      },
+    );
   });
 }
