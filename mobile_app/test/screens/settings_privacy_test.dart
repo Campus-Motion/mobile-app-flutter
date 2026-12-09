@@ -139,10 +139,7 @@ void main() {
         await tapSettingsRow(tester, 'Export My Data');
 
         expect(find.byType(CircularProgressIndicator), findsNothing);
-        expect(
-          find.text('Failed to export data. Please try again.'),
-          findsNothing,
-        );
+        expect(find.textContaining('Could not load'), findsNothing);
         expect(
           exportRequests,
           containsAll([
@@ -150,15 +147,25 @@ void main() {
             'GET /users/me/preferences',
             'GET /health',
             'GET /activities/export',
+            'GET /users/1/followers',
+            'GET /users/1/following',
           ]),
         );
 
         expect(sharedCalls, hasLength(1));
         final params = sharedCalls.single;
         expect(params.subject, 'Campus Motion Data Export');
-        expect(params.text, isNotNull);
+        expect(params.files, hasLength(1));
+        final exportFile = params.files!.single;
+        expect(exportFile.mimeType, 'application/json');
+        expect(params.fileNameOverrides, hasLength(1));
+        expect(
+          params.fileNameOverrides!.single,
+          matches(RegExp(r'^campus-motion-export-\d{4}-\d{2}-\d{2}\.json$')),
+        );
 
-        final decoded = json.decode(params.text!) as Map<String, dynamic>;
+        final jsonText = utf8.decode(await exportFile.readAsBytes());
+        final decoded = json.decode(jsonText) as Map<String, dynamic>;
         expect(decoded['app'], 'Campus Motion');
         expect(DateTime.tryParse(decoded['exported_at'] as String), isNotNull);
 
@@ -202,6 +209,8 @@ void main() {
         );
         expect(decoded.containsKey('workout_draft'), isTrue);
         expect(decoded['pending_activities'], isA<List<dynamic>>());
+        expect(decoded['followers'], isA<List<dynamic>>());
+        expect(decoded['following'], isA<List<dynamic>>());
         expect(decoded['followed_organizations'], isA<List<dynamic>>());
         expect(decoded['organization_proposals'], isA<List<dynamic>>());
       },
@@ -210,9 +219,6 @@ void main() {
     testWidgets(
       'does not share a silent empty default when an export section fails',
       (tester) async {
-        // Preferences and health silent fallbacks are tracked in #114; this
-        // verifies that a failing export section (/activities/export) aborts
-        // sharing and reports an error instead of exporting empty defaults.
         await signInMockUser();
         final sharedCalls = <ShareParams>[];
         await openSettingsOnStack(
@@ -237,7 +243,9 @@ void main() {
         expect(sharedCalls, isEmpty);
         expect(find.byType(CircularProgressIndicator), findsNothing);
         expect(
-          find.text('Failed to export data. Please try again.'),
+          find.text(
+            'Could not load activities for your data export. Please try again.',
+          ),
           findsOneWidget,
         );
       },
