@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/activity_types.dart';
 import 'package:mobile_app/widgets/activity_card.dart';
+import 'package:mobile_app/widgets/activity_sort_dropdown.dart';
 import 'package:mobile_app/widgets/activity_type_filter_dropdown.dart';
 import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/app_card.dart';
@@ -28,6 +29,9 @@ import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/user.dart';
 
+export 'package:mobile_app/widgets/activity_sort_dropdown.dart'
+    show ActivitySortOption;
+
 class ActivityIndexScreen extends StatefulWidget {
   final Future<XFile?> Function()? pickFitFile;
   final Future<List<XFile>?> Function()? pickFitFolder;
@@ -41,6 +45,57 @@ class ActivityIndexScreen extends StatefulWidget {
     this.activityService,
     this.draftService,
   });
+
+  /// Filters [activities] by [selectedTypes] and case-insensitive title
+  /// [searchQuery], then sorts a new list according to [sortOption].
+  static List<Activity> filterAndSortActivities({
+    required List<Activity> activities,
+    required Set<String> selectedTypes,
+    required String searchQuery,
+    required ActivitySortOption sortOption,
+  }) {
+    final normalizedQuery = searchQuery.trim().toLowerCase();
+    final result = activities.where((activity) {
+      if (!selectedTypes.contains(ActivityType.normalizeKey(activity.type))) {
+        return false;
+      }
+      if (normalizedQuery.isNotEmpty &&
+          !activity.title.toLowerCase().contains(normalizedQuery)) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    int compareNewest(Activity a, Activity b) {
+      final dateCompare = b.effectiveDate.compareTo(a.effectiveDate);
+      if (dateCompare != 0) return dateCompare;
+      return b.id.compareTo(a.id);
+    }
+
+    int compareNullableDesc(double? a, double? b) {
+      final aVal = (a != null && a.isFinite) ? a : null;
+      final bVal = (b != null && b.isFinite) ? b : null;
+      if (aVal == null && bVal == null) return 0;
+      if (aVal == null) return 1;
+      if (bVal == null) return -1;
+      return bVal.compareTo(aVal);
+    }
+
+    result.sort((a, b) {
+      switch (sortOption) {
+        case ActivitySortOption.newest:
+          return compareNewest(a, b);
+        case ActivitySortOption.longestDistance:
+          final cmp = compareNullableDesc(a.distanceKm, b.distanceKm);
+          return cmp != 0 ? cmp : compareNewest(a, b);
+        case ActivitySortOption.longestDuration:
+          final cmp = compareNullableDesc(a.duration, b.duration);
+          return cmp != 0 ? cmp : compareNewest(a, b);
+      }
+    });
+
+    return result;
+  }
 
   @override
   State<ActivityIndexScreen> createState() => _ActivityIndexScreenState();
@@ -71,6 +126,12 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
   final Set<String> _selectedActivityTypes = Set<String>.from(
     ActivityType.allKeySet,
   );
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+  bool _isSearchFocused = false;
+  double _previousViewInsetBottom = 0;
+  String _searchQuery = '';
+  ActivitySortOption _sortOption = ActivitySortOption.newest;
   List<Event> _enrolledEvents = [];
   List<Event> _discoverEvents = [];
   List<Event> _pastEvents = [];
@@ -88,11 +149,36 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
       // Refresh state to show/hide FAB depending on active tab
       setState(() {});
     });
+    _searchFocusNode.addListener(_onSearchFocusChanged);
     _loadAllData();
+  }
+
+  void _onSearchFocusChanged() {
+    if (_isSearchFocused != _searchFocusNode.hasFocus) {
+      setState(() {
+        _isSearchFocused = _searchFocusNode.hasFocus;
+      });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    if (_previousViewInsetBottom > 0 &&
+        bottomInset == 0 &&
+        _searchFocusNode.hasFocus) {
+      _isSearchFocused = false;
+      _searchFocusNode.unfocus();
+    }
+    _previousViewInsetBottom = bottomInset;
   }
 
   @override
   void dispose() {
+    _searchFocusNode.removeListener(_onSearchFocusChanged);
+    _searchFocusNode.dispose();
+    _searchController.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -1256,35 +1342,169 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
   // TAB 1: MY PERSONAL ACTIVITIES FEED
   // ==========================================
   Widget _buildActivitiesTab() {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-          child: AppButton(
-            text: 'Start activity',
-            icon: Icons.play_arrow,
-            onPressed: _openRecordActivity,
-          ),
-        ),
-        if (_pendingActivities.isNotEmpty) _buildPendingSyncCard(),
-        if (_activitiesErrorMessage == null || _myActivities.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-            child: WeeklySummaryCard(activities: _myActivities),
-          ),
-        const SizedBox(height: 6),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: ActivityTypeFilterDropdown(
-              selectedTypes: _selectedActivityTypes,
-              onToggle: _toggleActivityTypeFilter,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+        final compactForSearch =
+            isKeyboardOpen || (_isSearchFocused && constraints.maxHeight < 460);
+
+        return Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: constraints.maxHeight),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!compactForSearch) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                        child: AppButton(
+                          text: 'Start activity',
+                          icon: Icons.play_arrow,
+                          onPressed: _openRecordActivity,
+                        ),
+                      ),
+                      if (_pendingActivities.isNotEmpty)
+                        _buildPendingSyncCard(),
+                      if (_activitiesErrorMessage == null ||
+                          _myActivities.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                          child: WeeklySummaryCard(activities: _myActivities),
+                        ),
+                    ],
+                    Padding(
+                      key: const ValueKey<String>('activity_search_controls'),
+                      padding: EdgeInsets.fromLTRB(
+                        24,
+                        compactForSearch ? 4 : 8,
+                        24,
+                        0,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            key: const ValueKey<String>(
+                              'activity_search_field',
+                            ),
+                            controller: _searchController,
+                            focusNode: _searchFocusNode,
+                            onTapOutside: (_) => _searchFocusNode.unfocus(),
+                            onSubmitted: (_) => _searchFocusNode.unfocus(),
+                            onChanged: (value) {
+                              setState(() {
+                                _searchQuery = value;
+                              });
+                            },
+                            textInputAction: TextInputAction.search,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: AppColors.textPrimary,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: 'Search activities by title',
+                              hintStyle: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textMuted,
+                              ),
+                              prefixIcon: const Icon(
+                                Icons.search,
+                                size: 18,
+                                color: AppColors.textMuted,
+                              ),
+                              prefixIconConstraints: const BoxConstraints(
+                                minWidth: 40,
+                                minHeight: 48,
+                              ),
+                              suffixIcon: _searchQuery.isNotEmpty
+                                  ? IconButton(
+                                      key: const ValueKey<String>(
+                                        'activity_search_clear_button',
+                                      ),
+                                      tooltip: 'Clear search',
+                                      icon: const Icon(
+                                        Icons.close,
+                                        size: 18,
+                                        color: AppColors.textMuted,
+                                      ),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        _searchFocusNode.unfocus();
+                                        setState(() {
+                                          _searchQuery = '';
+                                          _isSearchFocused = false;
+                                        });
+                                      },
+                                    )
+                                  : null,
+                              suffixIconConstraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              isDense: true,
+                              filled: true,
+                              fillColor: AppColors.surfaceLight,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 12,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(
+                                  color: AppColors.divider,
+                                ),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(
+                                  color: AppColors.divider,
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(
+                                  color: AppColors.primaryDark,
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: Wrap(
+                              alignment: WrapAlignment.end,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                ActivitySortDropdown(
+                                  selectedOption: _sortOption,
+                                  onSelected: (option) {
+                                    setState(() {
+                                      _sortOption = option;
+                                    });
+                                  },
+                                ),
+                                ActivityTypeFilterDropdown(
+                                  selectedTypes: _selectedActivityTypes,
+                                  onToggle: _toggleActivityTypeFilter,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ),
-        Expanded(child: _buildActivitiesList()),
-      ],
+            Expanded(child: _buildActivitiesList()),
+          ],
+        );
+      },
     );
   }
 
@@ -1372,13 +1592,12 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
       );
     }
 
-    final filteredActivities = _myActivities
-        .where(
-          (a) => _selectedActivityTypes.contains(
-            ActivityType.normalizeKey(a.type),
-          ),
-        )
-        .toList();
+    final filteredActivities = ActivityIndexScreen.filterAndSortActivities(
+      activities: _myActivities,
+      selectedTypes: _selectedActivityTypes,
+      searchQuery: _searchQuery,
+      sortOption: _sortOption,
+    );
 
     if (filteredActivities.isEmpty) {
       return RefreshIndicator(
@@ -1392,7 +1611,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                 icon: Icons.filter_list_off,
                 title: 'No matching activities',
                 subtitle:
-                    'Select one or more activity types above to see your workouts.',
+                    'No activities match your current filter. Try adjusting your search or selected types above.',
               ),
               if (_hasMoreActivities) ...[
                 const SizedBox(height: 16),
