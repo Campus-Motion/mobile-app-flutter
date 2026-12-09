@@ -45,6 +45,24 @@ All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version p
 - [ ] Check for requests to `fonts.gstatic.com`. Flutter web requests fallback fonts from `https://fonts.gstatic.com/s/` (the engine's default `fontFallbackBaseUrl`) whenever a screen shows a glyph that the bundled fonts lack, and the app bundles only SpaceMono, so such a request sends the visitor's IP address to Google. If any appears, bundle fonts that cover those glyphs, or set `fontFallbackBaseUrl` to a self-hosted origin. Declaring `fonts.gstatic.com` instead is possible only after the owners amend `AGENTS.md` section 8 rule 7 for it, as for the map tiles (section 2), and it then belongs in the privacy answers (section 6).
 - [ ] On the deployed site: sign in, reload and stay signed in, open Home, Sport and Profile, and load a map. In the browser network tab, requests go only to the web host itself, `api.campusmotion.ch`, `tiles.campusmotion.ch` (and `wmts.geo.admin.ch` only if the optional Satellite style is selected; not to `www.gstatic.com`, and not to `fonts.gstatic.com` unless the owners have declared it under section 2).
 
+### Staging (web)
+
+Every merge into `main` builds the web app (`mobile_app/Dockerfile`) and deploys it to `https://app.staging.campusmotion.ch` through the shared pipeline ([Campus-Motion/deploy](https://github.com/Campus-Motion/deploy)), with `.github/workflows/deploy.yml`. Staging is reachable only from the EPFL network or the EPFL VPN. The workflow offers only staging: `push` (deploy the current `main`) and `rollback-staging`.
+
+One-time setup, by someone who can log into the staging VM:
+
+1. Run `sudo ./add-site.sh` in the `server` folder of the deploy repository clone on the staging VM. Site name `app`, repository `mobile-app-flutter`, container port `80`, domain `app.staging.campusmotion.ch`. For the certificate, answer the same as for the `api` site: `api.staging.campusmotion.ch` and `admin.staging.campusmotion.ch` present Let's Encrypt certificates, so answer `auto`. Nobody signs in before the app address has a browser-trusted certificate: a visitor who clicks through a certificate warning cannot tell the real site from one set up by someone on the same network, and that site could capture their password and session token. Do not answer `internal` unless every tester has installed Caddy's root certificate first.
+2. Allow the web origin in the staging API: in `/srv/sites/api/app.env` (private to `github-deploy`: open it with `sudo -u github-deploy nano /srv/sites/api/app.env`) add `https://app.staging.campusmotion.ch` to `CORS_ORIGINS` (comma-separated, keep the existing origins), then restart the API with both the directory change and the command run as that user: `sudo -u github-deploy sh -c 'cd /srv/sites/api && docker compose up -d --force-recreate'`.
+3. Check it from a computer on the EPFL network. The API's certificate is publicly trusted, so no certificate option is needed. The first line must show `204`, and a header `Access-Control-Allow-Origin: https://app.staging.campusmotion.ch` must appear:
+
+   ```bash
+   curl -i -X OPTIONS https://api.staging.campusmotion.ch/events -H "Origin: https://app.staging.campusmotion.ch" -H "Access-Control-Request-Method: GET"
+   ```
+
+4. Run the **Deploy** workflow (action `push`) once, or merge anything into `main`. `app.env` stays empty: the app has no server-side settings, and the staging API address is built into the image by `staging-build-args`.
+
+Production is not set up, and the workflow does not offer it. Add it only when the production site, its address and its CORS origin exist.
+
 ## 6. Privacy declarations
 
 Fill the store forms from what the app does today. Check each row against the backend answers in #112 before submitting.
