@@ -39,7 +39,7 @@ class DisciplineStatsCard extends StatelessWidget {
   static const String bestElevationInfoText =
       'Absolute elevation (ex: +10/-20 gives 30m)';
 
-  static (String, String?) _formatDuration(double? minutes) {
+  static (String, String?) formatDuration(double? minutes) {
     if (minutes == null) return ('--', null);
     final totalMins = minutes.round();
     final hrs = totalMins ~/ 60;
@@ -129,7 +129,7 @@ class DisciplineStatsCard extends StatelessWidget {
     }
 
     final distanceValue = totalDistanceKm.toStringAsFixed(1);
-    final (totalDurationValue, totalDurationUnit) = _formatDuration(
+    final (totalDurationValue, totalDurationUnit) = formatDuration(
       totalDurationMinutes,
     );
     final elevationValue = elevationGainLoss != null
@@ -140,7 +140,7 @@ class DisciplineStatsCard extends StatelessWidget {
     final longestDistanceValue = longestDistanceKm != null
         ? longestDistanceKm!.toStringAsFixed(1)
         : '--';
-    final (longestDurationValue, longestDurationUnit) = _formatDuration(
+    final (longestDurationValue, longestDurationUnit) = formatDuration(
       longestDurationMinutes,
     );
     final bestElevationValue = biggestAbsoluteElevationM != null

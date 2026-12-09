@@ -13,6 +13,7 @@ import 'package:mobile_app/widgets/event_countdown_badge.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
 import 'package:mobile_app/widgets/loading_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
+import 'package:mobile_app/widgets/weekly_summary_card.dart';
 import 'package:mobile_app/widgets/bottom_bar.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/services/activity_draft_service.dart';
@@ -1266,6 +1267,11 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
           ),
         ),
         if (_pendingActivities.isNotEmpty) _buildPendingSyncCard(),
+        if (_activitiesErrorMessage == null || _myActivities.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+            child: WeeklySummaryCard(activities: _myActivities),
+          ),
         const SizedBox(height: 6),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
