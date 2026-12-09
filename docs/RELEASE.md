@@ -45,6 +45,24 @@ All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version p
 - [ ] Check for requests to `fonts.gstatic.com`. Flutter web requests fallback fonts from `https://fonts.gstatic.com/s/` (the engine's default `fontFallbackBaseUrl`) whenever a screen shows a glyph that the bundled fonts lack, and the app bundles only SpaceMono, so such a request sends the visitor's IP address to Google. If any appears, bundle fonts that cover those glyphs, or set `fontFallbackBaseUrl` to a self-hosted origin. Declaring `fonts.gstatic.com` instead is possible only after the owners amend `AGENTS.md` section 8 rule 7 for it, as for the map tiles (section 2), and it then belongs in the privacy answers (section 6).
 - [ ] On the deployed site: sign in, reload and stay signed in, open Home, Sport and Profile, and load a map. In the browser network tab, requests go only to the web host itself, `api.campusmotion.ch` and the map tile servers (not to `www.gstatic.com`, and not to `fonts.gstatic.com` unless the owners have declared it under section 2).
 
+### Staging (web)
+
+Every merge into `main` builds the web app (`mobile_app/Dockerfile`) and deploys it to `https://app.staging.campusmotion.ch` through the shared pipeline ([Campus-Motion/deploy](https://github.com/Campus-Motion/deploy)), with `.github/workflows/deploy.yml`. Staging is reachable only from the EPFL network or the EPFL VPN, and the browser shows a certificate warning (Caddy's own authority).
+
+One-time setup, by someone who can log into the staging VM:
+
+1. Run `sudo ./add-site.sh` in the `server` folder of the deploy repository clone on the staging VM. Site name `app`, repository `mobile-app-flutter`, container port `80`, domain `app.staging.campusmotion.ch`, certificate `internal`.
+2. Allow the web origin in the staging API: in `/srv/sites/api/app.env` add `https://app.staging.campusmotion.ch` to `CORS_ORIGINS` (comma-separated, keep the existing origins), then restart the API: `cd /srv/sites/api && sudo -u github-deploy docker compose up -d --force-recreate`.
+3. Check it from a computer on the EPFL network (the first line must show `204`, and a header `Access-Control-Allow-Origin: https://app.staging.campusmotion.ch` must appear):
+
+   ```bash
+   curl -i -X OPTIONS https://api.staging.campusmotion.ch/events -H "Origin: https://app.staging.campusmotion.ch" -H "Access-Control-Request-Method: GET"
+   ```
+
+4. Run the **Deploy** workflow once, or merge anything into `main`. `app.env` stays empty: the app has no server-side settings, and the staging API address is built into the image by `staging-build-args`.
+
+Production is not set up: do not run `promote-to-production` until the production site, its address and its CORS origin exist.
+
 ## 6. Privacy declarations
 
 Fill the store forms from what the app does today. Check each row against the backend answers in #112 before submitting.
