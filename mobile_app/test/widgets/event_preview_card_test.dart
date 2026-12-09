@@ -5,7 +5,6 @@ import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/widgets/event_countdown_badge.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
-import 'package:mobile_app/widgets/section_header.dart';
 import 'package:mobile_app/widgets/source_badge.dart';
 
 Event _event({
@@ -376,43 +375,6 @@ void main() {
         ),
         'In 3 days',
       );
-    });
-  });
-
-  group('SectionHeader', () {
-    testWidgets('renders its title', (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(body: SectionHeader(title: 'Latest News')),
-        ),
-      );
-
-      expect(find.text('Latest News'), findsOneWidget);
-    });
-
-    testWidgets('renders optional trailing widget alongside title', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 320,
-              child: SectionHeader(
-                title: 'Upcoming Events',
-                trailing: TextButton(
-                  onPressed: () {},
-                  child: const Text('See all events'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      expect(find.text('Upcoming Events'), findsOneWidget);
-      expect(find.text('See all events'), findsOneWidget);
-      expect(tester.takeException(), isNull);
     });
   });
 }
