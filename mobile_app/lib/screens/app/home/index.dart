@@ -136,7 +136,7 @@ class _HomeIndexScreenState extends State<HomeIndexScreen> {
               });
             },
             style: TextButton.styleFrom(
-              foregroundColor: AppColors.primary,
+              foregroundColor: AppColors.primaryDark,
               minimumSize: const Size(48, 48),
             ),
             child: const Text(

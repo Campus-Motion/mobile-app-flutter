@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile_app/config/routes.dart';
+import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/screens/app/events/details.dart';
 import 'package:mobile_app/screens/app/feed/events_feed_view.dart';
 import 'package:mobile_app/screens/app/feed/index.dart';
@@ -392,6 +393,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      final seeAllButton = tester.widget<TextButton>(
+        find.widgetWithText(TextButton, 'See all events'),
+      );
+      expect(
+        seeAllButton.style?.foregroundColor?.resolve(<WidgetState>{}),
+        AppColors.primaryDark,
+      );
+
       await tester.tap(find.text('See all events'));
       await tester.pumpAndSettle();
 
@@ -412,6 +421,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      final tabBar = tester.widget<TabBar>(find.byType(TabBar));
+      expect(tabBar.labelColor, AppColors.primaryDark);
       expect(find.text('Feed'), findsOneWidget);
       expect(find.byType(EventsFeedView), findsOneWidget);
       expect(find.text('Sunday Long Run'), findsOneWidget);

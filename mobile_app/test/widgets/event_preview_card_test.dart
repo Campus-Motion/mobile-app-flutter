@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
@@ -98,6 +99,10 @@ void main() {
         expect(find.text('Sunday Long Run'), findsOneWidget);
         expect(find.text('Lakeside Runners'), findsOneWidget);
         expect(find.text('LR'), findsOneWidget);
+        expect(
+          tester.widget<Text>(find.text('LR')).style?.color,
+          AppColors.primaryDark,
+        );
         expect(find.text('via Strava'), findsOneWidget);
         expect(find.byType(SourceBadge), findsOneWidget);
         expect(find.byIcon(Icons.push_pin), findsOneWidget);

@@ -125,7 +125,6 @@ class EventPreviewCard extends StatelessWidget {
                     Icons.push_pin,
                     size: 16,
                     color: AppColors.primary,
-                    semanticLabel: 'Pinned event',
                   ),
                 ),
               ],
@@ -135,7 +134,7 @@ class EventPreviewCard extends StatelessWidget {
               ],
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Text(
             event.title,
             maxLines: 2,
@@ -224,7 +223,7 @@ class _OrganizationLogo extends StatelessWidget {
       child: Text(
         initials.isNotEmpty ? initials : '?',
         style: const TextStyle(
-          color: AppColors.primary,
+          color: AppColors.primaryDark,
           fontWeight: FontWeight.bold,
           fontSize: 11,
         ),

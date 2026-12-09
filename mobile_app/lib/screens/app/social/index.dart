@@ -198,7 +198,7 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
           const TabBar(
             labelPadding: EdgeInsets.symmetric(horizontal: 6),
             indicatorColor: AppColors.primary,
-            labelColor: AppColors.primary,
+            labelColor: AppColors.primaryDark,
             unselectedLabelColor: AppColors.textSecondary,
             labelStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             tabs: [

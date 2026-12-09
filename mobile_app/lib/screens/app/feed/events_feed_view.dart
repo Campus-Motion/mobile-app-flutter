@@ -369,7 +369,7 @@ class _EventsFeedViewState extends State<EventsFeedView> {
                         size: 16,
                         color: AppColors.primary,
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                     ],
                     Expanded(
                       child: Text(
