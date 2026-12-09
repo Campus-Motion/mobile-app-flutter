@@ -151,6 +151,9 @@ void main() {
         await tester.enterText(find.byType(TextField).at(1), 'robin@epfl.ch');
         await tester.enterText(find.byType(TextField).at(2), 'password123');
         await tester.enterText(find.byType(TextField).at(3), 'password123');
+        await tester.ensureVisible(find.byType(Checkbox));
+        await tester.tap(find.byType(Checkbox));
+        await tester.pump();
         await tester.ensureVisible(find.byType(ElevatedButton));
         await tester.tap(find.byType(ElevatedButton));
         await tester.pumpAndSettle();
