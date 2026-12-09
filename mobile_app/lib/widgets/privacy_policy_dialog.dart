@@ -13,7 +13,7 @@ class PrivacyPolicyDialog extends StatelessWidget {
       body:
           '• Account Information: Username, email, password.\n'
           '• FIT imports: When you import a FIT file, it is processed to save a private GPS activity by default. Only coordinates and timestamps are retained; the original file and health/sensor fields are discarded.\n'
-          '• Activities and GPS routes: Logged and recorded activities are private by default until you choose to make them public. Your routes can be used to display your personal heatmap inside Campus Motion without storing an extra copy or sending your GPS tracks to a third-party map provider. Background map tiles on route and heatmap screens are loaded from third-party tile providers (OpenStreetMap and Esri ArcGIS).\n'
+          '• Activities and GPS routes: Logged and recorded activities are private by default until you choose to make them public. Your routes can be used to display your personal heatmap inside Campus Motion without storing an extra copy or sending your GPS tracks to a third-party map provider. Default background map tiles (Dark and Standard, Switzerland and Alps coverage) are served directly by Campus Motion servers; the optional Satellite view (Switzerland coverage) loads aerial imagery from the Federal Office of Topography (swisstopo).\n'
           '• Fitness Preferences: Preferred sports, levels, workout intensity, goals, distance settings.\n'
           '• Sensitive Health Data: Weight, height, and date of birth (only if you explicitly consent). This data is sent over HTTPS (TLS) to the Campus Motion API.',
     ),
