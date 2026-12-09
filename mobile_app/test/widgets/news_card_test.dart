@@ -61,5 +61,61 @@ void main() {
       await tester.tap(find.text('Trail reopens'));
       expect(tapped, isTrue);
     });
+
+    testWidgets(
+      'preserves full-body rendering and omits Read more when maxBodyLines is null',
+      (tester) async {
+        await tester.pumpWidget(_wrap(NewsCard(item: _news(), onTap: () {})));
+
+        final bodyText = tester.widget<Text>(
+          find.text('The campus trail is open again after maintenance.'),
+        );
+        expect(bodyText.maxLines, isNull);
+        expect(bodyText.overflow, isNull);
+        expect(find.text('Read more'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'truncates body with ellipsis and omits Read more when onTap is null',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(NewsCard(item: _news(), maxBodyLines: 4)),
+        );
+
+        final bodyText = tester.widget<Text>(
+          find.text('The campus trail is open again after maintenance.'),
+        );
+        expect(bodyText.maxLines, 4);
+        expect(bodyText.overflow, TextOverflow.ellipsis);
+        expect(find.text('Read more'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'truncates body and shows Read more cue when maxBodyLines and onTap are set',
+      (tester) async {
+        var tapped = false;
+        await tester.pumpWidget(
+          _wrap(
+            NewsCard(
+              item: _news(),
+              maxBodyLines: 4,
+              onTap: () => tapped = true,
+            ),
+          ),
+        );
+
+        final bodyText = tester.widget<Text>(
+          find.text('The campus trail is open again after maintenance.'),
+        );
+        expect(bodyText.maxLines, 4);
+        expect(bodyText.overflow, TextOverflow.ellipsis);
+        expect(find.text('Read more'), findsOneWidget);
+
+        await tester.tap(find.text('Read more'));
+        expect(tapped, isTrue);
+      },
+    );
   });
 }

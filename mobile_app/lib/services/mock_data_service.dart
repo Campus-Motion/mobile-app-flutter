@@ -111,7 +111,7 @@ class MockDataService {
       'id': 1,
       'title': 'Welcome to Campus Motion 2026!',
       'body':
-          'Explore the fitness trails connecting EPFL and UNIL, participate in community sports events, and track your workouts safely with end-to-end privacy.',
+          'Explore the fitness trails connecting EPFL and UNIL, participate in community sports events, and track your workouts safely with end-to-end privacy. This semester brings weekly lakeside runs, new loop suggestions tailored to your target distance, and partner club sessions right on the Events feed.\n\nWhether you are training for a half marathon or just stepping out for a brisk walk between lectures, check the Home tab each week for fresh routes and open group workouts.',
       'photo_url': null,
       'author_id': 1,
       'is_published': true,
