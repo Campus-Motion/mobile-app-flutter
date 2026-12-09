@@ -15,6 +15,7 @@ This README is the entry point. Each document below has one job.
 | [docs/FUNCTIONAL_OVERVIEW.md](docs/FUNCTIONAL_OVERVIEW.md) | What the product does and for whom: users, tabs, privacy promise, current status (non-technical). |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the app is built: tech stack, layers, repository layout, routing, services, mock mode, privacy architecture. |
 | [docs/DESIGN.md](docs/DESIGN.md) | How the interface looks: colour tokens, spacing, the shared widget catalog, copy rules, accessibility floor. |
+| [docs/PRIVACY_VERIFICATION.md](docs/PRIVACY_VERIFICATION.md) | Each privacy promise checked against the backend source: deletion, retention, export, what other members see. |
 | [docs/MAPS.md](docs/MAPS.md) | Map tile licensing audit, attribution rules, provider comparison and release decision for `RouteMap`. |
 | [docs/API.md](docs/API.md) | The backend contract the app consumes: base URL, auth, response envelope, every endpoint and the service that calls it. |
 | [docs/ISSUES.md](docs/ISSUES.md) | How to write an issue: types, title format, labels, required sections. |

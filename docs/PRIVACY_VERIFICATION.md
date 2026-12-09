@@ -1,0 +1,89 @@
+# Privacy promises checked against the backend
+
+Answers to the questions of issue #112. Every answer comes from reading the backend source, [Campus-Motion/Back_End_App](https://github.com/Campus-Motion/Back_End_App) at commit `bc33941` (2026-12-09), not from calling the running service. A backend maintainer should confirm the rows marked **mismatch** against the deployed version, because the code on `main` may not be what runs on `api.campusmotion.ch`.
+
+## Summary
+
+| # | Question | Answer | Result |
+|---|---|---|---|
+| 1 | What does `DELETE /users/me` do? | Sets `deletion_requested_at`. Nothing is erased. | **mismatch** |
+| 2 | What does `DELETE /health` do, is there a purge after 2 years? | The query names a table and a column that do not exist, so it cannot work. No purge job exists. | **mismatch** |
+| 3 | Does `GET /users/{id}` return `email` for another member? | No. | ok |
+| 4 | Can members be listed by numeric id? | Yes, by any signed-in user. | risk |
+| 5 | Is the activity export complete (Article 20)? | Activities and routes only. | **mismatch** |
+| 6 | Does `privacy@campusmotion.ch` exist and who reads it? | Not answerable from code. | open |
+
+## 1. Account deletion
+
+Source: `api_v1/src/users/users.service.ts` (`requestDeletion`), `api_v1/src/admin/admin.service.ts` (`deleteUser`), `initdb/02_schema.sql`.
+
+- `DELETE /users/me` runs `UPDATE users SET deletion_requested_at = NOW()` and writes an audit log row. It deletes nothing. The backend's own endpoint documentation says "does not hard-delete immediately".
+- The only code that removes a user row is `AdminService.deleteUser` (`DELETE FROM users WHERE id = ...`), run by hand by an admin. No scheduled job, `@Cron` task or script reads `deletion_requested_at` to purge accounts.
+- When a user row is deleted, the foreign keys cascade for credentials, health data, activities and waypoints, follows, preferences, comments, likes and notifications. Events and news the user authored are kept with the author set to null. `audit_log.user_id` is set to null.
+- Until an admin acts, a member who requested deletion can still sign in (the login query does not check the flag), is still returned by `GET /users/{id}`, `GET /users/{id}/followers` and `GET /users/{id}/following`, and keeps their activities. Only member search hides them.
+
+The Settings dialog (`lib/screens/app/profile/settings.dart`) says "All data will be immediately erased from our servers". That is not true today. The audit log also keeps the username, IP address and user agent, and the admin deletion writes the deleted user's email and username into `audit_log.old_value`.
+
+Follow-up needed (backend): purge or anonymise on request, or reword the promise to match (#110, #171). Decide a retention period for the audit log (#171).
+
+## 2. Health data deletion and retention
+
+Source: `api_v1/src/health/health.service.ts` (`delete`), `health.controller.ts`, `initdb/02_schema.sql`.
+
+- The table is `health_data` with a `user_id` column. `HealthService.delete` runs `DELETE FROM healthdata WHERE userid = ...`. No table `healthdata` or column `userid` exists anywhere in the schema or migrations, so the statement fails and `DELETE /health` cannot erase anything. The fix needs a test against a real database.
+- The endpoint documentation describes the same route as "deletion request registered", while the code returns "permanently deleted". The two disagree.
+- `retain_until` is a column the client writes (the app sends `2028-03-31` by default). Nothing in the backend reads it: no job deletes health rows after that date. The 2-year retention is not enforced server-side.
+- Deleting the account would remove the health row through `ON DELETE CASCADE`, but see section 1: the account is not deleted.
+
+Follow-up needed (backend): fix the query and add a test, implement a purge on `retain_until`, or stop promising automatic retention.
+
+## 3. Email of other members
+
+Source: `users.service.ts`.
+
+- `getPublicProfile` returns `id, username, photo_url, section, role, created_at`.
+- Search returns `id, username, photo_url, section, role, created_at`.
+- Followers and following return `id, username, photo_url, role, followed_at`.
+
+No email, health or location field is returned for another member. `User.fromJson` in the app reads `email`, which is simply absent for other members. Result: ok. The app can drop the unused field in a later cleanup.
+
+## 4. Enumeration of members
+
+- `users.id` is `SERIAL`, and `GET /users/{id}` returns any member to any signed-in user, so a signed-in client can walk every id and collect usernames, photos, sections and join dates. Search needs at least 2 letters and returns at most 20 results.
+- The `@Throttle` decorators exist only on two event routes, and `app.module.ts` does not register a throttler module, so no request limit is visible for `/users/{id}` or search. A maintainer should confirm.
+- Any signed-in user is a registered member of a closed group (EPFL and UNIL), so this is a limited risk, but the privacy policy should say that username, photo and section are visible to every member (#171).
+
+Follow-up (backend, optional): rate limit the member lookups.
+
+## 5. Data export
+
+Source: `fit-imports.service.ts` (`exportActivities`), `activities.controller.ts` (`GET /activities/export`).
+
+The export returns the caller's activities with their waypoints and nothing else. It does not include profile data, followers and following, preferences, the health record or consent timestamps. GDPR Article 20 covers the data a person provided, so at least profile, preferences, health data and social links are missing from a complete export (#114).
+
+Follow-up needed: either a backend endpoint that returns all of it, or the app assembling it from the existing endpoints and saying clearly what it includes.
+
+## 6. privacy@campusmotion.ch
+
+Nothing in the backend repository configures or mentions this address. Whether the mailbox exists, and who reads it, can only be answered by whoever owns the domain's mail. Until that is confirmed, the policy and the store listings must not promise an address that does not exist (#171, #154).
+
+## Not checked
+
+- The deployed backend, as opposed to the source on `main`.
+- Database backups: if backups hold data after a deletion, the retention of backups must be stated.
+- Where `api.campusmotion.ch` is hosted and its country (#171).
+- The photo upload limits beyond what the controller declares.
+- Comments and likes: the backend has `comments` and `likes` endpoints that accept free text from members. The app does not call them today, but they matter for #154 if the app ever does.
+
+## Follow-ups
+
+| Mismatch | Follow-up |
+|---|---|
+| Deletion is a flag only, the dialog promises erasure | Backend: purge or anonymise; app: #110, #171 |
+| `DELETE /health` queries `healthdata` and `userid` | Backend bug with a test |
+| `retain_until` is never enforced | Backend: scheduled purge, or change the promise (#110) |
+| Export covers activities only | #114 |
+| Audit log keeps IP address and user agent after deletion | Decide retention (#171) |
+| `privacy@campusmotion.ch` unverified | Owner of the domain (#171, #154) |
+
+Issues for the backend rows live in the backend repository and have to be filed there by someone with its triage rights, then linked from #133 and #112.
