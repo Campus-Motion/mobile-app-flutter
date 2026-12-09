@@ -7,6 +7,7 @@ import 'package:mobile_app/widgets/bottom_bar.dart';
 class _RecordingNavigatorObserver extends NavigatorObserver {
   final List<String?> pushedRoutes = [];
   final List<String?> replacedRoutes = [];
+  final List<Object?> replacedArguments = [];
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
@@ -16,6 +17,7 @@ class _RecordingNavigatorObserver extends NavigatorObserver {
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     replacedRoutes.add(newRoute?.settings.name);
+    replacedArguments.add(newRoute?.settings.arguments);
   }
 }
 
@@ -175,12 +177,14 @@ void main() {
 
         observer.pushedRoutes.clear();
         observer.replacedRoutes.clear();
+        observer.replacedArguments.clear();
 
         await tester.tap(find.text('Sport'));
         await tester.pumpAndSettle();
 
         expect(observer.pushedRoutes, isEmpty);
         expect(observer.replacedRoutes, [AppRoutes.trail]);
+        expect(observer.replacedArguments, [0]);
         expect(find.text('Sport Screen'), findsOneWidget);
 
         await tester.tap(find.text('Profile'));
@@ -188,7 +192,20 @@ void main() {
 
         expect(observer.pushedRoutes, isEmpty);
         expect(observer.replacedRoutes, [AppRoutes.trail, AppRoutes.profile]);
+        expect(observer.replacedArguments, [0, 1]);
         expect(find.text('Profile Screen'), findsOneWidget);
+
+        await tester.tap(find.text('Home'));
+        await tester.pumpAndSettle();
+
+        expect(observer.pushedRoutes, isEmpty);
+        expect(observer.replacedRoutes, [
+          AppRoutes.trail,
+          AppRoutes.profile,
+          AppRoutes.dashboard,
+        ]);
+        expect(observer.replacedArguments, [0, 1, 3]);
+        expect(find.text('Dashboard Screen'), findsOneWidget);
       },
     );
   });

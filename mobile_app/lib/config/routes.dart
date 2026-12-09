@@ -99,6 +99,57 @@ class AppRoutes {
     }
   }
 
+  static int? _tabIndex(String? routeName) {
+    switch (routeName) {
+      case dashboard:
+        return 0;
+      case trail:
+        return 1;
+      case social:
+        return 2;
+      case profile:
+        return 3;
+      default:
+        return null;
+    }
+  }
+
+  static Route<dynamic> _buildTabRoute(
+    Widget page,
+    RouteSettings routeSettings,
+  ) {
+    final fromIndex = routeSettings.arguments is int
+        ? routeSettings.arguments as int
+        : null;
+    final toIndex = _tabIndex(routeSettings.name);
+
+    if (fromIndex == null ||
+        fromIndex < 0 ||
+        fromIndex > 3 ||
+        toIndex == null ||
+        fromIndex == toIndex) {
+      return MaterialPageRoute(builder: (_) => page, settings: routeSettings);
+    }
+
+    final beginOffset = toIndex > fromIndex
+        ? const Offset(1.0, 0.0)
+        : const Offset(-1.0, 0.0);
+
+    return PageRouteBuilder<dynamic>(
+      settings: routeSettings,
+      pageBuilder: (_, _, _) => page,
+      transitionsBuilder: (_, animation, _, child) {
+        final offsetAnimation = animation.drive(
+          Tween<Offset>(
+            begin: beginOffset,
+            end: Offset.zero,
+          ).chain(CurveTween(curve: Curves.easeInOut)),
+        );
+        return SlideTransition(position: offsetAnimation, child: child);
+      },
+    );
+  }
+
   static Route<dynamic> generateRoute(RouteSettings routeSettings) {
     final routeName = routeSettings.name;
     if (isUserProfileRoute(routeName)) {
@@ -145,17 +196,17 @@ class AppRoutes {
           settings: routeSettings,
         );
       case dashboard:
-        return MaterialPageRoute(builder: (_) => const HomeIndexScreen());
+        return _buildTabRoute(const HomeIndexScreen(), routeSettings);
       case trail:
-        return MaterialPageRoute(builder: (_) => const ActivityIndexScreen());
+        return _buildTabRoute(const ActivityIndexScreen(), routeSettings);
       case heatmap:
         return MaterialPageRoute(builder: (_) => const HeatmapScreen());
       case recordActivity:
         return MaterialPageRoute(builder: (_) => const ActivityRecordScreen());
       case social:
-        return MaterialPageRoute(builder: (_) => const SocialIndexScreen());
+        return _buildTabRoute(const SocialIndexScreen(), routeSettings);
       case profile:
-        return MaterialPageRoute(builder: (_) => const ProfileIndexScreen());
+        return _buildTabRoute(const ProfileIndexScreen(), routeSettings);
       case editProfile:
         return MaterialPageRoute(builder: (_) => const ProfileEditScreen());
       case settings:
