@@ -29,6 +29,7 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
   List<User> _followers = [];
   List<User> _following = [];
   bool _isLoading = true;
+  String? _loadError;
   int _loadGeneration = 0;
   Future<void>? _activeLoad;
   final Set<int> _pendingFollowUserIds = {};
@@ -53,6 +54,7 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
     if (showLoading) {
       setState(() {
         _isLoading = true;
+        _loadError = null;
       });
     }
 
@@ -79,11 +81,13 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
         setState(() {
           _followers = results[0];
           _following = results[1];
+          _loadError = null;
           _isLoading = false;
         });
       } else {
         if (!mounted || generation != _loadGeneration) return;
         setState(() {
+          _loadError = null;
           _isLoading = false;
         });
       }
@@ -91,17 +95,11 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _isLoading = false;
+        _loadError = friendlyErrorMessage(
+          e,
+          action: 'Could not load social connections',
+        );
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            friendlyErrorMessage(
-              e,
-              action: 'Could not load social connections',
-            ),
-          ),
-        ),
-      );
     }
   }
 
@@ -254,20 +252,8 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
             child: TabBarView(
               children: [
                 const EventsFeedView(),
-                _isLoading
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.primary,
-                        ),
-                      )
-                    : _buildUserList(_following, isFollowingTab: true),
-                _isLoading
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.primary,
-                        ),
-                      )
-                    : _buildUserList(_followers, isFollowingTab: false),
+                _buildUserList(_following, isFollowingTab: true),
+                _buildUserList(_followers, isFollowingTab: false),
                 _buildSearchTab(),
               ],
             ),
@@ -289,21 +275,20 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
   }
 
   Widget _buildUserList(List<User> users, {required bool isFollowingTab}) {
+    if (_isLoading) {
+      return const LoadingState();
+    }
+
+    if (_loadError != null) {
+      return ErrorState(message: _loadError!, onRetry: _loadSocialData);
+    }
+
     if (users.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.people_outline, size: 64, color: Colors.grey.shade400),
-            const SizedBox(height: 16),
-            Text(
-              isFollowingTab
-                  ? 'You are not following anyone yet.'
-                  : 'You do not have any followers yet.',
-              style: TextStyle(color: Colors.grey.shade500, fontSize: 16),
-            ),
-          ],
-        ),
+      return EmptyState(
+        icon: Icons.people_outline,
+        title: isFollowingTab
+            ? 'You are not following anyone yet.'
+            : 'You do not have any followers yet.',
       );
     }
 
