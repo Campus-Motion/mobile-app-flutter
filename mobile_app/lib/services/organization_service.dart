@@ -59,9 +59,11 @@ class OrganizationService {
     return json.decode(response.body)['follower_count'] as int?;
   }
 
-  /// Unfollows [id] and returns its new follower count.
+  /// Unfollows [id] and returns its new follower count. Not following
+  /// (404) counts as success.
   Future<int?> unfollow(int id) async {
     final response = await _apiService.delete('/organizations/$id/followers');
+    if (response.statusCode == 404) return null;
     _check(response, 'unfollow the organization');
     return json.decode(response.body)['follower_count'] as int?;
   }

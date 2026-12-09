@@ -42,6 +42,7 @@ void main() {
       expect(find.text('Change Password'), findsOneWidget);
       expect(find.text('SPORT PREFERENCES'), findsOneWidget);
       expect(find.text('PRIVACY & DATA'), findsOneWidget);
+      expect(find.text('Add your club'), findsOneWidget);
       expect(find.text('Change Email/Password'), findsNothing);
       expect(find.text('Connect Devices'), findsNothing);
 

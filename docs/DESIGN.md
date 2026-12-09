@@ -82,6 +82,12 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `PersonalMilestonesCard` | `personal_milestones_card.dart` | Profile summary card displaying cross-sport highlights computed locally from logged activities: `Number of activities` and `Week Streak` (consecutive active ISO weeks). Hidden when there are no activities. |
 | `ActivityTypeFilterBar` | `activity_type_filter_bar.dart` | Horizontal bar of harmonized activity-type filter chips driven by `ActivityType.values` (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`) supporting single-select or multi-select filtering. |
 | `ActivityTypeFilterDropdown` | `activity_type_filter_dropdown.dart` | Discreet dropdown button opening a vertical multi-select column of `ActivityType.values` (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`) for filtering the Activity Hub list. |
+| `ScreenHeader` | `screen_header.dart` | Back button and centred title at the top of a pushed screen (Settings, Admin, Club). |
+| `LabeledTextField` | `labeled_text_field.dart` | Outlined form field with a floating label, optional suffix icon, character counter and validator. |
+| `SearchField` | `search_field.dart` | Filled search input with a search icon (Find people, Clubs). |
+| `FollowButton` | `follow_button.dart` | Compact Follow / Following toggle for members and clubs; the "following" label is configurable ("Unfollow" for members), and `isPending` shows a spinner and ignores taps. |
+| `OrganizationAvatar` | `organization_avatar.dart` | A club's logo, or its initials on the brand tint when it has none. |
+| `OrganizationCard` | `organization_card.dart` | One partner club in a list: `OrganizationAvatar` (logo or initials), name, sports from `ActivityType`, follower count, `SourceBadge` and an optional `FollowButton`. |
 | `PasswordField` | `password_field.dart` | Filled password input with lock prefix icon, error border styling, and an accessible show/hide visibility toggle. |
 
 ### Building from a Figma screenshot

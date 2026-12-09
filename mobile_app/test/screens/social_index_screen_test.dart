@@ -38,6 +38,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // The tab bar scrolls: bring the tab into view before tapping it.
+    await tester.ensureVisible(find.text('Find people'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Find people'));
     await tester.pumpAndSettle();
   }

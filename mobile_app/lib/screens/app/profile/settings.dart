@@ -593,6 +593,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               onRetry: _loadPreferences,
             ),
 
+          _buildSectionHeader('Clubs'),
+          _buildListTile(
+            'Add your club',
+            Icons.groups_outlined,
+            () => Navigator.pushNamed(context, AppRoutes.proposeOrganization),
+          ),
+
           // Privacy & Data Section
           _buildSectionHeader('Privacy & Data'),
           _buildListTile('Privacy Policy', Icons.privacy_tip_outlined, () {
