@@ -62,12 +62,15 @@ Account deletion (a separate Google rule): an in-app deletion path and a **web l
    - A published contact for urgent reports: a monitored email address shown in Settings and in the store listing. Whether `privacy@campusmotion.ch` exists is open in #112 (question 6).
    - A written promise on handling time, for example reports reviewed within one working day and offending content removed or the member suspended. The number is the owners' choice; the stores ask only for "timely".
    - Terms of Service that prohibit objectionable content, accepted at sign-up (#115).
-   - Filtering: with no free text and no public photo feed, the practical filter is the report flow plus the ability of admins to remove a photo or username. State this in the review notes.
+   - Filtering, which Apple words as filtering objectionable material "from being posted". Reporting and admin removal happen after a photo or username is visible, so on their own they do not meet that wording literally. Two options, for the owners to choose in section 5:
+     - **Pre-publication filter (closest to the wording):** the backend rejects usernames that match a blocklist of objectionable terms when an account is created or renamed, and screens an uploaded profile photo (an automated image-moderation service, or manual approval before it is shown to others). An external moderation service would be a new data recipient and must be added to the privacy policy (#171) and the store privacy declarations first.
+     - **Post-publication removal only:** a minimal profile has no free text and no public photo feed, so the exposure is small, and report-and-remove is argued to be the practical filter. This is a reading of "timely responses" that Apple has not confirmed, so the owners must accept the risk of a rejection, and the review notes must say so plainly.
 4. **Backend endpoints needed** (proposal, to agree with the backend team):
    - `POST /users/{id}/report` with `{ "reason": string, "note": string? }`.
    - `POST /users/{id}/block` and `DELETE /users/{id}/block`.
    - `GET /users/me/blocks`, so Settings can list and unblock.
    - Search, followers, following and `GET /users/{id}` exclude blocked members in both directions.
+   - If the pre-publication filter is chosen: a username blocklist check on registration and rename, and a photo screening or approval step on `PUT /users/me/photo`, with a rejection response the app can show.
    - An admin way to see reports and remove a photo or suspend a member (today `moderator` and `admin` roles exist, but the app and API have no moderation tools; #14).
 
    Whether the backend team agrees to build this before the release is not known and must be asked.
@@ -78,6 +81,7 @@ To fill in by the project owners:
 
 - [ ] Build the minimum set above before the first submission.
 - [ ] Do not build it; instead submit and handle a rejection. If chosen, state the reason here and keep the review notes ready.
+- Filtering choice: pre-publication filter, or post-publication removal only with the risk accepted: _________
 - Response time promised to users: _________
 - Contact address published for reports: _________
 - Decided by and on: _________
@@ -86,4 +90,4 @@ Follow-up issues, once decided: one `feat(social)` issue for the app (report, bl
 
 ## 6. Review notes to give the stores
 
-Whatever the decision, the review notes (RELEASE.md, section 4) should say that members only share a username and a photo, that there are no posts or messages, how to report or block a member (if built), and which address receives reports.
+Whatever the decision, the review notes (RELEASE.md, section 4) should say that members only share a username and a photo, that there are no posts or messages, how to report or block a member (if built), which address receives reports, and which filtering choice from section 5 was made, including whether objectionable usernames and photos are screened before other members see them.
