@@ -237,6 +237,6 @@ CI (`.github/workflows/ci.yml`) runs on every push to `main` and every pull requ
 1. `dart format --output=none --set-exit-if-changed .`
 2. `flutter analyze --fatal-infos`
 3. `flutter test --coverage`
-4. `dart run tool/check_coverage.dart` (line coverage floor, 15% today; raise it, never lower it)
+4. `dart run tool/check_coverage.dart` (line coverage floor, 90% today; raise it, never lower it)
 
 A test file must end in `_test.dart` or `flutter test` will not run it.
