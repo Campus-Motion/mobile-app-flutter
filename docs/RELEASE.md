@@ -47,21 +47,21 @@ All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version p
 
 ### Staging (web)
 
-Every merge into `main` builds the web app (`mobile_app/Dockerfile`) and deploys it to `https://app.staging.campusmotion.ch` through the shared pipeline ([Campus-Motion/deploy](https://github.com/Campus-Motion/deploy)), with `.github/workflows/deploy.yml`. Staging is reachable only from the EPFL network or the EPFL VPN, and the browser shows a certificate warning (Caddy's own authority).
+Every merge into `main` builds the web app (`mobile_app/Dockerfile`) and deploys it to `https://app.staging.campusmotion.ch` through the shared pipeline ([Campus-Motion/deploy](https://github.com/Campus-Motion/deploy)), with `.github/workflows/deploy.yml`. Staging is reachable only from the EPFL network or the EPFL VPN. The workflow offers only staging: `push` (deploy the current `main`) and `rollback-staging`.
 
 One-time setup, by someone who can log into the staging VM:
 
-1. Run `sudo ./add-site.sh` in the `server` folder of the deploy repository clone on the staging VM. Site name `app`, repository `mobile-app-flutter`, container port `80`, domain `app.staging.campusmotion.ch`, certificate `internal`.
-2. Allow the web origin in the staging API: in `/srv/sites/api/app.env` add `https://app.staging.campusmotion.ch` to `CORS_ORIGINS` (comma-separated, keep the existing origins), then restart the API: `cd /srv/sites/api && sudo -u github-deploy docker compose up -d --force-recreate`.
-3. Check it from a computer on the EPFL network (the first line must show `204`, and a header `Access-Control-Allow-Origin: https://app.staging.campusmotion.ch` must appear):
+1. Run `sudo ./add-site.sh` in the `server` folder of the deploy repository clone on the staging VM. Site name `app`, repository `mobile-app-flutter`, container port `80`, domain `app.staging.campusmotion.ch`. For the certificate, answer the same as for the `api` site: `api.staging.campusmotion.ch` and `admin.staging.campusmotion.ch` present Let's Encrypt certificates, so `auto` avoids a browser warning. With `internal` (Caddy's own authority) browsers show a certificate warning for the app address, which each visitor accepts once.
+2. Allow the web origin in the staging API: in `/srv/sites/api/app.env` (private to `github-deploy`: open it with `sudo -u github-deploy nano /srv/sites/api/app.env`) add `https://app.staging.campusmotion.ch` to `CORS_ORIGINS` (comma-separated, keep the existing origins), then restart the API with both the directory change and the command run as that user: `sudo -u github-deploy sh -c 'cd /srv/sites/api && docker compose up -d --force-recreate'`.
+3. Check it from a computer on the EPFL network. The API's certificate is publicly trusted, so no certificate option is needed. The first line must show `204`, and a header `Access-Control-Allow-Origin: https://app.staging.campusmotion.ch` must appear:
 
    ```bash
    curl -i -X OPTIONS https://api.staging.campusmotion.ch/events -H "Origin: https://app.staging.campusmotion.ch" -H "Access-Control-Request-Method: GET"
    ```
 
-4. Run the **Deploy** workflow once, or merge anything into `main`. `app.env` stays empty: the app has no server-side settings, and the staging API address is built into the image by `staging-build-args`.
+4. Run the **Deploy** workflow (action `push`) once, or merge anything into `main`. `app.env` stays empty: the app has no server-side settings, and the staging API address is built into the image by `staging-build-args`.
 
-Production is not set up: do not run `promote-to-production` until the production site, its address and its CORS origin exist.
+Production is not set up, and the workflow does not offer it. Add it only when the production site, its address and its CORS origin exist.
 
 ## 6. Privacy declarations
 

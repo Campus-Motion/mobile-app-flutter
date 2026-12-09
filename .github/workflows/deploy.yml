@@ -1,22 +1,24 @@
 # Deploys the web app to staging with the shared Campus Motion pipeline.
 # How to use it: https://github.com/Campus-Motion/deploy#day-to-day-everyone
 #
-# Staging only for now: do not use promote-to-production until the production
-# site is set up (docs/RELEASE.md, section 5).
+# Staging only for now: this caller does not offer production and does not pass
+# the production secret. When the production site exists (docs/RELEASE.md,
+# section 5), add `production` to the branches, `promote-to-production` and
+# `rollback-production` to the options, and the PRODUCTION_SSH_KEY secret back.
 
 name: Deploy
 
 on:
   push:
-    branches: [main, production]
+    branches: [main]
   workflow_dispatch:
     inputs:
       action:
-        description: What to do
+        description: What to do (push deploys the current main to staging)
         type: choice
+        default: push
         options:
-          - promote-to-production
-          - rollback-production
+          - push
           - rollback-staging
       version:
         description: For a rollback only, the commit to go back to (at least 7 characters of its SHA)
@@ -40,5 +42,3 @@ jobs:
       staging-build-args: |
         API_BASE_URL=https://api.staging.campusmotion.ch
       staging-url: https://app.staging.campusmotion.ch
-    secrets:
-      PRODUCTION_SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
