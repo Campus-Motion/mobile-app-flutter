@@ -28,6 +28,15 @@ import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/user.dart';
 
+enum ActivitySortOption {
+  newest('Newest'),
+  longestDistance('Longest distance'),
+  longestDuration('Longest duration');
+
+  final String label;
+  const ActivitySortOption(this.label);
+}
+
 class ActivityIndexScreen extends StatefulWidget {
   final Future<XFile?> Function()? pickFitFile;
   final Future<List<XFile>?> Function()? pickFitFolder;
@@ -41,6 +50,57 @@ class ActivityIndexScreen extends StatefulWidget {
     this.activityService,
     this.draftService,
   });
+
+  /// Filters [activities] by [selectedTypes] and case-insensitive title
+  /// [searchQuery], then sorts a new list according to [sortOption].
+  static List<Activity> filterAndSortActivities({
+    required List<Activity> activities,
+    required Set<String> selectedTypes,
+    required String searchQuery,
+    required ActivitySortOption sortOption,
+  }) {
+    final normalizedQuery = searchQuery.trim().toLowerCase();
+    final result = activities.where((activity) {
+      if (!selectedTypes.contains(ActivityType.normalizeKey(activity.type))) {
+        return false;
+      }
+      if (normalizedQuery.isNotEmpty &&
+          !activity.title.toLowerCase().contains(normalizedQuery)) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    int compareNewest(Activity a, Activity b) {
+      final dateCompare = b.effectiveDate.compareTo(a.effectiveDate);
+      if (dateCompare != 0) return dateCompare;
+      return b.id.compareTo(a.id);
+    }
+
+    int compareNullableDesc(double? a, double? b) {
+      final aVal = (a != null && a.isFinite) ? a : null;
+      final bVal = (b != null && b.isFinite) ? b : null;
+      if (aVal == null && bVal == null) return 0;
+      if (aVal == null) return 1;
+      if (bVal == null) return -1;
+      return bVal.compareTo(aVal);
+    }
+
+    result.sort((a, b) {
+      switch (sortOption) {
+        case ActivitySortOption.newest:
+          return compareNewest(a, b);
+        case ActivitySortOption.longestDistance:
+          final cmp = compareNullableDesc(a.distanceKm, b.distanceKm);
+          return cmp != 0 ? cmp : compareNewest(a, b);
+        case ActivitySortOption.longestDuration:
+          final cmp = compareNullableDesc(a.duration, b.duration);
+          return cmp != 0 ? cmp : compareNewest(a, b);
+      }
+    });
+
+    return result;
+  }
 
   @override
   State<ActivityIndexScreen> createState() => _ActivityIndexScreenState();
@@ -71,6 +131,9 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
   final Set<String> _selectedActivityTypes = Set<String>.from(
     ActivityType.allKeySet,
   );
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  ActivitySortOption _sortOption = ActivitySortOption.newest;
   List<Event> _enrolledEvents = [];
   List<Event> _discoverEvents = [];
   List<Event> _pastEvents = [];
@@ -93,6 +156,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
 
   @override
   void dispose() {
+    _searchController.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -1272,19 +1336,191 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
             child: WeeklySummaryCard(activities: _myActivities),
           ),
-        const SizedBox(height: 6),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: ActivityTypeFilterDropdown(
-              selectedTypes: _selectedActivityTypes,
-              onToggle: _toggleActivityTypeFilter,
-            ),
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const ValueKey<String>('activity_search_field'),
+                controller: _searchController,
+                onChanged: (value) {
+                  setState(() {
+                    _searchQuery = value;
+                  });
+                },
+                textInputAction: TextInputAction.search,
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: AppColors.textPrimary,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'Search activities by title',
+                  hintStyle: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textMuted,
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.search,
+                    size: 18,
+                    color: AppColors.textMuted,
+                  ),
+                  prefixIconConstraints: const BoxConstraints(
+                    minWidth: 38,
+                    minHeight: 40,
+                  ),
+                  suffixIcon: _searchQuery.isNotEmpty
+                      ? IconButton(
+                          key: const ValueKey<String>(
+                            'activity_search_clear_button',
+                          ),
+                          tooltip: 'Clear search',
+                          icon: const Icon(
+                            Icons.close,
+                            size: 18,
+                            color: AppColors.textMuted,
+                          ),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {
+                              _searchQuery = '';
+                            });
+                          },
+                        )
+                      : null,
+                  suffixIconConstraints: const BoxConstraints(
+                    minWidth: 40,
+                    minHeight: 40,
+                  ),
+                  isDense: true,
+                  filled: true,
+                  fillColor: AppColors.surfaceLight,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.divider),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.divider),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(
+                      color: AppColors.primaryDark,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildActivitySortSelector(),
+                      const SizedBox(width: 8),
+                      ActivityTypeFilterDropdown(
+                        selectedTypes: _selectedActivityTypes,
+                        onToggle: _toggleActivityTypeFilter,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         Expanded(child: _buildActivitiesList()),
       ],
+    );
+  }
+
+  Widget _buildActivitySortSelector() {
+    final isNonDefault = _sortOption != ActivitySortOption.newest;
+    final labelColor = isNonDefault
+        ? AppColors.textPrimary
+        : AppColors.textSecondary;
+
+    return PopupMenuButton<ActivitySortOption>(
+      key: const ValueKey<String>('activity_sort_button'),
+      tooltip: 'Sort activities',
+      initialValue: _sortOption,
+      color: AppColors.cardBackground,
+      surfaceTintColor: AppColors.cardBackground,
+      elevation: 4,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppColors.divider),
+      ),
+      onSelected: (option) {
+        setState(() {
+          _sortOption = option;
+        });
+      },
+      itemBuilder: (context) => ActivitySortOption.values.map((option) {
+        final isSelected = option == _sortOption;
+        return PopupMenuItem<ActivitySortOption>(
+          key: ValueKey<String>('activity_sort_option_${option.name}'),
+          value: option,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: isSelected
+                    ? const Icon(
+                        Icons.check,
+                        size: 16,
+                        color: AppColors.textPrimary,
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                option.label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+      child: Material(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.sort, size: 14, color: labelColor),
+              const SizedBox(width: 5),
+              Text(
+                _sortOption.label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: labelColor,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(Icons.expand_more, size: 16, color: labelColor),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -1372,13 +1608,12 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
       );
     }
 
-    final filteredActivities = _myActivities
-        .where(
-          (a) => _selectedActivityTypes.contains(
-            ActivityType.normalizeKey(a.type),
-          ),
-        )
-        .toList();
+    final filteredActivities = ActivityIndexScreen.filterAndSortActivities(
+      activities: _myActivities,
+      selectedTypes: _selectedActivityTypes,
+      searchQuery: _searchQuery,
+      sortOption: _sortOption,
+    );
 
     if (filteredActivities.isEmpty) {
       return RefreshIndicator(
@@ -1392,7 +1627,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                 icon: Icons.filter_list_off,
                 title: 'No matching activities',
                 subtitle:
-                    'Select one or more activity types above to see your workouts.',
+                    'No activities match your current filter. Try adjusting your search or selected types above.',
               ),
               if (_hasMoreActivities) ...[
                 const SizedBox(height: 16),
