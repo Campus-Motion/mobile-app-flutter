@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/models/news_item.dart';
 import 'package:mobile_app/widgets/app_card.dart';
@@ -115,6 +116,29 @@ void main() {
 
         await tester.tap(find.text('Read more'));
         expect(tapped, isTrue);
+      },
+    );
+
+    testWidgets(
+      'focuses with Tab and activates onTap with Enter and Space when truncated',
+      (tester) async {
+        var tapCount = 0;
+        await tester.pumpWidget(
+          _wrap(
+            NewsCard(item: _news(), maxBodyLines: 4, onTap: () => tapCount++),
+          ),
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(tapCount, 1);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(tapCount, 2);
       },
     );
   });
