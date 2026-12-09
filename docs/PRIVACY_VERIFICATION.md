@@ -24,7 +24,7 @@ Source: `api_v1/src/users/users.service.ts` (`requestDeletion`), `api_v1/src/adm
 
 The Settings dialog (`lib/screens/app/profile/settings.dart`) says "All data will be immediately erased from our servers" and the confirmation snack bar says "permanently deleted". Neither is true today. The audit log also keeps the username, IP address and user agent, and the admin deletion writes the deleted user's email and username into `audit_log.old_value`.
 
-Follow-up needed: backend purge/anonymisation (plus blocking sign-in and cleaning uploaded files and audit PII); app Settings dialog rewording (since #110 is closed); policy wording and audit-log retention decision in #171.
+Follow-up needed: backend purge/anonymisation (plus blocking sign-in and cleaning uploaded files and audit PII); app Settings dialog rewording in #204; policy wording and audit-log retention decision in #171.
 
 ## 2. Health data deletion and retention
 
@@ -74,7 +74,7 @@ So the export is largely complete for what the app holds. What is still missing:
 - **Data held only by the backend** that the app never reads is not in the export, for example `section`, `updated_at`, `last_login_at`, `xp`, `deletion_requested_at` and the audit log entries about the member. Whether Article 20 covers those is a question for the owners (#171).
 - The export lives in the app, so there is no export for someone who has no access to the app (#156).
 
-Follow-up (app): new issue (since #114 is closed) to paginate followers/following and include joined events in the export. Follow-up (backend): include `activity_photos` in `GET /activities/export` once photo uploads are used.
+Follow-up (app): #205 (paginate followers/following and include joined events in the export). Follow-up (backend): include `activity_photos` in `GET /activities/export` once photo uploads are used.
 
 ## 6. privacy@campusmotion.ch
 
@@ -92,15 +92,15 @@ Follow-up: either create/alias `privacy@campusmotion.ch` to `support@campusmotio
 
 ## Follow-ups
 
-#110 and #114 are already closed; the mismatches below need the open issues listed here or new follow-up issues in the owning repository.
+#110 and #114 are closed and have been updated with these verification answers; the mismatches below are tracked in the open issues listed here (or backend issues to file in `Campus-Motion/Back_End_App`).
 
 | Mismatch | Owner | Follow-up |
 |---|---|---|
-| `DELETE /users/me` only sets a flag; Settings dialog promises immediate erasure; login/profile stay active and uploads/audit keep PII | Backend + App | New backend issue (purge/anonymise, block login, clean uploads/audit PII); new app issue (reword Settings delete dialogs); policy wording in #171 |
+| `DELETE /users/me` only sets a flag; Settings dialog promises immediate erasure; login/profile stay active and uploads/audit keep PII | Backend + App | New backend issue (purge/anonymise, block login, clean uploads/audit PII); app Settings delete dialogs in #204; policy wording in #171 |
 | `DELETE /health` queries `healthdata`/`userid`, `audit_action` enum misses a comma, and `health.service.ts` logs health payloads | Backend | New backend P0 bug issue with database integration test |
 | `retain_until` (2-year health retention) is never enforced server-side | Backend | New backend issue (scheduled purge), or adjust retention claim in #171 |
 | Member lookups (`GET /users/{id}`, followers, following) have no active rate limit | Backend | Rate-limit once `Back_End_App#17` registers `ThrottlerModule` |
-| Settings export cuts followers/following at 20 and omits joined events and `activity_photos` | App + Backend | New app issue (paginate follows, include `GET /users/me/events`); backend export coverage for `activity_photos` |
+| Settings export cuts followers/following at 20 and omits joined events and `activity_photos` | App + Backend | App export paging and joined events in #205; backend export coverage for `activity_photos` |
 | Audit log keeps username, IP address and user agent after deletion | Backend + Policy | Decide retention and anonymisation (#171) |
 | Privacy policy lists `privacy@campusmotion.ch`, but the created mailbox is `support@campusmotion.ch` (monitors unconfirmed) | Domain owner + App | Alias `privacy@` or switch policy and store answers to `support@campusmotion.ch` and confirm readers (#171, #157) |
 
