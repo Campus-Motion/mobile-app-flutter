@@ -64,7 +64,9 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `SourceBadge` | `source_badge.dart` | Small "via Strava" chip shown on relayed partner club events and clubs. |
 | `NewsCard` | `news_card.dart` | One news item with optional cover photo, date, title, body, and optional line truncation with a `Read more` cue. |
 | `NewsArticleSheet` | `news_article_sheet.dart` | Scrollable modal bottom-sheet view of a full news item with optional cover photo, date, title, complete body and a close button. |
-| `PrivacyPolicyDialog` | `privacy_policy_dialog.dart` | The privacy policy, opened with `PrivacyPolicyDialog.show(context)`. |
+| `LegalDocumentDialog` | `legal_document_dialog.dart` | Shared modal dialog for legal documents (`title`, optional `version`, scrollable `LegalDocumentSection` list, close and dismiss actions). |
+| `PrivacyPolicyDialog` | `privacy_policy_dialog.dart` | The privacy policy built on `LegalDocumentDialog`, opened with `PrivacyPolicyDialog.show(context)`. |
+| `TermsDialog` | `terms_dialog.dart` | The Terms of Service built on `LegalDocumentDialog` with its version constant (`TermsDialog.version`), opened with `TermsDialog.show(context)`. |
 | `ThemedText` | `themed_text.dart` | Text bound to the app text theme. |
 | `HeatmapView` | `heatmap_view.dart` | Personal raster with pinch zoom, geographic bounds and no external map provider. |
 | `LoadingState` | `loading_state.dart` | Centred brand-coloured spinner with optional fixed `height`. |

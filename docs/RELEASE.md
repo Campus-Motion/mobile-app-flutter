@@ -34,7 +34,7 @@ All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version p
 - [ ] `flutter build ipa --release` succeeds and creates the IPA.
 - [ ] Upload the IPA to App Store Connect with Xcode Organizer or Transporter (see [Flutter's iOS deployment guide](https://docs.flutter.dev/deployment/ios)).
 - [ ] App Store Connect: listing, screenshots, age rating, support URL, privacy policy URL, and the **App Privacy** labels (section 6).
-- [ ] Review notes: how a reviewer signs in or creates an account, because demo mode does not exist in release builds. If the app shows other members' content, check what Apple requires for reporting and blocking user-generated content.
+- [ ] Review notes: how a reviewer signs in or creates an account, because demo mode does not exist in release builds. If the app shows other members' content, see [MODERATION.md](MODERATION.md) for what Apple and Google require for reporting and blocking members.
 - [ ] Test through TestFlight on a clean device before submitting for review.
 
 ## 5. Web
