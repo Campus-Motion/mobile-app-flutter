@@ -1056,5 +1056,65 @@ void main() {
         expect(find.byType(TextField), findsNothing);
       },
     );
+
+    testWidgets(
+      'keeps no-match EmptyState visible without overflow when keyboard is open on small screens',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 568);
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+          tester.view.resetViewInsets();
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: const SocialIndexScreen(),
+            onGenerateRoute: AppRoutes.generateRoute,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Following'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byType(TextField), 'zzz');
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('No matching users'), findsOneWidget);
+        expect(find.byTooltip('Clear search'), findsOneWidget);
+        expect(
+          tester.getBottomLeft(find.text('No matching users')).dy,
+          lessThanOrEqualTo(568 - 250),
+        );
+
+        await tester.tap(find.byTooltip('Clear search'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Sarah.L'), findsOneWidget);
+
+        await tester.tap(find.text('Followers'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byType(TextField), 'zzz');
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('No matching users'), findsOneWidget);
+        expect(find.byTooltip('Clear search'), findsOneWidget);
+        expect(
+          tester.getBottomLeft(find.text('No matching users')).dy,
+          lessThanOrEqualTo(568 - 250),
+        );
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 360);
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

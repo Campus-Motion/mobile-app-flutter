@@ -222,6 +222,8 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+
     return DefaultTabController(
       length: 4,
       child: MasterContainer(
@@ -230,25 +232,27 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
         bottomNavigationBar: const CampusMotionBottomBar(currentIndex: 2),
         onRefresh: _loadSocialData,
         children: [
-          const SizedBox(height: 50),
+          if (!isKeyboardOpen) ...[
+            const SizedBox(height: 50),
 
-          // Header
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24.0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Social Feed',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -1,
+            // Header
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24.0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Social Feed',
+                  style: TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -1,
+                  ),
                 ),
               ),
             ),
-          ),
 
-          const SizedBox(height: 20),
+            const SizedBox(height: 20),
+          ],
 
           // TabBar
           const TabBar(
@@ -315,6 +319,20 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
         borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
       ),
       contentPadding: contentPadding,
+    );
+  }
+
+  Widget _buildScrollablePlaceholder(Widget child) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: constraints.maxWidth,
+            minHeight: constraints.maxHeight,
+          ),
+          child: child,
+        ),
+      ),
     );
   }
 
@@ -398,9 +416,11 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
         ),
         Expanded(
           child: filteredUsers.isEmpty
-              ? const EmptyState(
-                  icon: Icons.search_off_outlined,
-                  title: 'No matching users',
+              ? _buildScrollablePlaceholder(
+                  const EmptyState(
+                    icon: Icons.search_off_outlined,
+                    title: 'No matching users',
+                  ),
                 )
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
