@@ -519,5 +519,38 @@ void main() {
         expect(find.text('Start activity'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'opens ActivityTypeFilterDropdown on first tap when leaving search across a rendered frame',
+      (tester) async {
+        configureViewport(tester, size: const Size(320, 640), pixelRatio: 1.0);
+        MockDataService().seedMockActivities(buildSeedActivities());
+
+        await tester.pumpWidget(const MaterialApp(home: ActivityIndexScreen()));
+        await tester.pumpAndSettle();
+
+        final searchField = find.byKey(
+          const ValueKey<String>('activity_search_field'),
+        );
+        await tester.tap(searchField);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(WeeklySummaryCard), findsNothing);
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(ActivityTypeFilterDropdown)),
+        );
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(WeeklySummaryCard), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey<String>('activity_filter_option_run')),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

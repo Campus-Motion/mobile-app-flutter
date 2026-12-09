@@ -1375,6 +1375,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                         ),
                     ],
                     Padding(
+                      key: const ValueKey<String>('activity_search_controls'),
                       padding: EdgeInsets.fromLTRB(
                         24,
                         compactForSearch ? 4 : 8,
