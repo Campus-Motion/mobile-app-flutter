@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/colors.dart';
@@ -9,7 +10,15 @@ import 'package:mobile_app/services/error_messages.dart';
 class SignInScreen extends StatefulWidget {
   final String? postAuthRoute;
 
-  const SignInScreen({super.key, this.postAuthRoute});
+  /// Overrides the build mode so tests can exercise the release case.
+  @visibleForTesting
+  final bool debugBuild;
+
+  const SignInScreen({
+    super.key,
+    this.postAuthRoute,
+    this.debugBuild = kDebugMode,
+  });
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -192,7 +201,10 @@ class _SignInScreenState extends State<SignInScreen> {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
         ),
-        DemoModeButton(postAuthRoute: widget.postAuthRoute),
+        DemoModeButton(
+          postAuthRoute: widget.postAuthRoute,
+          debugBuild: widget.debugBuild,
+        ),
         const SizedBox(height: 32),
 
         Row(
