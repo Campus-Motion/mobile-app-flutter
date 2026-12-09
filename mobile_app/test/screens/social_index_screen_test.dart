@@ -880,4 +880,181 @@ void main() {
       },
     );
   });
+
+  group('following and followers list filtering', () {
+    Map<String, dynamic> userJson(int id, String username) => {
+      'id': id,
+      'username': username,
+      'role': 'student',
+      'created_at': '2026-01-01T00:00:00Z',
+    };
+
+    Future<void> pumpSocialScreen(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: const SocialIndexScreen(),
+          onGenerateRoute: AppRoutes.generateRoute,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'filters Followers case-insensitively and restores full list on clear',
+      (tester) async {
+        await pumpSocialScreen(tester);
+
+        await tester.tap(find.text('Followers'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(TextField), findsOneWidget);
+        expect(find.byTooltip('Clear search'), findsNothing);
+        expect(find.text('Camille.B'), findsOneWidget);
+        expect(find.text('Marc.V'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField), 'CAM');
+        await tester.pumpAndSettle();
+
+        expect(find.text('Camille.B'), findsOneWidget);
+        expect(find.text('Marc.V'), findsNothing);
+        expect(find.byIcon(Icons.clear), findsOneWidget);
+        expect(find.byTooltip('Clear search'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Clear search'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Camille.B'), findsOneWidget);
+        expect(find.text('Marc.V'), findsOneWidget);
+        expect(find.byTooltip('Clear search'), findsNothing);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller?.text,
+          isEmpty,
+        );
+      },
+    );
+
+    testWidgets(
+      'filters Following case-insensitively with independent state per tab',
+      (tester) async {
+        MockDataService().requestOverride = (method, path) {
+          if (method == 'GET' && path == '/users/1/following') {
+            return http.Response(
+              json.encode({
+                'data': [userJson(4, 'Sarah.L'), userJson(5, 'Lucas.M')],
+              }),
+              200,
+            );
+          }
+          return null;
+        };
+
+        await pumpSocialScreen(tester);
+
+        await tester.tap(find.text('Following'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Sarah.L'), findsOneWidget);
+        expect(find.text('Lucas.M'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField), 'luc');
+        await tester.pumpAndSettle();
+
+        expect(find.text('Lucas.M'), findsOneWidget);
+        expect(find.text('Sarah.L'), findsNothing);
+
+        await tester.tap(find.text('Followers'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Camille.B'), findsOneWidget);
+        expect(find.text('Marc.V'), findsOneWidget);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller?.text,
+          isEmpty,
+        );
+
+        await tester.tap(find.text('Following'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Lucas.M'), findsOneWidget);
+        expect(find.text('Sarah.L'), findsNothing);
+
+        await tester.tap(find.byTooltip('Clear search'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Sarah.L'), findsOneWidget);
+        expect(find.text('Lucas.M'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'shows EmptyState when no users match on Following or Followers',
+      (tester) async {
+        await pumpSocialScreen(tester);
+
+        await tester.tap(find.text('Following'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byType(TextField), 'zzz');
+        await tester.pumpAndSettle();
+
+        expect(find.byType(EmptyState), findsOneWidget);
+        expect(find.text('No matching users'), findsOneWidget);
+        expect(find.byType(UserListTile), findsNothing);
+        expect(find.byType(TextField), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Clear search'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(EmptyState), findsNothing);
+        expect(find.text('Sarah.L'), findsOneWidget);
+
+        await tester.tap(find.text('Followers'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byType(TextField), 'zzz');
+        await tester.pumpAndSettle();
+
+        expect(find.byType(EmptyState), findsOneWidget);
+        expect(find.text('No matching users'), findsOneWidget);
+        expect(find.byType(UserListTile), findsNothing);
+        expect(find.byType(TextField), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'hides search input when Following or Followers list is empty',
+      (tester) async {
+        MockDataService().requestOverride = (method, path) {
+          if (method == 'GET' &&
+              (path == '/users/1/followers' || path == '/users/1/following')) {
+            return http.Response(json.encode({'data': []}), 200);
+          }
+          return null;
+        };
+
+        await pumpSocialScreen(tester);
+
+        await tester.tap(find.text('Following'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(EmptyState), findsOneWidget);
+        expect(find.text('You are not following anyone yet.'), findsOneWidget);
+        expect(find.byType(TextField), findsNothing);
+
+        await tester.tap(find.text('Followers'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(EmptyState), findsOneWidget);
+        expect(find.text('You do not have any followers yet.'), findsOneWidget);
+        expect(find.byType(TextField), findsNothing);
+      },
+    );
+  });
 }

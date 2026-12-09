@@ -34,6 +34,14 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
   Future<void>? _activeLoad;
   final Set<int> _pendingFollowUserIds = {};
 
+  // Local filter state for Following and Followers tabs
+  final TextEditingController _followingFilterController =
+      TextEditingController();
+  final TextEditingController _followersFilterController =
+      TextEditingController();
+  String _followingFilterQuery = '';
+  String _followersFilterQuery = '';
+
   // Find people state
   static const int _minSearchLength = 2;
   final TextEditingController _searchController = TextEditingController();
@@ -81,6 +89,14 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
         setState(() {
           _followers = results[0];
           _following = results[1];
+          if (_followers.isEmpty && _followersFilterQuery.isNotEmpty) {
+            _followersFilterController.clear();
+            _followersFilterQuery = '';
+          }
+          if (_following.isEmpty && _followingFilterQuery.isNotEmpty) {
+            _followingFilterController.clear();
+            _followingFilterQuery = '';
+          }
           _loadError = null;
           _isLoading = false;
         });
@@ -199,6 +215,8 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.dispose();
+    _followingFilterController.dispose();
+    _followersFilterController.dispose();
     super.dispose();
   }
 
@@ -274,6 +292,32 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
     }
   }
 
+  InputDecoration _buildSearchInputDecoration({
+    required String hintText,
+    Widget? suffixIcon,
+    EdgeInsetsGeometry contentPadding = const EdgeInsets.symmetric(
+      horizontal: 16,
+      vertical: 14,
+    ),
+  }) {
+    return InputDecoration(
+      hintText: hintText,
+      prefixIcon: const Icon(Icons.search, color: AppColors.textSecondary),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: AppColors.surfaceLight,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+      ),
+      contentPadding: contentPadding,
+    );
+  }
+
   Widget _buildUserList(List<User> users, {required bool isFollowingTab}) {
     if (_isLoading) {
       return const LoadingState();
@@ -292,17 +336,86 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
       );
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 24),
-      itemCount: users.length,
-      itemBuilder: (context, index) {
-        final user = users[index];
-        return UserListTile(
-          user: user,
-          onTap: () => _openUserProfile(user),
-          trailing: _buildFollowButton(user),
-        );
-      },
+    final controller = isFollowingTab
+        ? _followingFilterController
+        : _followersFilterController;
+    final rawQuery = isFollowingTab
+        ? _followingFilterQuery
+        : _followersFilterQuery;
+    final normalizedQuery = rawQuery.trim().toLowerCase();
+    final filteredUsers = normalizedQuery.isEmpty
+        ? users
+        : users
+              .where(
+                (user) => user.username.toLowerCase().contains(normalizedQuery),
+              )
+              .toList();
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+          child: TextField(
+            controller: controller,
+            autocorrect: false,
+            textInputAction: TextInputAction.search,
+            onChanged: (value) {
+              setState(() {
+                if (isFollowingTab) {
+                  _followingFilterQuery = value;
+                } else {
+                  _followersFilterQuery = value;
+                }
+              });
+            },
+            decoration: _buildSearchInputDecoration(
+              hintText: 'Filter by username',
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
+              ),
+              suffixIcon: rawQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(
+                        Icons.clear,
+                        color: AppColors.textSecondary,
+                      ),
+                      tooltip: 'Clear search',
+                      onPressed: () {
+                        controller.clear();
+                        setState(() {
+                          if (isFollowingTab) {
+                            _followingFilterQuery = '';
+                          } else {
+                            _followersFilterQuery = '';
+                          }
+                        });
+                      },
+                    )
+                  : null,
+            ),
+          ),
+        ),
+        Expanded(
+          child: filteredUsers.isEmpty
+              ? const EmptyState(
+                  icon: Icons.search_off_outlined,
+                  title: 'No matching users',
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+                  itemCount: filteredUsers.length,
+                  itemBuilder: (context, index) {
+                    final user = filteredUsers[index];
+                    return UserListTile(
+                      user: user,
+                      onTap: () => _openUserProfile(user),
+                      trailing: _buildFollowButton(user),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 
@@ -369,26 +482,8 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
             onChanged: _onSearchChanged,
             autocorrect: false,
             textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
+            decoration: _buildSearchInputDecoration(
               hintText: 'Search by username',
-              prefixIcon: const Icon(Icons.search),
-              filled: true,
-              fillColor: AppColors.surfaceLight,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(
-                  color: AppColors.primary,
-                  width: 1.5,
-                ),
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 14,
-              ),
             ),
           ),
           Expanded(child: _buildSearchResults()),
