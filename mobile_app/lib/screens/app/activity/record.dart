@@ -94,6 +94,8 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
 
   static const String _recordRouteSubtitle =
       'Save the path you take using your phone location';
+  static const String _recordingRouteSubtitle = 'Recording your route';
+  static const String _notRecordingRouteSubtitle = 'Not recording this workout';
   static const String _locationDeniedMessage =
       'Location is disabled for Campus Motion in your phone settings.';
 
@@ -306,7 +308,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     }
     setState(() {
       _hasSeenRouteNotice = true;
-      _recordRoute = available && _status == WorkoutStatus.idle;
+      _recordRoute = available;
     });
   }
 
@@ -348,15 +350,12 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     }
     final granted = await _locationService.requestPermission();
     if (!mounted) return;
-    final enabledNow = granted && _status == WorkoutStatus.idle;
     setState(() {
       _isRequestingLocation = false;
-      _recordRoute = enabledNow;
+      _recordRoute = granted;
       _locationMessage = granted ? null : _locationDeniedMessage;
     });
-    unawaited(
-      _draftService.saveRecordRoute(userId: userId, enabled: enabledNow),
-    );
+    unawaited(_draftService.saveRecordRoute(userId: userId, enabled: granted));
   }
 
   /// Explains route recording before the phone's own permission request.
@@ -387,6 +386,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   }
 
   void _startRouteTracking() {
+    _stopRouteTracking();
     if (!_isTrackingRoute) return;
     _lastSegmentPoint = null;
     _positionSubscription = _locationService.positionStream().listen(
@@ -1026,8 +1026,14 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
               SwitchCard(
                 key: const ValueKey<String>('record_route_switch'),
                 title: 'Record my route',
-                subtitle: _locationMessage ?? _recordRouteSubtitle,
-                value: _recordRoute,
+                subtitle: _status == WorkoutStatus.idle
+                    ? (_locationMessage ?? _recordRouteSubtitle)
+                    : (_isTrackingRoute
+                          ? _recordingRouteSubtitle
+                          : _notRecordingRouteSubtitle),
+                value: _status == WorkoutStatus.idle
+                    ? _recordRoute
+                    : _isTrackingRoute,
                 onChanged:
                     _status == WorkoutStatus.idle && !_isRequestingLocation
                     ? _handleRecordRouteChanged
@@ -1048,7 +1054,9 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
             const SizedBox(height: 8),
             WorkoutControlBar(
               status: _status,
-              onStart: _needsRoute ? null : _startWorkout,
+              onStart: _needsRoute || _isRequestingLocation
+                  ? null
+                  : _startWorkout,
               onPause: _pauseWorkout,
               onResume: _resumeWorkout,
               onFinish: _finishWorkout,

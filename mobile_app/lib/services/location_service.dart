@@ -43,14 +43,20 @@ class LocationService {
   }
 
   /// Accurate position fixes as unnumbered waypoints; the caller sets
-  /// `sequenceOrder`. The stream reports an error when permission is revoked
-  /// or location is turned off.
+  /// `sequenceOrder`. Transient fix errors (such as a temporary signal loss)
+  /// are ignored so tracking continues; the stream reports an error only when
+  /// permission is revoked, missing, or location services are turned off.
   Stream<Waypoint> positionStream() {
     final positions = Geolocator.getPositionStream(
       locationSettings: _settings(),
     );
     return positions
-        .where((p) => p.accuracy <= maxAccuracyM)
+        .handleError((Object e) {
+          debugPrint(
+            '[LocationService] Transient position error: ${e.runtimeType}',
+          );
+        }, test: (e) => !_isFatalStreamError(e))
+        .where((p) => p.accuracy >= 0 && p.accuracy <= maxAccuracyM)
         .map(
           (p) => Waypoint(
             id: 0,
@@ -59,10 +65,17 @@ class LocationService {
             latitude: p.latitude,
             longitude: p.longitude,
             // Platforms without an altitude report 0 with no accuracy.
-            altitudeM: p.altitudeAccuracy > 0 ? p.altitude : null,
+            altitudeM: p.altitudeAccuracy > 0 && p.altitude.isFinite
+                ? p.altitude
+                : null,
           ),
         );
   }
+
+  static bool _isFatalStreamError(Object error) =>
+      error is PermissionDeniedException ||
+      error is LocationServiceDisabledException ||
+      error is PermissionDefinitionsNotFoundException;
 
   LocationSettings _settings() {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {

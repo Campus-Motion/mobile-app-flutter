@@ -5,27 +5,37 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/waypoint.dart';
+import 'package:mobile_app/models/workout_draft.dart';
 import 'package:mobile_app/screens/app/activity/record.dart';
 import 'package:mobile_app/services/activity_draft_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/location_service.dart';
+import 'package:mobile_app/widgets/app_button.dart';
 
 class _FakeLocationService implements LocationService {
   bool grant;
   bool available;
+  Completer<bool>? permissionCompleter;
   int permissionCalls = 0;
   int checkCalls = 0;
   int streamCalls = 0;
   final StreamController<Waypoint> controller =
       StreamController<Waypoint>.broadcast();
 
-  _FakeLocationService({this.grant = true, this.available = true});
+  _FakeLocationService({
+    this.grant = true,
+    this.available = true,
+    this.permissionCompleter,
+  });
 
   @override
   Future<bool> requestPermission() async {
     permissionCalls++;
+    if (permissionCompleter != null) {
+      return permissionCompleter!.future;
+    }
     return grant;
   }
 
@@ -207,6 +217,8 @@ void main() {
         expect(tester.widget<SwitchListTile>(_routeSwitch).value, isTrue);
         await tapText(tester, 'Start activity');
         expect(tester.widget<SwitchListTile>(_routeSwitch).onChanged, isNull);
+        expect(tester.widget<SwitchListTile>(_routeSwitch).value, isTrue);
+        expect(find.text('Recording your route'), findsOneWidget);
 
         location.controller.add(_fix(46.519));
         await tester.pump();
@@ -251,6 +263,8 @@ void main() {
         location.controller.addError(Exception('Permission revoked'));
         await tester.pump();
         expect(location.controller.hasListener, isFalse);
+        expect(tester.widget<SwitchListTile>(_routeSwitch).value, isFalse);
+        expect(find.text('Not recording this workout'), findsOneWidget);
 
         await tester.pump(const Duration(seconds: 3));
         await finishAndSave(tester);
@@ -310,6 +324,114 @@ void main() {
         expect(
           find.text('Activity saved, but its route could not be uploaded.'),
           findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'locked switch shows the actual recording state for both on and off',
+      (tester) async {
+        final location = _FakeLocationService();
+        await pumpScreen(tester, location, _FakeActivityService());
+
+        // Start with route recording off.
+        await tapText(tester, 'Start activity');
+        expect(tester.widget<SwitchListTile>(_routeSwitch).onChanged, isNull);
+        expect(tester.widget<SwitchListTile>(_routeSwitch).value, isFalse);
+        expect(find.text('Not recording this workout'), findsOneWidget);
+        expect(find.text('Recording your route'), findsNothing);
+
+        await tapText(tester, 'Pause');
+        await tapText(tester, 'Discard');
+
+        // Turn route recording on and start again.
+        await turnOnRoute(tester);
+        await tapText(tester, 'Start activity');
+        expect(tester.widget<SwitchListTile>(_routeSwitch).onChanged, isNull);
+        expect(tester.widget<SwitchListTile>(_routeSwitch).value, isTrue);
+        expect(find.text('Recording your route'), findsOneWidget);
+        expect(find.text('Not recording this workout'), findsNothing);
+
+        await tapText(tester, 'Pause');
+        expect(tester.widget<SwitchListTile>(_routeSwitch).value, isTrue);
+        expect(find.text('Recording your route'), findsOneWidget);
+        await tapText(tester, 'Discard');
+      },
+    );
+
+    testWidgets(
+      'resuming a saved draft aligns the locked switch with not tracking',
+      (tester) async {
+        await ActivityDraftService().saveRecordRoute(
+          userId: userId(),
+          enabled: true,
+        );
+        await ActivityDraftService().saveDraft(
+          WorkoutDraft(
+            userId: userId(),
+            sportType: 'run',
+            elapsedSeconds: 120,
+            distanceKm: 0.4,
+            isSummarizing: false,
+            title: '',
+            notes: '',
+            isPublic: false,
+            savedAt: DateTime.utc(2026, 12, 7, 10),
+          ),
+        );
+
+        await pumpScreen(
+          tester,
+          _FakeLocationService(),
+          _FakeActivityService(),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.widget<SwitchListTile>(_routeSwitch).value, isTrue);
+        await tapText(tester, 'Resume');
+
+        expect(tester.widget<SwitchListTile>(_routeSwitch).onChanged, isNull);
+        expect(tester.widget<SwitchListTile>(_routeSwitch).value, isFalse);
+        expect(find.text('Not recording this workout'), findsOneWidget);
+
+        await tapText(tester, 'Discard');
+      },
+    );
+
+    testWidgets(
+      'disables Start activity while waiting for location permission',
+      (tester) async {
+        final completer = Completer<bool>();
+        final location = _FakeLocationService(permissionCompleter: completer);
+        await pumpScreen(tester, location, _FakeActivityService());
+
+        await tester.tap(_routeSwitch);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Turn on'));
+        await tester.pump();
+
+        final startButton = tester.widget<AppButton>(
+          find.ancestor(
+            of: find.text('Start activity'),
+            matching: find.byType(AppButton),
+          ),
+        );
+        expect(startButton.onPressed, isNull);
+
+        completer.complete(true);
+        await tester.pumpAndSettle();
+
+        final enabledStartButton = tester.widget<AppButton>(
+          find.ancestor(
+            of: find.text('Start activity'),
+            matching: find.byType(AppButton),
+          ),
+        );
+        expect(enabledStartButton.onPressed, isNotNull);
+        expect(tester.widget<SwitchListTile>(_routeSwitch).value, isTrue);
+        expect(
+          await ActivityDraftService().loadRecordRoute(userId: userId()),
+          isTrue,
         );
       },
     );
