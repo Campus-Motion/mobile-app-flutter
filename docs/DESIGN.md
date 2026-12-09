@@ -54,12 +54,13 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `MasterContainer` | `master_container.dart` | The root of every screen: 450 px column, safe area, scrolling, pull-to-refresh (`onRefresh`), bottom bar and FAB slots. |
 | `CampusMotionBottomBar` | `bottom_bar.dart` | The four main tabs (0 Home, 1 Sport, 2 Social, 3 Profile). |
 | `TopAppBar` | `top_bar.dart` | The logo header at the top of tab screens. |
-| `SectionHeader` | `section_header.dart` | A bold title that opens a section ("Upcoming Events"). |
+| `SectionHeader` | `section_header.dart` | A bold title that opens a section ("Upcoming Events"), with an optional `trailing` action widget. |
 | `AppCard` | `app_card.dart` | Any card: 20 radius, shadow, padding, optional `onTap`. |
 | `AppButton` | `app_button.dart` | Every button. Variants `primary`, `secondary`, `outline`, `danger`; `isLoading` shows a spinner and blocks taps; optional `icon`. |
 | `StatItem` | `stat_item.dart` | A figure with unit and label ("12.4 km, Distance"). |
 | `ActivityCard` | `activity_card.dart` | One logged activity: sport icon and colour, title, date, duration, public or private badge. Delegates sport icon and colour lookup to `ActivityType`. |
-| `EventPreviewCard` | `event_preview_card.dart` | A square upcoming-event tile for horizontal carousels. |
+| `EventPreviewCard` | `event_preview_card.dart` | An upcoming-event preview: compact square tile for horizontal carousels by default, or a full-width feed card (`fullWidth: true`) with organization logo and name, pin icon, location and `SourceBadge`. |
+| `SourceBadge` | `source_badge.dart` | Small "via Strava" chip shown on relayed partner club events and clubs. |
 | `NewsCard` | `news_card.dart` | One news item with optional cover photo, date, title and body. |
 | `PrivacyPolicyDialog` | `privacy_policy_dialog.dart` | The privacy policy, opened with `PrivacyPolicyDialog.show(context)`. |
 | `ThemedText` | `themed_text.dart` | Text bound to the app text theme. |

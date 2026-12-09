@@ -979,10 +979,30 @@ class MockDataService {
           }).toList();
         }
       }
+      events.sort((a, b) {
+        final aPinned = a['is_pinned'] == true;
+        final bPinned = b['is_pinned'] == true;
+        if (aPinned != bPinned) return aPinned ? -1 : 1;
+        final aStart = DateTime.tryParse(a['start_time'] as String? ?? '');
+        final bStart = DateTime.tryParse(b['start_time'] as String? ?? '');
+        if (aStart != null && bStart != null) {
+          final cmp = aStart.compareTo(bStart);
+          if (cmp != 0) return cmp;
+        } else if (aStart == null && bStart != null) {
+          return 1;
+        } else if (aStart != null && bStart == null) {
+          return -1;
+        }
+        return (a['id'] as int? ?? 0).compareTo(b['id'] as int? ?? 0);
+      });
+      final offset = int.tryParse(uri.queryParameters['offset'] ?? '') ?? 0;
+      if (offset > 0) {
+        events = offset >= events.length ? [] : events.sublist(offset);
+      }
       final limitParam = uri.queryParameters['limit'];
       if (limitParam != null) {
         final limit = int.tryParse(limitParam);
-        if (limit != null && events.length > limit) {
+        if (limit != null && limit >= 0 && events.length > limit) {
           events = events.sublist(0, limit);
         }
       }

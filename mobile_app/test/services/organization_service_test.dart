@@ -139,8 +139,33 @@ void main() {
       expect(byOrganization.map((e) => e.id), [203, 204]);
 
       final followed = await EventService().getEvents(followedOnly: true);
-      expect(followed.map((e) => e.id), [201, 202]);
+      expect(followed.map((e) => e.id), [202, 201]);
     });
+
+    test(
+      'paginates /events with pinned events first and exact slices',
+      () async {
+        final after = DateTime.now().toUtc().toIso8601String();
+        final all = await EventService().getEvents(after: after);
+        final page1 = await EventService().getEvents(
+          limit: 3,
+          offset: '0',
+          after: after,
+        );
+        final page2 = await EventService().getEvents(
+          limit: 3,
+          offset: '3',
+          after: after,
+        );
+
+        expect(page1.length, 3);
+        expect(page1.first.id, 202);
+        expect(page1.first.isPinned, isTrue);
+        expect(page1.map((e) => e.id), all.take(3).map((e) => e.id));
+        expect(page2, isNotEmpty);
+        expect(page2.map((e) => e.id), all.skip(3).take(3).map((e) => e.id));
+      },
+    );
   });
 
   group('Admin endpoints', () {

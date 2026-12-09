@@ -115,6 +115,7 @@ Every screen is registered in `AppRoutes`:
 | `editProfile` | `/profile/edit` | `ProfileEditScreen` |
 | `settings` | `/profile/settings` | `ProfileSettingsScreen` |
 | `changePassword` | `/profile/password` | `ChangePasswordScreen` |
+| `feed` | `/feed` | `FeedIndexScreen` (upcoming Campus Motion and partner club events feed) |
 | `eventDetails` | `/events/details` | `EventDetailsScreen` |
 | `activityDetails` | `/activities/details` | `ActivityDetailsScreen` |
 | `heatmaps` | `/heatmaps` | `HeatmapScreen` (My Heatmaps & Statistics, opened from Profile) |
