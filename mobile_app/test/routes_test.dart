@@ -257,6 +257,15 @@ void main() {
         expect(rightSlide.position.value.dx, greaterThan(0));
         expect(rightSlide.position.value.dy, 0);
 
+        final homeExitSlide = tester.widget<SlideTransition>(
+          find.ancestor(
+            of: find.byType(HomeIndexScreen),
+            matching: find.byType(SlideTransition),
+          ),
+        );
+        expect(homeExitSlide.position.value.dx, lessThan(0));
+        expect(homeExitSlide.position.value.dy, 0);
+
         await tester.pumpAndSettle();
         expect(find.byType(SocialIndexScreen), findsOneWidget);
 
@@ -273,6 +282,15 @@ void main() {
         );
         expect(leftSlide.position.value.dx, lessThan(0));
         expect(leftSlide.position.value.dy, 0);
+
+        final socialExitSlide = tester.widget<SlideTransition>(
+          find.ancestor(
+            of: find.byType(SocialIndexScreen),
+            matching: find.byType(SlideTransition),
+          ),
+        );
+        expect(socialExitSlide.position.value.dx, greaterThan(0));
+        expect(socialExitSlide.position.value.dy, 0);
 
         await tester.pumpAndSettle();
         expect(find.byType(HomeIndexScreen), findsOneWidget);

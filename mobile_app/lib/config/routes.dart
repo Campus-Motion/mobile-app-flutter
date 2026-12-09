@@ -114,6 +114,8 @@ class AppRoutes {
     }
   }
 
+  static int _tabSlideDirection = 0;
+
   static Route<dynamic> _buildTabRoute(
     Widget page,
     RouteSettings routeSettings,
@@ -128,29 +130,22 @@ class AppRoutes {
         fromIndex > 3 ||
         toIndex == null ||
         fromIndex == toIndex) {
-      return MaterialPageRoute(builder: (_) => page, settings: routeSettings);
+      _tabSlideDirection = 0;
+      return _TabPageRoute(builder: (_) => page, settings: routeSettings);
     }
 
-    final beginOffset = toIndex > fromIndex
-        ? const Offset(1.0, 0.0)
-        : const Offset(-1.0, 0.0);
+    final direction = toIndex > fromIndex ? 1 : -1;
+    _tabSlideDirection = direction;
 
-    return PageRouteBuilder<dynamic>(
+    return _TabPageRoute(
+      builder: (_) => page,
       settings: routeSettings,
-      pageBuilder: (_, _, _) => page,
-      transitionsBuilder: (_, animation, _, child) {
-        final offsetAnimation = animation.drive(
-          Tween<Offset>(
-            begin: beginOffset,
-            end: Offset.zero,
-          ).chain(CurveTween(curve: Curves.easeInOut)),
-        );
-        return SlideTransition(position: offsetAnimation, child: child);
-      },
+      beginOffset: Offset(direction.toDouble(), 0.0),
     );
   }
 
   static Route<dynamic> generateRoute(RouteSettings routeSettings) {
+    _tabSlideDirection = 0;
     final routeName = routeSettings.name;
     if (isUserProfileRoute(routeName)) {
       final isSignedIn =
@@ -268,6 +263,77 @@ class AppRoutes {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _TabPageRoute extends MaterialPageRoute<dynamic> {
+  final Offset? beginOffset;
+
+  _TabPageRoute({
+    required super.builder,
+    required super.settings,
+    this.beginOffset,
+  });
+
+  SlideTransition _buildSlide({
+    required Animation<double> animation,
+    required Offset begin,
+    required Offset end,
+    required Widget child,
+  }) {
+    return SlideTransition(
+      position: animation.drive(
+        Tween<Offset>(
+          begin: begin,
+          end: end,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
+      ),
+      child: child,
+    );
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    var result = child;
+    var hasCustomTransition = false;
+
+    final incomingOffset = beginOffset;
+    if (incomingOffset != null && !animation.isCompleted) {
+      result = _buildSlide(
+        animation: animation,
+        begin: incomingOffset,
+        end: Offset.zero,
+        child: result,
+      );
+      hasCustomTransition = true;
+    }
+
+    final exitDirection = AppRoutes._tabSlideDirection;
+    if (exitDirection != 0 && !secondaryAnimation.isDismissed) {
+      result = _buildSlide(
+        animation: secondaryAnimation,
+        begin: Offset.zero,
+        end: Offset(-exitDirection.toDouble(), 0.0),
+        child: result,
+      );
+      hasCustomTransition = true;
+    }
+
+    if (hasCustomTransition) {
+      return result;
+    }
+
+    return super.buildTransitions(
+      context,
+      animation,
+      secondaryAnimation,
+      child,
     );
   }
 }
