@@ -10,7 +10,7 @@ Answers to the questions of issue #112. Every answer comes from reading the back
 | 2 | What does `DELETE /health` do, is there a purge after 2 years? | The query names a table and a column that do not exist, so it cannot work. No purge job exists. | **mismatch** |
 | 3 | Does `GET /users/{id}` return `email` for another member? | No. | ok |
 | 4 | Can members be listed by numeric id? | Yes, by any signed-in user. | risk |
-| 5 | Is the export complete (Article 20)? | The backend endpoint covers activities only. The Settings export covers most of the rest, but followers and following are cut at 20, and joined events and activity photos are omitted. | partial |
+| 5 | Is the export complete (Article 20)? | The backend endpoint covers activities only. The Settings export covers most of the rest, but followers and following are cut at 20, and joined events are omitted. | partial |
 | 6 | Does `privacy@campusmotion.ch` exist and who reads it? | The mailbox created is `support@campusmotion.ch`, not `privacy@campusmotion.ch`; who reads it still needs confirmation. | **mismatch** |
 
 ## 1. Account deletion
@@ -64,17 +64,17 @@ Source: `fit-imports.service.ts` (`exportActivities`), `activities.controller.ts
 
 Two different things are called an export:
 
-- **The backend endpoint** `GET /activities/export` returns all of the caller's activities (private and public) with their waypoints and `Cache-Control: no-store`, and nothing else (not `activity_photos`).
+- **The backend endpoint** `GET /activities/export` returns all of the caller's activities (private and public) with their waypoints and `Cache-Control: no-store`, and nothing else (`activity_photos` is not included, though the app does not call the activity photo endpoints today; see Not checked).
 - **The Settings export in the app** builds one JSON file from several endpoints: profile, preferences, health data (including `consent_given_at` and `retain_until` when present), activities, local workout drafts and pending activities, followers, following, followed organizations and organization proposals. If any section fails to load, the export is refused and the user is told which one.
 
 So the export is largely complete for what the app holds. What is still missing:
 
 - **Followers and following are cut at 20.** `UserService.getFollowers` and `getFollowing` (`lib/services/user_service.dart`) call `/users/{id}/followers` and `/users/{id}/following` without `limit` or `cursor` paging, while `UsersService` defaults to 20 rows per page. Any member with more than 20 followers or following receives a truncated list.
-- **Joined events and activity photos are omitted.** The backend already exposes `GET /users/me/events` for `event_participants`, which `_exportData` does not fetch yet, and `GET /activities/export` does not include `activity_photos`.
+- **Joined events are omitted.** The backend already exposes `GET /users/me/events` for `event_participants`, which `_exportData` does not fetch yet.
 - **Data held only by the backend** that the app never reads is not in the export, for example `section`, `updated_at`, `last_login_at`, `xp`, `deletion_requested_at` and the audit log entries about the member. Whether Article 20 covers those is a question for the owners (#171).
 - The export lives in the app, so there is no export for someone who has no access to the app (#156).
 
-Follow-up (app): #205 (paginate followers/following and include joined events in the export). Follow-up (backend): include `activity_photos` in `GET /activities/export` once photo uploads are used.
+Follow-up (app): #205 (paginate followers/following and include joined events in the export).
 
 ## 6. privacy@campusmotion.ch
 
@@ -89,6 +89,7 @@ Follow-up: either create/alias `privacy@campusmotion.ch` to `support@campusmotio
 - Where `api.campusmotion.ch` is hosted and its country (#171).
 - The photo upload limits beyond what the controller declares.
 - Comments and likes: the backend has `comments` and `likes` endpoints that accept free text from members. The app does not call them today, but they matter for #154 if the app ever does.
+- Activity photos: the backend exposes `POST`/`GET`/`DELETE /activities/:id/photos` and `GET /activities/export` does not include `activity_photos`. The app does not call those endpoints today; if activity photo uploads are added to the app later, `GET /activities/export` will need to include them.
 
 ## Follow-ups
 
@@ -100,7 +101,7 @@ Follow-up: either create/alias `privacy@campusmotion.ch` to `support@campusmotio
 | `DELETE /health` queries `healthdata`/`userid`, `audit_action` enum misses a comma, and `health.service.ts` logs health payloads | Backend | New backend P0 bug issue with database integration test |
 | `retain_until` (2-year health retention) is never enforced server-side | Backend | New backend issue (scheduled purge), or adjust retention claim in #171 |
 | Member lookups (`GET /users/{id}`, followers, following) have no active rate limit | Backend | Rate-limit once `Back_End_App#17` registers `ThrottlerModule` |
-| Settings export cuts followers/following at 20 and omits joined events and `activity_photos` | App + Backend | App export paging and joined events in #205; backend export coverage for `activity_photos` |
+| Settings export cuts followers/following at 20 and omits joined events | App | #205 |
 | Audit log keeps username, IP address and user agent after deletion | Backend + Policy | Decide retention and anonymisation (#171) |
 | Privacy policy lists `privacy@campusmotion.ch`, but the created mailbox is `support@campusmotion.ch` (monitors unconfirmed) | Domain owner + App | Alias `privacy@` or switch policy and store answers to `support@campusmotion.ch` and confirm readers (#171, #157) |
 
