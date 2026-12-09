@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/bottom_bar.dart';
+import 'package:mobile_app/widgets/event_countdown_badge.dart';
 
 /// Computes the WCAG 2.1 contrast ratio between [foreground] and [background].
 double contrastRatio(Color foreground, Color background) {
@@ -136,6 +137,36 @@ void main() {
       );
       expect(
         contrastRatio(inactiveLabel.style!.color!, background),
+        greaterThanOrEqualTo(wcagAaNormalText),
+      );
+    });
+
+    testWidgets('EventCountdownBadge meets WCAG AA contrast', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Center(child: EventCountdownBadge(label: 'Today')),
+          ),
+        ),
+      );
+
+      final container = tester.widget<Container>(
+        find.descendant(
+          of: find.byType(EventCountdownBadge),
+          matching: find.byType(Container),
+        ),
+      );
+      final decoration = container.decoration! as BoxDecoration;
+      final background = decoration.color!;
+      final label = tester.widget<Text>(find.text('Today'));
+      final icon = tester.widget<Icon>(find.byIcon(Icons.schedule));
+
+      expect(
+        contrastRatio(label.style!.color!, background),
+        greaterThanOrEqualTo(wcagAaNormalText),
+      );
+      expect(
+        contrastRatio(icon.color!, background),
         greaterThanOrEqualTo(wcagAaNormalText),
       );
     });

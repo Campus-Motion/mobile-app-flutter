@@ -9,6 +9,8 @@ import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
+import 'package:mobile_app/widgets/event_countdown_badge.dart';
+import 'package:mobile_app/widgets/event_preview_card.dart';
 import 'package:mobile_app/widgets/loading_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/bottom_bar.dart';
@@ -1492,12 +1494,16 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                 final formattedTime = DateFormat(
                   'MMM d, HH:mm',
                 ).format(event.startTime);
+                final countdownLabel = EventPreviewCard.formatRelativeCountdown(
+                  event.startTime,
+                );
                 return _buildEnrolledCard(
                   event.id,
                   event.title,
                   formattedTime,
                   _getEventIcon(event.title),
                   _getEventColor(event.title),
+                  countdownLabel: countdownLabel,
                 );
               },
             ),
@@ -1542,6 +1548,9 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                   date: formattedDate,
                   location: location,
                   spotsLeft: event.participantCount,
+                  countdownLabel: EventPreviewCard.formatRelativeCountdown(
+                    event.startTime,
+                  ),
                 );
               }).toList(),
             ),
@@ -1654,8 +1663,9 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     String title,
     String time,
     IconData icon,
-    Color color,
-  ) {
+    Color color, {
+    String? countdownLabel,
+  }) {
     return GestureDetector(
       onTap: () async {
         await Navigator.pushNamed(
@@ -1691,7 +1701,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
       child: Container(
         width: 160,
         margin: const EdgeInsets.symmetric(horizontal: 8),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(20),
@@ -1699,34 +1709,70 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Icon(icon, color: color, size: 28),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: countdownLabel != null
+                        ? EventCountdownBadge(label: countdownLabel)
+                        : Icon(icon, color: color, size: 24),
+                  ),
+                ),
+                const SizedBox(width: 4),
                 IconButton(
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   style: IconButton.styleFrom(
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  icon: const Icon(Icons.cancel, color: Colors.grey, size: 18),
+                  icon: const Icon(
+                    Icons.cancel,
+                    color: AppColors.textSecondary,
+                    size: 18,
+                  ),
                   onPressed: () => _leaveEvent(id),
                 ),
               ],
             ),
-            const Spacer(),
-            Text(
-              title,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+            const SizedBox(height: 4),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final lineHeight =
+                      MediaQuery.textScalerOf(context).scale(14) * 1.2;
+                  final maxLines = constraints.maxHeight.isFinite
+                      ? (constraints.maxHeight / lineHeight).floor().clamp(1, 2)
+                      : 2;
+                  return Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        height: 1.2,
+                        color: AppColors.textPrimary,
+                      ),
+                      maxLines: maxLines,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                },
+              ),
             ),
             const SizedBox(height: 4),
             Text(
               time,
-              style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 12,
+                height: 1.2,
+              ),
             ),
           ],
         ),
@@ -1747,6 +1793,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     required String location,
     required int spotsLeft,
     bool isPast = false,
+    String? countdownLabel,
   }) {
     return GestureDetector(
       onTap: () => _openEventDetails(id),
@@ -1772,8 +1819,22 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                 color: Colors.blueGrey,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
               ),
-              child: const Center(
-                child: Icon(Icons.event, color: Colors.white54, size: 40),
+              child: Stack(
+                children: [
+                  const Center(
+                    child: Icon(Icons.event, color: Colors.white54, size: 40),
+                  ),
+                  if (countdownLabel != null)
+                    Positioned(
+                      top: 12,
+                      left: 12,
+                      right: 12,
+                      child: Align(
+                        alignment: Alignment.topRight,
+                        child: EventCountdownBadge(label: countdownLabel),
+                      ),
+                    ),
+                ],
               ),
             ),
             Padding(
