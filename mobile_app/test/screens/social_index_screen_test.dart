@@ -10,6 +10,9 @@ import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/screens/app/social/index.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/services/mock_data_service.dart';
+import 'package:mobile_app/widgets/empty_state.dart';
+import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/user_list_tile.dart';
 
 void main() {
@@ -19,6 +22,7 @@ void main() {
   });
 
   tearDown(() async {
+    MockDataService().requestOverride = null;
     await ApiService().clearToken();
     ApiService.mockMode = false;
   });
@@ -684,6 +688,195 @@ void main() {
             findsOneWidget,
           );
         }, () => client);
+      },
+    );
+  });
+
+  group('social connections load states', () {
+    Future<void> pumpSocialScreen(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: const SocialIndexScreen(),
+          onGenerateRoute: AppRoutes.generateRoute,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    void expectNoRawErrorText(WidgetTester tester, {Finder? within}) {
+      final finder = within != null
+          ? find.descendant(of: within, matching: find.byType(Text))
+          : find.byType(Text);
+      final texts = tester
+          .widgetList<Text>(finder)
+          .map((t) => t.data ?? '')
+          .where((s) => s.isNotEmpty)
+          .toList();
+      expect(texts, isNotEmpty);
+      for (final text in texts) {
+        expect(text, isNot(contains('Exception')));
+        expect(text, isNot(contains('500')));
+        expect(text, isNot(contains('SQLSTATE')));
+        expect(text, isNot(contains('Failed to load')));
+        expect(text, isNot(contains('Connection reset')));
+      }
+    }
+
+    testWidgets(
+      'shows ErrorState with retry and no raw exception text when loading '
+      'fails, then recovers on retry',
+      (tester) async {
+        MockDataService().requestOverride = (method, path) {
+          if (method == 'GET' &&
+              (path == '/users/1/followers' || path == '/users/1/following')) {
+            return http.Response(
+              '{"detail":"SQLSTATE 500 internal error"}',
+              500,
+            );
+          }
+          return null;
+        };
+
+        await pumpSocialScreen(tester);
+
+        await tester.tap(find.text('Following'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ErrorState), findsOneWidget);
+        expect(
+          find.text('Could not load social connections. Please try again.'),
+          findsOneWidget,
+        );
+        expect(find.text('Retry'), findsOneWidget);
+        expect(find.byType(EmptyState), findsNothing);
+        expectNoRawErrorText(tester);
+
+        await tester.tap(find.text('Followers'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ErrorState), findsOneWidget);
+        expect(
+          find.text('Could not load social connections. Please try again.'),
+          findsOneWidget,
+        );
+        expect(find.text('Retry'), findsOneWidget);
+        expect(find.byType(EmptyState), findsNothing);
+        expectNoRawErrorText(tester);
+
+        MockDataService().requestOverride = null;
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ErrorState), findsNothing);
+        expect(find.text('Camille.B'), findsOneWidget);
+
+        await tester.tap(find.text('Following'));
+        await tester.pumpAndSettle();
+        expect(find.text('Sarah.L'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'shows connection-friendly ErrorState without raw exception text on '
+      'network error',
+      (tester) async {
+        MockDataService().requestOverride = (method, path) {
+          if (method == 'GET' && path == '/users/1/followers') {
+            throw http.ClientException('Connection reset by peer');
+          }
+          return null;
+        };
+
+        await pumpSocialScreen(tester);
+
+        await tester.tap(find.text('Following'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ErrorState), findsOneWidget);
+        expect(
+          find.text(
+            'Could not load social connections. Check your connection and try again.',
+          ),
+          findsOneWidget,
+        );
+        expectNoRawErrorText(tester);
+      },
+    );
+
+    testWidgets('empty Following and Followers tabs reuse EmptyState', (
+      tester,
+    ) async {
+      MockDataService().requestOverride = (method, path) {
+        if (method == 'GET' &&
+            (path == '/users/1/followers' || path == '/users/1/following')) {
+          return http.Response(json.encode({'data': []}), 200);
+        }
+        return null;
+      };
+
+      await pumpSocialScreen(tester);
+
+      await tester.tap(find.text('Following'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EmptyState), findsOneWidget);
+      expect(find.text('You are not following anyone yet.'), findsOneWidget);
+      expect(find.byType(ErrorState), findsNothing);
+
+      await tester.tap(find.text('Followers'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EmptyState), findsOneWidget);
+      expect(find.text('You do not have any followers yet.'), findsOneWidget);
+      expect(find.byType(ErrorState), findsNothing);
+    });
+
+    testWidgets(
+      'shows friendly SnackBar without raw exception text when follow fails',
+      (tester) async {
+        MockDataService().requestOverride = (method, path) {
+          if (method == 'GET' && path == '/users/1/following') {
+            return http.Response(json.encode({'data': []}), 200);
+          }
+          if (method == 'POST' && path == '/users/2/follow') {
+            return http.Response(
+              '{"detail":"SQLSTATE 500 internal error"}',
+              500,
+            );
+          }
+          return null;
+        };
+
+        await pumpSocialScreen(tester);
+
+        await tester.tap(find.text('Followers'));
+        await tester.pumpAndSettle();
+
+        final camilleTile = find.ancestor(
+          of: find.text('Camille.B'),
+          matching: find.byType(UserListTile),
+        );
+        final camilleButton = find.descendant(
+          of: camilleTile,
+          matching: find.byType(ElevatedButton),
+        );
+
+        await tester.tap(camilleButton);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(
+          find.text('Could not follow Camille.B. Please try again.'),
+          findsOneWidget,
+        );
+        expectNoRawErrorText(tester, within: find.byType(SnackBar));
       },
     );
   });
