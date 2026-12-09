@@ -1713,7 +1713,15 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Icon(icon, color: color, size: 24),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: countdownLabel != null
+                        ? EventCountdownBadge(label: countdownLabel)
+                        : Icon(icon, color: color, size: 24),
+                  ),
+                ),
+                const SizedBox(width: 4),
                 IconButton(
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
@@ -1729,24 +1737,30 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                 ),
               ],
             ),
-            if (countdownLabel != null) ...[
-              const SizedBox(height: 4),
-              EventCountdownBadge(label: countdownLabel),
-            ],
             const SizedBox(height: 4),
             Expanded(
-              child: Align(
-                alignment: Alignment.bottomLeft,
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    color: AppColors.textPrimary,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final lineHeight =
+                      MediaQuery.textScalerOf(context).scale(14) * 1.2;
+                  final maxLines = constraints.maxHeight.isFinite
+                      ? (constraints.maxHeight / lineHeight).floor().clamp(1, 2)
+                      : 2;
+                  return Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        height: 1.2,
+                        color: AppColors.textPrimary,
+                      ),
+                      maxLines: maxLines,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                },
               ),
             ),
             const SizedBox(height: 4),
@@ -1757,6 +1771,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
               style: const TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 12,
+                height: 1.2,
               ),
             ),
           ],

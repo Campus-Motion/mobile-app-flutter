@@ -12,7 +12,7 @@ import 'package:mobile_app/widgets/source_badge.dart';
 /// Defaults to the compact square tile used in horizontal sliders, displaying an
 /// [EventCountdownBadge] when the event starts within the next 7 days. Set
 /// [fullWidth] to `true` for vertical event lists (such as the events feed),
-/// showing the organizing club logo and name, a pin icon when pinned,
+/// showing the organizing club logo and name, a pin indicator when pinned,
 /// and [SourceBadge] when relayed from Strava.
 class EventPreviewCard extends StatelessWidget {
   final Event event;
@@ -72,26 +72,34 @@ class EventPreviewCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.event, color: AppColors.primary, size: 24),
-            if (countdown != null) ...[
-              const SizedBox(height: 4),
-              EventCountdownBadge(label: countdown),
-            ],
+            if (countdown != null)
+              EventCountdownBadge(label: countdown)
+            else
+              const Icon(Icons.event, color: AppColors.primary, size: 24),
             const SizedBox(height: 4),
             Expanded(
-              child: Align(
-                alignment: Alignment.bottomLeft,
-                child: Text(
-                  event.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    height: 1.2,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final lineHeight =
+                      MediaQuery.textScalerOf(context).scale(14) * 1.2;
+                  final maxLines = constraints.maxHeight.isFinite
+                      ? (constraints.maxHeight / lineHeight).floor().clamp(1, 2)
+                      : 2;
+                  return Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Text(
+                      event.title,
+                      maxLines: maxLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        height: 1.2,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
             const SizedBox(height: 4),
@@ -102,6 +110,7 @@ class EventPreviewCard extends StatelessWidget {
               style: const TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 12,
+                height: 1.2,
                 fontWeight: FontWeight.w600,
               ),
             ),

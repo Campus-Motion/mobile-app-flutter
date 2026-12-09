@@ -204,6 +204,52 @@ void main() {
     );
 
     testWidgets(
+      'preserves at least one full title line with badge at 2.0x text scale',
+      (tester) async {
+        const longTitle = 'Evening Campus Endurance Relay and Sprint Challenge';
+        final now = DateTime(2026, 10, 12, 10, 0);
+
+        for (final startTime in [
+          DateTime(2026, 10, 12, 18, 30),
+          DateTime(2026, 10, 13, 8, 0),
+          DateTime(2026, 10, 19, 18, 30),
+        ]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: MediaQuery(
+                data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+                child: Scaffold(
+                  body: Center(
+                    child: SizedBox(
+                      height: EventPreviewCard.size,
+                      child: EventPreviewCard(
+                        event: _event(title: longTitle, startTime: startTime),
+                        now: now,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          final titleFinder = find.text(longTitle);
+          final titleSize = tester.getSize(titleFinder);
+          final slotFinder = find.ancestor(
+            of: titleFinder,
+            matching: find.byType(Expanded),
+          );
+          final slotSize = tester.getSize(slotFinder.first);
+
+          expect(find.byType(EventCountdownBadge), findsOneWidget);
+          expect(titleSize.height, greaterThanOrEqualTo(14 * 2.0 * 1.2));
+          expect(slotSize.height, greaterThanOrEqualTo(titleSize.height));
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
       'omits countdown badge for past events and events more than 7 days away',
       (tester) async {
         final now = DateTime(2026, 10, 12, 10, 0);
