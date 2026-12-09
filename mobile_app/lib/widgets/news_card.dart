@@ -51,7 +51,7 @@ class NewsCard extends StatelessWidget {
                 Text(
                   dateFormat.format(item.publishedAt),
                   style: const TextStyle(
-                    color: AppColors.primary,
+                    color: AppColors.primaryDark,
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
                     letterSpacing: 0.5,

@@ -287,8 +287,10 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
     return ElevatedButton(
       onPressed: () => _toggleFollowUser(user, isFollowing),
       style: ElevatedButton.styleFrom(
-        backgroundColor: isFollowing ? Colors.grey.shade200 : AppColors.primary,
-        foregroundColor: isFollowing ? Colors.black87 : Colors.white,
+        backgroundColor: isFollowing
+            ? Colors.grey.shade200
+            : AppColors.primaryDark,
+        foregroundColor: isFollowing ? Colors.black87 : AppColors.background,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

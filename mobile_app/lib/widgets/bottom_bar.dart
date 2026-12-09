@@ -43,7 +43,7 @@ class CampusMotionBottomBar extends StatelessWidget {
     String label,
   ) {
     final bool isActive = currentIndex == index;
-    final Color color = isActive ? AppColors.primary : AppColors.textMuted;
+    final Color color = isActive ? AppColors.primaryDark : AppColors.textMuted;
 
     return Semantics(
       button: true,

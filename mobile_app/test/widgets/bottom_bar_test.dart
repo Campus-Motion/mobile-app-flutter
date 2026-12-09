@@ -30,7 +30,7 @@ void main() {
     });
 
     testWidgets(
-      'uses AppColors.primary for active tab and textMuted for inactive',
+      'uses AppColors.primaryDark for active tab and textMuted for inactive',
       (tester) async {
         await tester.pumpWidget(
           const MaterialApp(
@@ -47,9 +47,9 @@ void main() {
         );
         final homeIcon = tester.widget<Icon>(find.byIcon(Icons.home_rounded));
 
-        expect(sportText.style?.color, AppColors.primary);
+        expect(sportText.style?.color, AppColors.primaryDark);
         expect(sportText.style?.fontWeight, FontWeight.bold);
-        expect(sportIcon.color, AppColors.primary);
+        expect(sportIcon.color, AppColors.primaryDark);
 
         expect(homeText.style?.color, AppColors.textMuted);
         expect(homeText.style?.fontWeight, FontWeight.normal);
