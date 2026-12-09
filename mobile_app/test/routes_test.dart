@@ -235,6 +235,56 @@ void main() {
       expect(sameTab, isA<MaterialPageRoute<dynamic>>());
     });
 
+    test('AppRoutes.trail passes initialTabIndex from TrailRouteArguments', () {
+      final context = _DummyBuildContext();
+
+      final withoutArgs =
+          AppRoutes.generateRoute(const RouteSettings(name: AppRoutes.trail))
+              as MaterialPageRoute<dynamic>;
+      expect(
+        (withoutArgs.builder(context) as ActivityIndexScreen).initialTabIndex,
+        0,
+      );
+
+      final withDefaultArgs =
+          AppRoutes.generateRoute(
+                const RouteSettings(
+                  name: AppRoutes.trail,
+                  arguments: TrailRouteArguments(),
+                ),
+              )
+              as MaterialPageRoute<dynamic>;
+      expect(
+        (withDefaultArgs.builder(context) as ActivityIndexScreen)
+            .initialTabIndex,
+        0,
+      );
+
+      final withTabIndex =
+          AppRoutes.generateRoute(
+                const RouteSettings(
+                  name: AppRoutes.trail,
+                  arguments: TrailRouteArguments(initialTabIndex: 1),
+                ),
+              )
+              as MaterialPageRoute<dynamic>;
+      expect(
+        (withTabIndex.builder(context) as ActivityIndexScreen).initialTabIndex,
+        1,
+      );
+
+      final withFromTabIndex =
+          AppRoutes.generateRoute(
+                const RouteSettings(name: AppRoutes.trail, arguments: 2),
+              )
+              as MaterialPageRoute<dynamic>;
+      expect(
+        (withFromTabIndex.builder(context) as ActivityIndexScreen)
+            .initialTabIndex,
+        0,
+      );
+    });
+
     testWidgets(
       'tab transitions slide from right when moving right and from left when moving left',
       (tester) async {

@@ -147,7 +147,11 @@ class _HomeIndexScreenState extends State<HomeIndexScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 24.0),
           trailing: TextButton(
             onPressed: () async {
-              await Navigator.pushNamed(context, AppRoutes.feed);
+              await Navigator.pushNamed(
+                context,
+                AppRoutes.trail,
+                arguments: const TrailRouteArguments(initialTabIndex: 1),
+              );
               if (!mounted) return;
               setState(() {
                 _eventsFuture = _loadUpcomingEvents();
@@ -158,7 +162,7 @@ class _HomeIndexScreenState extends State<HomeIndexScreen> {
               minimumSize: const Size(48, 48),
             ),
             child: const Text(
-              'See all events',
+              'See all',
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
           ),

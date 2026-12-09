@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_app/widgets/section_header.dart';
+
+void main() {
+  group('SectionHeader', () {
+    testWidgets('renders title without trailing and keeps original layout', (
+      tester,
+    ) async {
+      const padding = EdgeInsets.symmetric(horizontal: 24);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SectionHeader(title: 'Upcoming Events', padding: padding),
+          ),
+        ),
+      );
+
+      expect(find.text('Upcoming Events'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SectionHeader),
+          matching: find.byType(Row),
+        ),
+        findsNothing,
+      );
+
+      final paddingWidget = tester.widget<Padding>(
+        find
+            .descendant(
+              of: find.byType(SectionHeader),
+              matching: find.byType(Padding),
+            )
+            .first,
+      );
+      expect(paddingWidget.padding, padding);
+    });
+
+    testWidgets('renders trailing widget alongside title and fires tap', (
+      tester,
+    ) async {
+      var tapped = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SectionHeader(
+              title: 'Upcoming Events',
+              trailing: TextButton(
+                onPressed: () => tapped = true,
+                child: const Text('See all'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Upcoming Events'), findsOneWidget);
+      expect(find.text('See all'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SectionHeader),
+          matching: find.byType(Row),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('See all'));
+      await tester.pump();
+      expect(tapped, isTrue);
+    });
+
+    testWidgets('does not overflow on narrow screens with long title', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: SectionHeader(
+                title:
+                    'Very Long Section Title That Wraps Cleanly On Narrow Screens',
+                trailing: TextButton(
+                  onPressed: () {},
+                  child: const Text('See all'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('See all'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+}

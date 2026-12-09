@@ -64,7 +64,7 @@ Any feature that touches health data, location, or what other users can see must
 | Social: follow, unfollow, search, member profiles | Working |
 | Profile, edit profile, settings, change password, data export, deletion | Working |
 | Event details screen | In progress |
-| Events feed from partner clubs (Strava) | Working (day-grouped feed in Home and Social; followed-first ordering and live Strava relay in progress) |
+| Events feed from partner clubs (Strava) | Working (day-grouped feed in Social and /feed; followed-first ordering and live Strava relay in progress) |
 | Club directory and following clubs | Planned (epic) |
 | In-app admin portal | Planned (epic) |
 

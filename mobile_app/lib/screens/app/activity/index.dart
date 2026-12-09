@@ -29,10 +29,13 @@ import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/user.dart';
 
 class ActivityIndexScreen extends StatefulWidget {
+  static const int _tabCount = 3;
+
   final Future<XFile?> Function()? pickFitFile;
   final Future<List<XFile>?> Function()? pickFitFolder;
   final ActivityService? activityService;
   final ActivityDraftService? draftService;
+  final int initialTabIndex;
 
   const ActivityIndexScreen({
     super.key,
@@ -40,6 +43,7 @@ class ActivityIndexScreen extends StatefulWidget {
     this.pickFitFolder,
     this.activityService,
     this.draftService,
+    this.initialTabIndex = 0,
   });
 
   @override
@@ -83,7 +87,16 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    final initialIndex =
+        widget.initialTabIndex >= 0 &&
+            widget.initialTabIndex < ActivityIndexScreen._tabCount
+        ? widget.initialTabIndex
+        : 0;
+    _tabController = TabController(
+      length: ActivityIndexScreen._tabCount,
+      vsync: this,
+      initialIndex: initialIndex,
+    );
     _tabController.addListener(() {
       // Refresh state to show/hide FAB depending on active tab
       setState(() {});

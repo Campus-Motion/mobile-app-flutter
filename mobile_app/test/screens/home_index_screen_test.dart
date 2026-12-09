@@ -1,18 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/config/routes.dart';
+import 'package:mobile_app/constants/colors.dart';
+import 'package:mobile_app/screens/app/activity/index.dart';
 import 'package:mobile_app/screens/app/home/index.dart';
 import 'package:mobile_app/services/api_service.dart';
+import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/news_article_sheet.dart';
 import 'package:mobile_app/widgets/news_card.dart';
 
 void main() {
-  setUp(() {
+  setUp(() async {
+    FlutterSecureStorage.setMockInitialValues({});
     ApiService.mockMode = true;
+    await AuthService().enterDemoMode();
   });
 
-  tearDown(() {
+  tearDown(() async {
+    await AuthService().logout();
     ApiService.mockMode = false;
   });
 
@@ -116,6 +123,43 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(NewsArticleSheet), findsNothing);
       expect(find.text('Latest News'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'HomeIndexScreen See all shortcut opens ActivityIndexScreen on Events tab',
+    (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: HomeIndexScreen(),
+          onGenerateRoute: AppRoutes.generateRoute,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final seeAllButton = tester.widget<TextButton>(
+        find.widgetWithText(TextButton, 'See all'),
+      );
+      expect(
+        seeAllButton.style?.foregroundColor?.resolve(<WidgetState>{}),
+        AppColors.primaryDark,
+      );
+
+      await tester.tap(find.text('See all'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ActivityIndexScreen), findsOneWidget);
+      final tabBar = tester.widget<TabBar>(find.byType(TabBar));
+      expect(tabBar.controller?.index, 1);
+      expect(find.text('My Enrolled Group Events'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
     },
   );
 }

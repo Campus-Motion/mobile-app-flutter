@@ -12,7 +12,6 @@ import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/screens/app/events/details.dart';
 import 'package:mobile_app/screens/app/feed/events_feed_view.dart';
 import 'package:mobile_app/screens/app/feed/index.dart';
-import 'package:mobile_app/screens/app/home/index.dart';
 import 'package:mobile_app/screens/app/social/index.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
@@ -378,34 +377,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Sunset Lake Trail Run'), findsOneWidget);
-    });
-
-    testWidgets('Home "See all events" link navigates to FeedIndexScreen', (
-      tester,
-    ) async {
-      usePhoneViewport(tester);
-
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: HomeIndexScreen(),
-          onGenerateRoute: AppRoutes.generateRoute,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final seeAllButton = tester.widget<TextButton>(
-        find.widgetWithText(TextButton, 'See all events'),
-      );
-      expect(
-        seeAllButton.style?.foregroundColor?.resolve(<WidgetState>{}),
-        AppColors.primaryDark,
-      );
-
-      await tester.tap(find.text('See all events'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(FeedIndexScreen), findsOneWidget);
-      expect(find.text('Events Feed'), findsOneWidget);
     });
 
     testWidgets('Social screen opens on the Feed tab with upcoming events', (

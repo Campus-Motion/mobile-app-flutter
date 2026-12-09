@@ -22,6 +22,14 @@ import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 
+/// Arguments for [AppRoutes.trail] to open a specific Sport sub-tab without
+/// colliding with the bare [int] origin tab index passed by bottom-bar navigation.
+class TrailRouteArguments {
+  final int initialTabIndex;
+
+  const TrailRouteArguments({this.initialTabIndex = 0});
+}
+
 class AppRoutes {
   // Route Names (Think of these as your constant IDs)
   static const String login = '/';
@@ -193,7 +201,14 @@ class AppRoutes {
       case dashboard:
         return _buildTabRoute(const HomeIndexScreen(), routeSettings);
       case trail:
-        return _buildTabRoute(const ActivityIndexScreen(), routeSettings);
+        final args = routeSettings.arguments;
+        final initialTabIndex = args is TrailRouteArguments
+            ? args.initialTabIndex
+            : 0;
+        return _buildTabRoute(
+          ActivityIndexScreen(initialTabIndex: initialTabIndex),
+          routeSettings,
+        );
       case heatmap:
         return MaterialPageRoute(builder: (_) => const HeatmapScreen());
       case recordActivity:
