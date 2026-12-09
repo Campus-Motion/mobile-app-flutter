@@ -313,7 +313,7 @@ void main() {
     );
 
     testWidgets(
-      'keeps coverage notice visible instead of network error when tiles fail outside coverage',
+      'shows both coverage notice and network error when tiles fail outside coverage',
       (tester) async {
         final parisWaypoints = [
           Waypoint(
@@ -341,7 +341,7 @@ void main() {
           find.text('Detailed map covers Switzerland and the Alps'),
           findsOneWidget,
         );
-        expect(find.text('Map tiles could not be loaded'), findsNothing);
+        expect(find.text('Map tiles could not be loaded'), findsOneWidget);
 
         // Same behaviour in fullscreen dialog.
         await tester.tap(find.byIcon(Icons.fullscreen));
@@ -351,7 +351,7 @@ void main() {
           find.text('Detailed map covers Switzerland and the Alps'),
           findsNWidgets(2),
         );
-        expect(find.text('Map tiles could not be loaded'), findsNothing);
+        expect(find.text('Map tiles could not be loaded'), findsNWidgets(2));
 
         await tester.tap(find.byIcon(Icons.fullscreen_exit));
         await tester.pumpAndSettle();
