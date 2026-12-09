@@ -10,7 +10,7 @@ Answers to the questions of issue #112. Every answer comes from reading the back
 | 2 | What does `DELETE /health` do, is there a purge after 2 years? | The query names a table and a column that do not exist, so it cannot work. No purge job exists. | **mismatch** |
 | 3 | Does `GET /users/{id}` return `email` for another member? | No. | ok |
 | 4 | Can members be listed by numeric id? | Yes, by any signed-in user. | risk |
-| 5 | Is the activity export complete (Article 20)? | Activities and routes only. | **mismatch** |
+| 5 | Is the export complete (Article 20)? | The backend endpoint covers activities only. The Settings export covers most of the rest, but followers and following are probably cut at 20. | partial |
 | 6 | Does `privacy@campusmotion.ch` exist and who reads it? | Not answerable from code. | open |
 
 ## 1. Account deletion
@@ -32,7 +32,7 @@ Source: `api_v1/src/health/health.service.ts` (`delete`), `health.controller.ts`
 
 - The table is `health_data` with a `user_id` column. `HealthService.delete` runs `DELETE FROM healthdata WHERE userid = ...`. No table `healthdata` or column `userid` exists anywhere in the schema or migrations, so the statement fails and `DELETE /health` cannot erase anything. The fix needs a test against a real database.
 - The endpoint documentation describes the same route as "deletion request registered", while the code returns "permanently deleted". The two disagree.
-- `retain_until` is a column the client writes (the app sends `2028-03-31` by default). Nothing in the backend reads it: no job deletes health rows after that date. The 2-year retention is not enforced server-side.
+- `retain_until` is a column the client writes: when a health record is created the app sets it to two years after the consent date (`HealthData.computeRetainUntil`) and keeps the stored value on later updates. Nothing in the backend reads it: no job deletes health rows after that date. The 2-year retention is not enforced server-side.
 - Deleting the account would remove the health row through `ON DELETE CASCADE`, but see section 1: the account is not deleted.
 
 Follow-up needed (backend): fix the query and add a test, implement a purge on `retain_until`, or stop promising automatic retention.
@@ -45,7 +45,7 @@ Source: `users.service.ts`.
 - Search returns `id, username, photo_url, section, role, created_at`.
 - Followers and following return `id, username, photo_url, role, followed_at`.
 
-No email, health or location field is returned for another member. `User.fromJson` in the app reads `email`, which is simply absent for other members. Result: ok. The app can drop the unused field in a later cleanup.
+No email, health or location field is returned for another member. `User.fromJson` in the app reads `email`, which is simply absent for other members. The field is still needed for the signed-in member (the profile edit screen prefills it and the Settings export includes it). Result: ok, nothing to change.
 
 ## 4. Enumeration of members
 
@@ -57,11 +57,20 @@ Follow-up (backend, optional): rate limit the member lookups.
 
 ## 5. Data export
 
-Source: `fit-imports.service.ts` (`exportActivities`), `activities.controller.ts` (`GET /activities/export`).
+Source: `fit-imports.service.ts` (`exportActivities`), `activities.controller.ts` (`GET /activities/export`), and in the app `lib/screens/app/profile/settings.dart` (`_exportData`).
 
-The export returns the caller's activities with their waypoints and nothing else. It does not include profile data, followers and following, preferences, the health record or consent timestamps. GDPR Article 20 covers the data a person provided, so at least profile, preferences, health data and social links are missing from a complete export (#114).
+Two different things are called an export:
 
-Follow-up needed: either a backend endpoint that returns all of it, or the app assembling it from the existing endpoints and saying clearly what it includes.
+- **The backend endpoint** `GET /activities/export` returns the caller's activities with their waypoints and nothing else.
+- **The Settings export in the app** builds one JSON file from several endpoints: profile, preferences, health data (including the consent timestamp when present), activities, local workout drafts and pending activities, followers, following, followed organizations and organization proposals. If any section fails to load, the export is refused and the user is told which one.
+
+So the export is largely complete for what the app holds. What is still missing or unverified:
+
+- **Followers and following may be cut at 20.** `UserService.getFollowers` and `getFollowing` call the endpoints without a limit, and the backend defaults to 20 per page with a cursor. The app does not page, so a member with more than 20 followers gets a partial list in the export. This needs a test and, if confirmed, a fix in the app (#114).
+- **Data held only by the backend** that the app never reads is not in the export, for example `last_login_at`, `xp` and the audit log entries about the member. Whether Article 20 covers those is a question for the owners (#171).
+- The export lives in the app, so there is no export for someone who has no access to the app (#156).
+
+Follow-up: #114 for the paging gap and the completeness check.
 
 ## 6. privacy@campusmotion.ch
 
@@ -82,7 +91,7 @@ Nothing in the backend repository configures or mentions this address. Whether t
 | Deletion is a flag only, the dialog promises erasure | Backend: purge or anonymise; app: #110, #171 |
 | `DELETE /health` queries `healthdata` and `userid` | Backend bug with a test |
 | `retain_until` is never enforced | Backend: scheduled purge, or change the promise (#110) |
-| Export covers activities only | #114 |
+| Settings export likely cuts followers and following at 20 | #114 |
 | Audit log keeps IP address and user agent after deletion | Decide retention (#171) |
 | `privacy@campusmotion.ch` unverified | Owner of the domain (#171, #154) |
 
