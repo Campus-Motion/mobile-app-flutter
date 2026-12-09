@@ -12,34 +12,34 @@ class PrivacyPolicyDialog extends StatelessWidget {
       title: '2. Information We Collect',
       body:
           '• Account Information: Username, email, password.\n'
-          '• FIT imports: After you confirm, your file is processed temporarily to save a private GPS activity. Only coordinates and timestamps are retained; the original file and health/sensor fields are discarded.\n'
-          '• Activities and GPS routes: Existing routes can be used to render your personal heatmap inside Campus Motion. Heatmap generation does not store an extra copy or send your routes to a third-party map provider.\n'
+          '• FIT imports: When you import a FIT file, it is processed to save a private GPS activity by default. Only coordinates and timestamps are retained; the original file and health/sensor fields are discarded.\n'
+          '• Activities and GPS routes: Logged and recorded activities are private by default until you choose to make them public. Your routes can be used to display your personal heatmap inside Campus Motion without storing an extra copy or sending your GPS tracks to a third-party map provider. Background map tiles on route and heatmap screens are loaded from third-party tile providers (OpenStreetMap and Esri ArcGIS).\n'
           '• Fitness Preferences: Preferred sports, levels, workout intensity, goals, distance settings.\n'
-          '• Sensitive Health Data: Weight, height, age/date of birth (if explicitly consented). This data is encrypted before transmission.',
+          '• Sensitive Health Data: Weight, height, and date of birth (only if you explicitly consent). This data is sent over HTTPS (TLS) to the Campus Motion API.',
     ),
     LegalDocumentSection(
       title: '3. Health Data & Explicit Consent',
       body:
-          'Processing of physical health data is based solely on your explicit, opt-in consent (GDPR Art. 9). You can grant or revoke this consent at any time via the "Edit Profile" screen. If you revoke consent, your health data will be immediately deleted from our active servers.',
+          'Processing of physical health data is based solely on your explicit, opt-in consent (GDPR Art. 9). You can grant or revoke this consent at any time on the "Edit Profile" screen. When you revoke consent and save (or choose "Delete Health Data" in Settings), the app requests deletion of your health data from the Campus Motion API.',
     ),
     LegalDocumentSection(
       title: '4. Storage Limitation',
       body:
-          'We only retain your health data as long as necessary. By default, it is retained for a maximum of 2 years (or until a deletion request is made) after which it is automatically purged.',
+          'We only retain your health data as long as necessary. When you consent to storing health data, the app sets a retention date of 2 years from your consent (kept unchanged when you update your metrics), unless you withdraw consent or request deletion earlier.',
     ),
     LegalDocumentSection(
       title: '5. Your Rights Under GDPR',
       body:
           '• Right to be Informed: Transparent information about your data processing.\n'
-          '• Right of Access & Portability: Download your complete profile, preferences, health data, and activity records in JSON format via settings.\n'
+          '• Right of Access & Portability: Export your profile, preferences, health data (if stored), and activity records in JSON format via Settings.\n'
           '• Right to Rectification: Correct inaccurate data on your Edit Profile screen.\n'
-          '• Right to Erasure (Right to be Forgotten): Delete your health records or erase your entire account via settings.\n'
+          '• Right to Erasure (Right to be Forgotten): Request deletion of your health data or your account via Settings.\n'
           '• Right to Restrict Processing: Halt further processing of your physical data at any time by withdrawing consent.',
     ),
     LegalDocumentSection(
       title: '6. Contact Us',
       body:
-          'For questions regarding your privacy rights, please contact our Data Protection Officer at privacy@campusmotion.ch.',
+          'For questions regarding your privacy rights, please contact us at privacy@campusmotion.ch.',
     ),
   ];
 

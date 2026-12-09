@@ -117,7 +117,7 @@ class MockDataService {
       'id': 1,
       'title': 'Welcome to Campus Motion 2026!',
       'body':
-          'Explore the fitness trails connecting EPFL and UNIL, participate in community sports events, and track your workouts safely with end-to-end privacy.',
+          'Explore the fitness trails connecting EPFL and UNIL, participate in community sports events, and track your workouts safely with end-to-end privacy. This semester brings weekly lakeside runs, new loop suggestions tailored to your target distance, and partner club sessions right on the Events feed.\n\nWhether you are training for a half marathon or just stepping out for a brisk walk between lectures, check the Home tab each week for fresh routes and open group workouts.',
       'photo_url': null,
       'author_id': 1,
       'is_published': true,
@@ -985,10 +985,30 @@ class MockDataService {
           }).toList();
         }
       }
+      events.sort((a, b) {
+        final aPinned = a['is_pinned'] == true;
+        final bPinned = b['is_pinned'] == true;
+        if (aPinned != bPinned) return aPinned ? -1 : 1;
+        final aStart = DateTime.tryParse(a['start_time'] as String? ?? '');
+        final bStart = DateTime.tryParse(b['start_time'] as String? ?? '');
+        if (aStart != null && bStart != null) {
+          final cmp = aStart.compareTo(bStart);
+          if (cmp != 0) return cmp;
+        } else if (aStart == null && bStart != null) {
+          return 1;
+        } else if (aStart != null && bStart == null) {
+          return -1;
+        }
+        return (a['id'] as int? ?? 0).compareTo(b['id'] as int? ?? 0);
+      });
+      final offset = int.tryParse(uri.queryParameters['offset'] ?? '') ?? 0;
+      if (offset > 0) {
+        events = offset >= events.length ? [] : events.sublist(offset);
+      }
       final limitParam = uri.queryParameters['limit'];
       if (limitParam != null) {
         final limit = int.tryParse(limitParam);
-        if (limit != null && events.length > limit) {
+        if (limit != null && limit >= 0 && events.length > limit) {
           events = events.sublist(0, limit);
         }
       }
@@ -1136,7 +1156,11 @@ class MockDataService {
     ).firstMatch(cleanPath);
     if (followersMatch != null) {
       return http.Response(
-        json.encode({'data': _mockFollowers}),
+        json.encode({
+          'data': [
+            for (final user in _mockFollowers) Map.of(user)..remove('email'),
+          ],
+        }),
         200,
         headers: _jsonHeaders,
       );
@@ -1147,7 +1171,11 @@ class MockDataService {
     ).firstMatch(cleanPath);
     if (followingMatch != null) {
       return http.Response(
-        json.encode({'data': _mockFollowing}),
+        json.encode({
+          'data': [
+            for (final user in _mockFollowing) Map.of(user)..remove('email'),
+          ],
+        }),
         200,
         headers: _jsonHeaders,
       );
@@ -1382,11 +1410,51 @@ class MockDataService {
       );
     }
 
+    if (cleanPath == '/routes/generate') {
+      return http.Response(
+        json.encode({'data': _mockPlannedRoutes(body)}),
+        200,
+        headers: _jsonHeaders,
+      );
+    }
+
     return http.Response(
       json.encode({'message': 'Created'}),
       201,
       headers: _jsonHeaders,
     );
+  }
+
+  /// Three loops of roughly the requested distance, as the route planner
+  /// returns them (path points are `[latitude, longitude]`).
+  List<Map<String, dynamic>> _mockPlannedRoutes(dynamic body) {
+    final Object? data = body is String ? json.decode(body) : body;
+    final distanceKm = data is Map
+        ? (data['distance_km'] as num?)?.toDouble() ?? 5.0
+        : 5.0;
+    return [
+      for (var i = 0; i < 3; i++)
+        {
+          'id': i + 1,
+          'length_km': double.parse(
+            (distanceKm * (0.97 + 0.03 * i)).toStringAsFixed(2),
+          ),
+          'gain_m': 30 + 15 * i,
+          'loss_m': 30 + 15 * i,
+          'mean_difficulty': 0.1 + 0.05 * i,
+          'max_grade_pct': 6.0 + 2.0 * i,
+          'overlap_pct': 1,
+          'busy_road_pct': 0,
+          'path': [
+            [46.5191, 6.5668],
+            [46.5230, 6.5668],
+            [46.5230, 6.5740],
+            [46.5191, 6.5740],
+            [46.5191, 6.5668],
+          ],
+          'difficulty': [0.1 + 0.05 * i, 0.1 + 0.05 * i, 0.1, 0.1],
+        },
+    ];
   }
 
   /// Handles PUT requests

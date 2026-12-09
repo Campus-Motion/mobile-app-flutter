@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 class MasterContainer extends StatelessWidget {
+  static const double maxWidth = 450;
+
   final List<Widget> children;
   final bool useSafeArea;
   final bool scrollable;
@@ -72,7 +74,7 @@ class MasterContainer extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(
-            maxWidth: 450, // Mobile app width limit
+            maxWidth: maxWidth, // Mobile app width limit
           ),
           child: screen,
         ),
