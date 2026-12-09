@@ -5,6 +5,7 @@ import 'package:mobile_app/screens/app/admin/index.dart';
 import 'package:mobile_app/screens/app/activity/index.dart';
 import 'package:mobile_app/screens/app/activity/record.dart';
 import 'package:mobile_app/screens/app/events/details.dart';
+import 'package:mobile_app/screens/app/feed/index.dart';
 import 'package:mobile_app/screens/app/heatmap/index.dart';
 import 'package:mobile_app/screens/app/home/index.dart';
 import 'package:mobile_app/screens/app/profile/change_password.dart';
@@ -36,6 +37,7 @@ class AppRoutes {
   static const String editProfile = '/profile/edit';
   static const String settings = '/profile/settings';
   static const String changePassword = '/profile/password';
+  static const String feed = '/feed';
   static const String eventDetails = '/events/details';
   static const String activityDetails = '/activities/details';
   static const String heatmaps = '/heatmaps';
@@ -160,6 +162,11 @@ class AppRoutes {
         return MaterialPageRoute(builder: (_) => const ProfileSettingsScreen());
       case changePassword:
         return MaterialPageRoute(builder: (_) => const ChangePasswordScreen());
+      case feed:
+        return MaterialPageRoute(
+          builder: (_) => const FeedIndexScreen(),
+          settings: routeSettings,
+        );
       case eventDetails:
         final eventId = routeSettings.arguments is int
             ? routeSettings.arguments as int

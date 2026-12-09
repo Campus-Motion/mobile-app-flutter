@@ -483,6 +483,8 @@ void main() {
         await tester.pumpAndSettle();
 
         // Following tab -> tap Sarah.L (id 4)
+        await tester.tap(find.text('Following'));
+        await tester.pumpAndSettle();
         expect(find.text('Sarah.L'), findsOneWidget);
         await tester.tap(find.text('Sarah.L'));
         await tester.pumpAndSettle();

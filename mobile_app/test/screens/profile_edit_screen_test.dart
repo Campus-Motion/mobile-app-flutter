@@ -1,20 +1,26 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:mobile_app/models/health.dart';
 import 'package:mobile_app/screens/app/profile/edit.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
 import 'package:mobile_app/services/user_service.dart';
+import 'package:mobile_app/widgets/error_state.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
     ApiService.mockMode = true;
+    MockDataService().requestOverride = null;
     MockDataService().resetMockHealth();
   });
 
   tearDown(() {
+    MockDataService().requestOverride = null;
     MockDataService().resetMockHealth();
     ApiService.mockMode = false;
   });
@@ -84,6 +90,8 @@ void main() {
 
       expect(findDateOfBirthField(tester).controller?.text, isEmpty);
       expect(find.text('1998-11-05'), findsNothing);
+      expect(find.text('Physical Data (Private)'), findsOneWidget);
+      expect(find.textContaining('Encrypted'), findsNothing);
 
       final consentCheckbox = find.byType(CheckboxListTile);
       await tester.ensureVisible(consentCheckbox);
@@ -224,6 +232,132 @@ void main() {
       await tapSave(tester);
 
       expect(await UserService().getHealth(), isNull);
+    },
+  );
+
+  testWidgets(
+    'shows ErrorState with retry and sends no PUT or POST when preferences fail to load',
+    (tester) async {
+      final writes = <String>[];
+      var failPreferences = true;
+
+      MockDataService().requestOverride = (method, path) {
+        if (method == 'PUT' || method == 'POST') {
+          writes.add('$method $path');
+        }
+        if (failPreferences &&
+            method == 'GET' &&
+            path == '/users/me/preferences') {
+          return http.Response('{"detail":"server error"}', 500);
+        }
+        return null;
+      };
+
+      await openEditProfile(tester);
+
+      expect(find.byType(ErrorState), findsOneWidget);
+      expect(
+        find.text('Could not load your preferences. Please try again.'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Save'), findsNothing);
+      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+      expect(find.byType(FilterChip), findsNothing);
+      expect(writes, isEmpty);
+
+      // Recovering via Retry loads the real preferences and preserves them on save.
+      failPreferences = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ErrorState), findsNothing);
+      expect(find.text('Save'), findsOneWidget);
+      expect(writes, isEmpty);
+
+      await tapSave(tester);
+
+      final savedPrefs = await UserService().getPreferences();
+      expect(savedPrefs.openToGroups, isTrue);
+      expect(savedPrefs.openToNewSports, isTrue);
+      expect(savedPrefs.maxDistanceKm, 15.0);
+      expect(savedPrefs.preferredSports, ['running', 'trail', 'cycling']);
+    },
+  );
+
+  testWidgets(
+    'shows ErrorState with retry and blocks saving when health fails with 500 (not 404)',
+    (tester) async {
+      final writes = <String>[];
+      var failHealth = true;
+
+      MockDataService().requestOverride = (method, path) {
+        if (method == 'PUT' || method == 'POST' || method == 'DELETE') {
+          writes.add('$method $path');
+        }
+        if (failHealth && method == 'GET' && path == '/health') {
+          return http.Response('{"detail":"server error"}', 500);
+        }
+        return null;
+      };
+
+      await openEditProfile(tester);
+
+      expect(find.byType(ErrorState), findsOneWidget);
+      expect(
+        find.text('Could not load your health data. Please try again.'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Save'), findsNothing);
+      expect(find.byType(CheckboxListTile), findsNothing);
+      expect(writes, isEmpty);
+
+      // Retrying once /health recovers loads the existing record and updates via PUT (never POST).
+      failHealth = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ErrorState), findsNothing);
+      expect(findDateOfBirthField(tester).controller?.text, '2002-04-12');
+      expect(writes, isEmpty);
+
+      await tapSave(tester);
+
+      expect(writes, contains('PUT /health'));
+      expect(writes, isNot(contains('POST /health')));
+      expect(writes, isNot(contains('DELETE /health')));
+    },
+  );
+
+  testWidgets(
+    'shows ErrorState with retry and sends no PUT or POST when health load fails with a network error',
+    (tester) async {
+      final writes = <String>[];
+
+      MockDataService().requestOverride = (method, path) {
+        if (method == 'PUT' || method == 'POST' || method == 'DELETE') {
+          writes.add('$method $path');
+        }
+        if (method == 'GET' && path == '/health') {
+          throw const SocketException('Failed host lookup');
+        }
+        return null;
+      };
+
+      await openEditProfile(tester);
+
+      expect(find.byType(ErrorState), findsOneWidget);
+      expect(
+        find.text(
+          'Could not load your health data. Check your connection and try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Save'), findsNothing);
+      expect(find.byType(CheckboxListTile), findsNothing);
+      expect(writes, isEmpty);
     },
   );
 }

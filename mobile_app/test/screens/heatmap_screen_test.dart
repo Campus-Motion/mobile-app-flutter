@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/models/waypoint.dart';
 import 'package:mobile_app/screens/app/heatmap/index.dart';
 import 'package:mobile_app/services/activity_service.dart';
+import 'package:mobile_app/services/api_service.dart';
+import 'package:mobile_app/services/mock_data_service.dart';
 import 'package:mobile_app/widgets/discipline_stats_card.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
@@ -312,6 +316,94 @@ void main() {
         expect(swimSummary.biggestAbsoluteElevationM, isNull);
         expect(swimSummary.elevationGainLoss, isNull);
         expect(swimSummary.longestDurationMinutes, 25.0);
+      },
+    );
+
+    testWidgets(
+      'ignores stale in-flight discipline responses when switching tabs quickly',
+      (tester) async {
+        final runCompleter = Completer<DisciplineSummary>();
+        final cycleCompleter = Completer<DisciplineSummary>();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: HeatmapScreen(
+              loadSummary: (discipline) {
+                if (discipline == 'run') return runCompleter.future;
+                return cycleCompleter.future;
+              },
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // Quickly switch to Cycle before Run finishes.
+        await tester.tap(find.text('Cycle'));
+        await tester.pump();
+
+        // Cycle resolves first.
+        cycleCompleter.complete(
+          const DisciplineSummary(
+            activityCount: 7,
+            gpsActivityCount: 7,
+            totalDistanceKm: 98.5,
+            totalDurationMinutes: 240.0,
+            elevationGainLoss: (400, 390),
+            tracks: [],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('98.5'), findsOneWidget);
+
+        // Stale Run response resolves late and must not overwrite Cycle.
+        runCompleter.complete(
+          const DisciplineSummary(
+            activityCount: 2,
+            gpsActivityCount: 2,
+            totalDistanceKm: 12.3,
+            totalDurationMinutes: 60.0,
+            elevationGainLoss: (50, 50),
+            tracks: [],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('98.5'), findsOneWidget);
+        expect(find.text('12.3'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'loads stats from GET /users/me/activities/stats in mock mode and skips waypoints on Other',
+      (tester) async {
+        ApiService.mockMode = true;
+        final mock = MockDataService();
+        mock.resetMockActivities();
+        final requestedPaths = <String>[];
+        mock.requestOverride = (method, path) {
+          requestedPaths.add('$method $path');
+          return null;
+        };
+        addTearDown(() {
+          mock.requestOverride = null;
+          mock.resetMockActivities();
+          ApiService.mockMode = false;
+        });
+
+        await tester.pumpWidget(const MaterialApp(home: HeatmapScreen()));
+        await tester.pumpAndSettle();
+
+        expect(requestedPaths, contains('GET /users/me/activities/stats'));
+        expect(find.byType(DisciplineStatsCard), findsOneWidget);
+        expect(find.text('11.3'), findsOneWidget);
+
+        // Switching to Other uses stats endpoint only and never fetches waypoints.
+        requestedPaths.clear();
+        await tester.ensureVisible(find.text('Other'));
+        await tester.tap(find.text('Other'));
+        await tester.pumpAndSettle();
+
+        expect(requestedPaths, ['GET /users/me/activities/stats']);
+        expect(find.text('No heatmap for Other'), findsOneWidget);
       },
     );
   });

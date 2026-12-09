@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/widgets/bottom_bar.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
@@ -123,9 +124,26 @@ class _HomeIndexScreenState extends State<HomeIndexScreen> {
         const SizedBox(height: 20),
 
         // Upcoming Events Section
-        const SectionHeader(
+        SectionHeader(
           title: 'Upcoming Events',
-          padding: EdgeInsets.symmetric(horizontal: 24.0),
+          padding: const EdgeInsets.symmetric(horizontal: 24.0),
+          trailing: TextButton(
+            onPressed: () async {
+              await Navigator.pushNamed(context, AppRoutes.feed);
+              if (!mounted) return;
+              setState(() {
+                _eventsFuture = _loadUpcomingEvents();
+              });
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.primaryDark,
+              minimumSize: const Size(48, 48),
+            ),
+            child: const Text(
+              'See all events',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
         ),
         const SizedBox(height: 16),
         _buildUpcomingEventsSlider(),

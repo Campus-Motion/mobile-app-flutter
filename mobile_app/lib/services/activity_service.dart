@@ -43,6 +43,7 @@ class FitFolderImportResult {
 
 class DisciplineSummary {
   final int activityCount;
+  final int? gpsActivityCount;
   final double totalDistanceKm;
   final double totalDurationMinutes;
   final (int, int)? elevationGainLoss;
@@ -53,6 +54,7 @@ class DisciplineSummary {
 
   const DisciplineSummary({
     required this.activityCount,
+    this.gpsActivityCount,
     required this.totalDistanceKm,
     required this.totalDurationMinutes,
     required this.elevationGainLoss,
@@ -62,8 +64,182 @@ class DisciplineSummary {
     this.biggestAbsoluteElevationM,
   });
 
+  /// Number of activities with GPS data, preferring the server aggregate over
+  /// the bounded list of map tracks loaded locally.
+  int get analyzedCount => gpsActivityCount ?? tracks.length;
+
+  DisciplineSummary copyWith({List<List<Waypoint>>? tracks}) {
+    return DisciplineSummary(
+      activityCount: activityCount,
+      gpsActivityCount: gpsActivityCount,
+      totalDistanceKm: totalDistanceKm,
+      totalDurationMinutes: totalDurationMinutes,
+      elevationGainLoss: elevationGainLoss,
+      tracks: tracks ?? this.tracks,
+      longestDistanceKm: longestDistanceKm,
+      longestDurationMinutes: longestDurationMinutes,
+      biggestAbsoluteElevationM: biggestAbsoluteElevationM,
+    );
+  }
+
+  static int? _parseInt(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is num) return value.round();
+    return int.tryParse(value.toString());
+  }
+
+  static double? _parseDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is double) return value;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString());
+  }
+
+  factory DisciplineSummary.fromStatsJson(
+    Map<String, dynamic> json, {
+    required String sport,
+    List<List<Waypoint>> tracks = const [],
+  }) {
+    final activityType = ActivityType.fromKey(sport);
+    final hideElevation =
+        activityType == ActivityType.swim || activityType == ActivityType.other;
+    final gain = _parseInt(json['total_elevation_gain_m']);
+    final loss = _parseInt(json['total_elevation_loss_m']);
+    final (int, int)? elevationGainLoss =
+        hideElevation || (gain == null && loss == null)
+        ? null
+        : (gain ?? 0, loss ?? 0);
+    return DisciplineSummary(
+      activityCount: _parseInt(json['activity_count']) ?? 0,
+      gpsActivityCount: _parseInt(json['gps_activity_count']),
+      totalDistanceKm: _parseDouble(json['total_distance_km']) ?? 0.0,
+      totalDurationMinutes: _parseDouble(json['total_duration_minutes']) ?? 0.0,
+      elevationGainLoss: elevationGainLoss,
+      tracks: tracks,
+      longestDistanceKm: _parseDouble(json['longest_distance_km']),
+      longestDurationMinutes: _parseDouble(json['longest_duration_minutes']),
+      biggestAbsoluteElevationM: hideElevation
+          ? null
+          : _parseInt(json['biggest_elevation_m']),
+    );
+  }
+
+  /// Single source of truth for aggregating [activities] and optional
+  /// [waypointsByActivityId] into a [DisciplineSummary], shared by the legacy
+  /// 404 fallback and [MockDataService].
+  factory DisciplineSummary.fromActivities(
+    List<Activity> activities,
+    Map<int, List<Waypoint>> waypointsByActivityId, {
+    String? sport,
+    bool includeTracks = true,
+  }) {
+    final ActivityType? filterType = sport != null
+        ? ActivityType.fromKey(sport)
+        : null;
+    final hideElevation =
+        filterType == ActivityType.swim || filterType == ActivityType.other;
+
+    double totalDistanceKm = 0.0;
+    double totalDurationMinutes = 0.0;
+    double? longestDistanceKm;
+    double? longestDurationMinutes;
+    int totalGain = 0;
+    int totalLoss = 0;
+    bool hasAnyElevation = false;
+    int? biggestAbsoluteElevationM;
+    int gpsActivityCount = 0;
+    final tracks = <List<Waypoint>>[];
+
+    for (final act in activities) {
+      final wp = waypointsByActivityId[act.id] ?? const <Waypoint>[];
+      final hasGpsTrack =
+          wp.length >= 2 ||
+          (act.waypointCount != null && act.waypointCount! >= 2);
+      if (hasGpsTrack) {
+        gpsActivityCount++;
+      }
+      if (includeTracks && filterType != ActivityType.other && wp.length >= 2) {
+        tracks.add(wp);
+      }
+
+      double? dur = act.duration;
+      if ((dur == null || dur <= 0) && wp.length >= 2) {
+        final spanMin =
+            wp.last.recordedAt.difference(wp.first.recordedAt).inSeconds / 60.0;
+        if (spanMin > 0) dur = spanMin;
+      }
+      if (dur != null && dur > 0) {
+        totalDurationMinutes += dur;
+        if (longestDurationMinutes == null || dur > longestDurationMinutes) {
+          longestDurationMinutes = dur;
+        }
+      }
+
+      double? dist = act.distanceKm;
+      if (dist == null && wp.length >= 2) {
+        dist = Waypoint.trackDistanceKm(wp);
+      } else if (dist == null && dur != null && dur > 0) {
+        dist = Activity.defaultSpeedKmh(act.type) * (dur / 60.0);
+      }
+      if (dist != null && dist > 0) {
+        totalDistanceKm += dist;
+        if (longestDistanceKm == null || dist > longestDistanceKm) {
+          longestDistanceKm = dist;
+        }
+      }
+
+      final rowType = ActivityType.fromKey(act.type);
+      if (!hideElevation &&
+          rowType != ActivityType.swim &&
+          rowType != ActivityType.other) {
+        final (int, int)? trackElev =
+            (act.elevationGainM != null || act.elevationLossM != null)
+            ? (act.elevationGainM ?? 0, act.elevationLossM ?? 0)
+            : Waypoint.calculateElevationGainLoss(wp);
+        if (trackElev != null) {
+          hasAnyElevation = true;
+          totalGain += trackElev.$1;
+          totalLoss += trackElev.$2;
+          final absElev = trackElev.$1 + trackElev.$2;
+          if (biggestAbsoluteElevationM == null ||
+              absElev > biggestAbsoluteElevationM) {
+            biggestAbsoluteElevationM = absElev;
+          }
+        }
+      }
+    }
+
+    return DisciplineSummary(
+      activityCount: activities.length,
+      gpsActivityCount: gpsActivityCount,
+      totalDistanceKm: totalDistanceKm,
+      totalDurationMinutes: totalDurationMinutes,
+      elevationGainLoss: !hideElevation && hasAnyElevation
+          ? (totalGain, totalLoss)
+          : null,
+      tracks: tracks,
+      longestDistanceKm: longestDistanceKm,
+      longestDurationMinutes: longestDurationMinutes,
+      biggestAbsoluteElevationM: biggestAbsoluteElevationM,
+    );
+  }
+
+  Map<String, dynamic> toStatsJson() => <String, dynamic>{
+    'activity_count': activityCount,
+    'gps_activity_count': analyzedCount,
+    'total_distance_km': totalDistanceKm,
+    'total_duration_minutes': totalDurationMinutes,
+    'total_elevation_gain_m': elevationGainLoss?.$1,
+    'total_elevation_loss_m': elevationGainLoss?.$2,
+    'longest_distance_km': longestDistanceKm,
+    'longest_duration_minutes': longestDurationMinutes,
+    'biggest_elevation_m': biggestAbsoluteElevationM,
+  };
+
   static const DisciplineSummary empty = DisciplineSummary(
     activityCount: 0,
+    gpsActivityCount: 0,
     totalDistanceKm: 0.0,
     totalDurationMinutes: 0.0,
     elevationGainLoss: null,
@@ -610,92 +786,300 @@ class ActivityService {
     }
   }
 
-  Future<DisciplineSummary> getDisciplineSummary(String sport) async {
-    final activityType = ActivityType.fromKey(sport);
-    final normalizedSport = activityType.key;
-    final activities = await getActivities(type: normalizedSport, limit: 200);
-    final matchingActivities = activities
-        .where((a) => ActivityType.fromKey(a.type) == activityType)
-        .toList();
-    final waypointsByActivity = await Future.wait(
-      matchingActivities.map((activity) => getWaypoints(activity.id)),
-    );
+  /// Maximum number of recent GPS activities whose tracks are fetched to draw
+  /// a discipline map overlay, matching the server heatmap cap of 20 routes.
+  static const int maxHeatmapTrackActivities = 20;
 
-    double totalDistanceKm = 0.0;
-    double totalDurationMinutes = 0.0;
-    double? longestDistanceKm;
-    double? longestDurationMinutes;
-    int? biggestAbsoluteElevationM;
-    for (int i = 0; i < matchingActivities.length; i++) {
-      final act = matchingActivities[i];
-      final wp = waypointsByActivity[i];
+  /// Maximum legacy activities scanned during the temporary HTTP 404 fallback
+  /// (before `Back_End_App#34` is deployed), matching the pre-#175 cap of 200.
+  static const int _maxLegacyFallbackActivities = 200;
 
-      double? dur = act.duration;
-      if ((dur == null || dur <= 0) && wp.length >= 2) {
-        final spanMin =
-            wp.last.recordedAt.difference(wp.first.recordedAt).inSeconds / 60.0;
-        if (spanMin > 0) dur = spanMin;
-      }
-      if (dur != null && dur > 0) {
-        totalDurationMinutes += dur;
-        if (longestDurationMinutes == null || dur > longestDurationMinutes) {
-          longestDurationMinutes = dur;
-        }
-      }
+  /// Maximum activity metadata pages (100 rows each) scanned while searching
+  /// for up to [maxHeatmapTrackActivities] GPS tracks, keeping worst-case scan
+  /// volume bounded to 200 rows (matching the pre-#175 budget).
+  static const int _maxTrackMetadataScanPages = 2;
 
-      double? dist = act.distanceKm;
-      if (dist == null && wp.length >= 2) {
-        dist = Waypoint.trackDistanceKm(wp);
-      } else if (dist == null && dur != null && dur > 0) {
-        dist = Activity.defaultSpeedKmh(act.type) * (dur / 60.0);
-      }
-      if (dist != null && dist > 0) {
-        totalDistanceKm += dist;
-        if (longestDistanceKm == null || dist > longestDistanceKm) {
-          longestDistanceKm = dist;
-        }
-      }
+  static bool _isKnownGpsActivity(Activity activity) =>
+      activity.hasFit ||
+      (activity.waypointCount != null && activity.waypointCount! >= 2);
 
-      if (activityType != ActivityType.swim &&
-          activityType != ActivityType.other) {
-        final trackElev = Waypoint.calculateElevationGainLoss(wp);
-        if (trackElev != null) {
-          final absElev = trackElev.$1 + trackElev.$2;
-          if (biggestAbsoluteElevationM == null ||
-              absElev > biggestAbsoluteElevationM) {
-            biggestAbsoluteElevationM = absElev;
-          }
-        }
+  static bool _couldHaveWaypoints(Activity activity) {
+    if (activity.waypointCount != null) {
+      return activity.waypointCount! >= 2;
+    }
+    return true;
+  }
+
+  static bool _needsWaypointsForStats(
+    Activity activity,
+    ActivityType activityType,
+  ) {
+    if (activityType == ActivityType.other) return false;
+    if (activity.waypointCount == null) return true;
+    if (activity.waypointCount! < 2) return false;
+    final missingDuration =
+        activity.duration == null || activity.duration! <= 0;
+    if (activityType == ActivityType.swim) {
+      return missingDuration || activity.distanceKm == null;
+    }
+    return missingDuration ||
+        activity.distanceKm == null ||
+        (activity.elevationGainM == null && activity.elevationLossM == null);
+  }
+
+  Future<Map<int, List<Waypoint>>> _fetchWaypointsBatched(
+    List<Activity> activities,
+  ) async {
+    final result = <int, List<Waypoint>>{};
+    for (int i = 0; i < activities.length; i += maxHeatmapTrackActivities) {
+      final end = (i + maxHeatmapTrackActivities < activities.length)
+          ? i + maxHeatmapTrackActivities
+          : activities.length;
+      final batch = activities.sublist(i, end);
+      final fetched = await Future.wait(
+        batch.map((activity) => getWaypoints(activity.id)),
+      );
+      for (int j = 0; j < batch.length; j++) {
+        result[batch[j].id] = fetched[j];
       }
     }
+    return result;
+  }
 
-    final elevationGainLoss = activityType == ActivityType.swim
-        ? null
-        : Waypoint.calculateTotalElevationGainLoss(waypointsByActivity);
+  Future<({DisciplineSummary? summary, bool notFound})>
+  _fetchDisciplineStatsRaw(
+    String normalizedSport, {
+    DateTime? after,
+    DateTime? before,
+  }) async {
+    final params = <String, String>{'type': normalizedSport};
+    if (after != null) params['after'] = after.toUtc().toIso8601String();
+    if (before != null) params['before'] = before.toUtc().toIso8601String();
+    final queryString = '?${Uri(queryParameters: params).query}';
+    final response = await _apiService.get(
+      '/users/me/activities/stats$queryString',
+    );
 
-    final tracks = activityType == ActivityType.other
-        ? const <List<Waypoint>>[]
-        : waypointsByActivity.where((track) => track.length >= 2).toList();
+    if (response.statusCode == 200) {
+      final decoded = json.decode(response.body);
+      final map = decoded is Map<String, dynamic>
+          ? decoded
+          : const <String, dynamic>{};
+      return (
+        summary: DisciplineSummary.fromStatsJson(map, sport: normalizedSport),
+        notFound: false,
+      );
+    }
 
-    return DisciplineSummary(
-      activityCount: matchingActivities.length,
-      totalDistanceKm: totalDistanceKm,
-      totalDurationMinutes: totalDurationMinutes,
-      elevationGainLoss: elevationGainLoss,
-      tracks: tracks,
-      longestDistanceKm: longestDistanceKm,
-      longestDurationMinutes: longestDurationMinutes,
-      biggestAbsoluteElevationM: biggestAbsoluteElevationM,
+    if (response.statusCode == 404) {
+      return (summary: null, notFound: true);
+    }
+
+    debugPrint(
+      '[ActivityService] getDisciplineStats failed (${response.statusCode})',
+    );
+    throw Exception('Failed to load discipline statistics');
+  }
+
+  /// Loads aggregated discipline statistics from
+  /// `GET /users/me/activities/stats?type=<sport>` in a single request without
+  /// downloading waypoints.
+  ///
+  /// While `Back_End_App#34` is not yet deployed on a live backend, an HTTP 404
+  /// falls back to computing stats from the user's own activities with a
+  /// bounded waypoint fetch cap.
+  Future<DisciplineSummary> getDisciplineStats(
+    String sport, {
+    DateTime? after,
+    DateTime? before,
+  }) async {
+    final normalizedSport = ActivityType.fromKey(sport).key;
+    final result = await _fetchDisciplineStatsRaw(
+      normalizedSport,
+      after: after,
+      before: before,
+    );
+    if (!result.notFound) {
+      return result.summary!;
+    }
+    return _fallbackLegacyDisciplineSummary(
+      normalizedSport,
+      after: after,
+      before: before,
+      includeTracks: false,
+      maxTrackCount: maxHeatmapTrackActivities,
     );
   }
 
-  Future<List<List<Waypoint>>> getDisciplineTracks(String sport) async {
+  /// Loads aggregated discipline statistics from `GET /users/me/activities/stats`
+  /// and, when [includeTracks] is true and the discipline has GPS activities,
+  /// fetches up to [maxTrackCount] recent GPS tracks for the map overlay.
+  Future<DisciplineSummary> getDisciplineSummary(
+    String sport, {
+    bool includeTracks = true,
+    int maxTrackCount = maxHeatmapTrackActivities,
+  }) async {
     final activityType = ActivityType.fromKey(sport);
-    if (activityType == ActivityType.other) {
+    final normalizedSport = activityType.key;
+
+    final result = await _fetchDisciplineStatsRaw(normalizedSport);
+    if (!result.notFound) {
+      final stats = result.summary!;
+      if (!includeTracks ||
+          activityType == ActivityType.other ||
+          stats.analyzedCount == 0) {
+        return stats;
+      }
+      final tracks = await getDisciplineTracks(
+        normalizedSport,
+        limit: maxTrackCount,
+      );
+      return stats.copyWith(tracks: tracks);
+    }
+
+    return _fallbackLegacyDisciplineSummary(
+      normalizedSport,
+      includeTracks: includeTracks,
+      maxTrackCount: maxTrackCount,
+    );
+  }
+
+  /// Temporary compatibility fallback used only when a live backend has not yet
+  /// deployed `GET /users/me/activities/stats` (`Back_End_App#34`) and returns
+  /// HTTP 404.
+  ///
+  /// Aggregates up to [_maxLegacyFallbackActivities] (200) owned activities
+  /// (matching the pre-#175 workload budget) and batches waypoint fetches by
+  /// [maxHeatmapTrackActivities] (20) for legacy rows missing precomputed
+  /// summary metrics.
+  Future<DisciplineSummary> _fallbackLegacyDisciplineSummary(
+    String normalizedSport, {
+    DateTime? after,
+    DateTime? before,
+    required bool includeTracks,
+    required int maxTrackCount,
+  }) async {
+    final activityType = ActivityType.fromKey(normalizedSport);
+    final matchingActivities = <Activity>[];
+    final seenIds = <int>{};
+    String? cursor;
+    while (matchingActivities.length < _maxLegacyFallbackActivities) {
+      final remaining =
+          _maxLegacyFallbackActivities - matchingActivities.length;
+      final page = await getMyActivitiesPage(
+        limit: remaining < 100 ? remaining : 100,
+        cursor: cursor,
+        type: normalizedSport,
+        after: after,
+        before: before,
+      );
+      for (final activity in page.items) {
+        if (ActivityType.fromKey(activity.type) == activityType &&
+            seenIds.add(activity.id)) {
+          matchingActivities.add(activity);
+          if (matchingActivities.length >= _maxLegacyFallbackActivities) break;
+        }
+      }
+      if (!page.hasMore ||
+          page.nextCursor == null ||
+          page.nextCursor == cursor) {
+        break;
+      }
+      cursor = page.nextCursor;
+    }
+
+    final boundedCap = maxTrackCount.clamp(0, maxHeatmapTrackActivities);
+    final waypointTargets = <Activity>[];
+    if (activityType != ActivityType.other) {
+      int trackCandidatesAdded = 0;
+      for (final activity in matchingActivities) {
+        if (!_couldHaveWaypoints(activity)) continue;
+        final neededForTrack =
+            includeTracks && trackCandidatesAdded < boundedCap;
+        final neededForStats = _needsWaypointsForStats(activity, activityType);
+        if (neededForTrack || neededForStats) {
+          waypointTargets.add(activity);
+          if (neededForTrack) trackCandidatesAdded++;
+        }
+      }
+    }
+
+    final waypointsById = await _fetchWaypointsBatched(waypointTargets);
+    final summary = DisciplineSummary.fromActivities(
+      matchingActivities,
+      waypointsById,
+      sport: normalizedSport,
+      includeTracks: includeTracks,
+    );
+    if (includeTracks && summary.tracks.length > boundedCap) {
+      return summary.copyWith(tracks: summary.tracks.sublist(0, boundedCap));
+    }
+    return summary;
+  }
+
+  /// Fetches up to [limit] recent owned GPS tracks for [sport], skipping
+  /// activities known to have no waypoints and following cursors across pages
+  /// when recent pages contain only non-GPS workouts.
+  Future<List<List<Waypoint>>> getDisciplineTracks(
+    String sport, {
+    int limit = maxHeatmapTrackActivities,
+  }) async {
+    final activityType = ActivityType.fromKey(sport);
+    if (activityType == ActivityType.other || limit <= 0) {
       return [];
     }
 
-    final summary = await getDisciplineSummary(activityType.key);
-    return summary.tracks;
+    final normalizedSport = activityType.key;
+    final effectiveLimit = limit.clamp(1, maxHeatmapTrackActivities);
+    final knownCandidates = <Activity>[];
+    final unknownCandidates = <Activity>[];
+    final seenIds = <int>{};
+    String? cursor;
+    int pagesScanned = 0;
+
+    while (knownCandidates.length < effectiveLimit &&
+        pagesScanned < _maxTrackMetadataScanPages) {
+      pagesScanned++;
+      final page = await getMyActivitiesPage(
+        limit: 100,
+        cursor: cursor,
+        type: normalizedSport,
+      );
+      for (final activity in page.items) {
+        if (ActivityType.fromKey(activity.type) != activityType ||
+            !seenIds.add(activity.id) ||
+            !_couldHaveWaypoints(activity)) {
+          continue;
+        }
+        if (_isKnownGpsActivity(activity)) {
+          knownCandidates.add(activity);
+          if (knownCandidates.length >= effectiveLimit) break;
+        } else if (unknownCandidates.length < effectiveLimit) {
+          unknownCandidates.add(activity);
+        }
+      }
+      if (!page.hasMore ||
+          page.nextCursor == null ||
+          page.nextCursor == cursor) {
+        break;
+      }
+      cursor = page.nextCursor;
+    }
+
+    final candidates = <Activity>[
+      ...knownCandidates.take(effectiveLimit),
+      ...unknownCandidates.take(
+        effectiveLimit - knownCandidates.length.clamp(0, effectiveLimit),
+      ),
+    ];
+
+    if (candidates.isEmpty) {
+      return [];
+    }
+
+    final waypointsByActivity = await Future.wait(
+      candidates.map((activity) => getWaypoints(activity.id)),
+    );
+    return waypointsByActivity.where((track) => track.length >= 2).toList();
   }
 }

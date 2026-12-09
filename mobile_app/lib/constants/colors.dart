@@ -4,7 +4,7 @@ class AppColors {
   // Brand Tokens
   static const Color primary = Color(0xFFDE7356);
   static const Color primaryLight = Color(0xFFFBECE8);
-  static const Color primaryDark = Color(0xFFC45A3E);
+  static const Color primaryDark = Color(0xFFB54A2E);
 
   // Background & Surfaces
   static const Color background = Colors.white;
@@ -17,12 +17,12 @@ class AppColors {
   static const Color text = Colors.black;
   static const Color textPrimary = Color(0xFF1E1E1E);
   static const Color textSecondary = Color(0xFF757575);
-  static const Color textMuted = Color(0xFF9E9E9E);
+  static const Color textMuted = Color(0xFF757575);
 
   // Status & Feedback Tokens
   static const Color success = Color(0xFF4CAF50);
   static const Color warning = Color(0xFFFFA000);
-  static const Color error = Color(0xFFE53935);
+  static const Color error = Color(0xFFD32F2F);
   static const Color info = Color(0xFF1E88E5);
 
   // Activity Category Tokens (Used in Activity & Profile screens)

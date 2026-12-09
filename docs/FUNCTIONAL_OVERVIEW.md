@@ -32,7 +32,7 @@ After sign-in, the bottom bar gives access to four tabs. Each tab is one top-lev
 |---|---|
 | **Home** | Upcoming events (horizontal carousel) and the latest campus sport news. |
 | **Sport** | Three sub-tabs: **Activities** (your logged activities, with a button to log a new one), **Events** (events you joined and events to discover, with join and leave), and **Connected Trail** (coming soon). |
-| **Social** | Three sub-tabs: **Following**, **Followers** and **Find people** (search by username), to follow or unfollow other members. |
+| **Social** | Four sub-tabs: **Feed** (upcoming events from Campus Motion and partner clubs), **Following**, **Followers** and **Find people** (search by username), to follow or unfollow other members. |
 | **Profile** | Your profile, access to **My Heatmaps & Statistics** (per-discipline statistics and GPS route heatmaps), recent activities, profile editing and settings. |
 
 Before sign-in, a welcome screen offers sign-in and sign-up. Developer and offline-demo builds also offer a demo mode; release builds do not.
@@ -41,12 +41,12 @@ Before sign-in, a welcome screen offers sign-in and sign-up. Developer and offli
 
 Health and body data are treated as the most sensitive data the app handles. The promise to users is:
 
-- **Nothing sensitive without consent.** Weight, height and date of birth are only stored after the user explicitly opts in, and the consent can be withdrawn at any time from settings.
-- **Private by default.** A newly logged activity is visible only to its owner until they choose to make it public.
-- **Your data, under your control.** From settings, users can export all their data as a JSON file, delete their health data, or delete their account entirely.
-- **Limited retention.** Health records carry an expiry date (two years by default) after which they are purged.
-- **No third-party cloud.** The app talks only to Campus Motion's own backend. No analytics SDK, no Firebase, no tracking.
-- **Transparency.** A privacy policy is shown in the app, and users should always be able to see what is stored about them and why.
+- **Nothing sensitive without consent.** Weight, height and date of birth are only stored after the user explicitly opts in on Edit Profile, and consent can be withdrawn at any time from Edit Profile (or health data deletion requested from Settings). Health data is sent over HTTPS (TLS) to the Campus Motion API without client-side encryption yet.
+- **Private by default.** A newly logged, recorded or FIT-imported activity is visible only to its owner until they choose to make it public.
+- **Your data, under your control.** From Settings, users can export their profile, preferences, health data (if stored) and activities as a JSON file, request deletion of their health data, or request deletion of their account.
+- **Limited retention.** New health records set a 2-year retention date (`retain_until`, kept unchanged on updates), unless consent is withdrawn or deletion is requested earlier.
+- **No third-party cloud.** Personal and health data go only to Campus Motion's own backend, with no Firebase, analytics SDK or tracking. Route and heatmap screens load background map tiles from third-party tile providers (OpenStreetMap and Esri ArcGIS) without sending GPS tracks to them.
+- **Transparency.** A privacy policy matching the current app is accessible from Sign-Up and Settings, so users can see what is stored about them and why.
 
 Any feature that touches health data, location, or what other users can see must keep these promises. [ARCHITECTURE.md](ARCHITECTURE.md#6-privacy-architecture-gdpr) describes how the code enforces them.
 
@@ -64,7 +64,7 @@ Any feature that touches health data, location, or what other users can see must
 | Social: follow, unfollow, search, member profiles | Working |
 | Profile, edit profile, settings, change password, data export, deletion | Working |
 | Event details screen | In progress |
-| Events feed from partner clubs (Strava) | Planned (epic) |
+| Events feed from partner clubs (Strava) | Working (day-grouped feed in Home and Social; followed-first ordering and live Strava relay in progress) |
 | Club directory and following clubs | Planned (epic) |
 | In-app admin portal | Planned (epic) |
 

@@ -211,3 +211,64 @@ the GPS points and deletion removing them. Native macOS sandbox entitlements
 permit only user-selected file reads and network client access; no broad disk
 permission is requested. Native platform builds need their usual SDKs and should
 be checked on the target device; web and widget tests do not validate those builds.
+
+## 8. Android release signing
+
+Debug builds (`flutter run`, `flutter build apk --debug`) use the default Android debug key and need no extra setup. Release builds (`flutter build appbundle --release`, `flutter build apk --release`) require a release keystore configured through `mobile_app/android/key.properties` and fail with an explicit error when that file is missing or incomplete.
+
+### Create the release keystore (maintainers, once)
+
+Generate the upload keystore **outside** the repository using Java 17's `keytool`:
+
+macOS / Linux:
+
+```bash
+keytool -genkey -v -keystore ~/campus-motion-upload-keystore.jks \
+  -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+```
+
+Windows (PowerShell):
+
+```powershell
+keytool -genkey -v -keystore "$env:USERPROFILE\campus-motion-upload-keystore.jks" `
+  -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+```
+
+Use a strong, unique password. Java 17's `keytool` creates a PKCS12 keystore by default (even with a `.jks` filename), which uses the same password for both the keystore (`storePassword`) and the key (`keyPassword`).
+
+### Where the team stores it
+
+- Keep the `.jks` file and its credentials (`storePassword`, `keyPassword`, `keyAlias`) in the team's shared password manager or encrypted vault, restricted to release maintainers, with an encrypted offline backup.
+- **Never** commit `key.properties`, `*.jks` or `*.keystore` to git (`mobile_app/android/.gitignore` excludes them).
+- **Never** share the keystore file or passwords in chat, email, issues or pull requests.
+
+### Configure your machine for release builds
+
+Create `mobile_app/android/key.properties` locally (do not commit it):
+
+```properties
+storePassword=<keystore-password>
+keyPassword=<same-keystore-password>
+keyAlias=upload
+storeFile=/absolute/path/to/campus-motion-upload-keystore.jks
+```
+
+On Windows, use forward slashes (`C:/Users/<you>/campus-motion-upload-keystore.jks`) or escaped backslashes (`C:\\Users\\<you>\\campus-motion-upload-keystore.jks`) because Java `.properties` files treat a single `\` as an escape character. A relative `storeFile` path is resolved from `mobile_app/android/`.
+
+### Build and verify the signature
+
+From `mobile_app/`:
+
+```bash
+flutter build appbundle --release
+```
+
+To verify that release artifacts are signed with the expected release certificate (and not the debug key or another keystore), build a release APK and compare its SHA-256 fingerprint against the keystore:
+
+```bash
+flutter build apk --release
+apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+keytool -list -v -keystore /path/to/campus-motion-upload-keystore.jks -alias upload
+```
+
+Confirm that `Signer #1 certificate SHA-256 digest` from `apksigner` matches the `SHA256:` fingerprint from `keytool` (ignoring case and colons).

@@ -14,6 +14,7 @@ This document is the technical source of truth: tech stack, layers, repository l
 | Backend | Campus Motion REST API, `https://api.campusmotion.ch` | Self-hosted and GDPR-compliant. **No Firebase.** |
 | Other packages | `intl` (dates), `share_plus` (data export), `flutter_secure_storage` (token storage), `file_selector` (user-selected FIT files), `url_launcher` (opening map copyright links), `geolocator` (route recording, behind `LocationService`) | Add a package only with team agreement. |
 | Quality | `flutter_lints`, `dart format`, `flutter test`, coverage floor | Enforced in CI. |
+| Application ID | `ch.campusmotion.app` | Android `applicationId` and `namespace`, iOS and macOS bundle ID (test targets add `.RunnerTests`). The stores tie the app to it, so it never changes after the first upload. |
 
 ## 2. History and key decisions
 
@@ -115,6 +116,7 @@ Every screen is registered in `AppRoutes`:
 | `editProfile` | `/profile/edit` | `ProfileEditScreen` |
 | `settings` | `/profile/settings` | `ProfileSettingsScreen` |
 | `changePassword` | `/profile/password` | `ChangePasswordScreen` |
+| `feed` | `/feed` | `FeedIndexScreen` (upcoming Campus Motion and partner club events feed) |
 | `eventDetails` | `/events/details` | `EventDetailsScreen` |
 | `activityDetails` | `/activities/details` | `ActivityDetailsScreen` |
 | `heatmaps` | `/heatmaps` | `HeatmapScreen` (My Heatmaps & Statistics, opened from Profile) |
@@ -183,14 +185,14 @@ Health metrics are special-category data under GDPR Article 9. These mechanisms 
 
 | Promise | Mechanism |
 |---|---|
-| Explicit consent (Art. 9) | `ProfileEditScreen` shows a consent checkbox. Health data is only sent with `consent_given_at` set; unchecking deletes it (`UserService.deleteHealth`). |
-| Encapsulation | `HealthData.toJson` wraps `weight_kg` and `height_cm` in a `sensitive_data` JSON string with `client_key_version`. |
-| Private by default | The log-activity form starts with `isPublic = false`. |
+| Explicit consent (Art. 9) | `ProfileEditScreen` shows a consent checkbox. Health data is only sent with `consent_given_at` set; unchecking and saving requests deletion (`UserService.deleteHealth`). |
+| Transport and payload | Health data is sent over HTTPS (TLS) to `https://api.campusmotion.ch`. `HealthData.toJson` JSON-encodes `weight_kg` and `height_cm` inside `sensitive_data` with `client_key_version`; no client-side encryption is implemented yet (tracked in #111). |
+| Private by default | The log-activity form (`ActivityIndexScreen`), live recording (`ActivityRecordScreen`) and FIT imports default to `isPublic = false`. |
 | Location | Read only while recording a workout with "Record my route" turned on, through `LocationService`. The switch is off until the user first turns it on, which shows a notice before the phone permission request ("Not now" keeps it off). Its last position is remembered on the device per user in `ActivityDraftService` (exported, erased on logout and account deletion) and shows off when the permission or location services were turned off since, checked without asking. On Android, positions come from the platform `LocationManager`, not Google Play Services. Points stay in memory until the activity is saved, then are stored as its waypoints, so they are exported and deleted with it. Drafts and the offline queue do not hold routes. |
-| Erasure (Art. 17) | Settings: delete health data (`DELETE /health`) and delete account (`DELETE /users/me`). |
-| Portability (Art. 20) | Settings: export profile, preferences, health and activities as JSON through `share_plus` (`_exportData`). |
-| Storage limitation (Art. 5) | Health records carry `retain_until`. |
-| No third parties | The only network host is the Campus Motion API. No analytics or crash SDKs. |
+| Erasure (Art. 17) | Settings: request health data deletion (`DELETE /health`) and account deletion (`DELETE /users/me`, followed by `AuthService.logout`). Backend purge behaviour is tracked in #112. |
+| Portability (Art. 20) | Settings: export profile (`GET /users/me`), preferences (`GET /users/me/preferences`), health data if stored (`GET /health`, `null` only on 404), activities (`GET /activities/export`), local workout drafts, followers (`GET /users/{id}/followers`), following (`GET /users/{id}/following`), followed organizations (`GET /users/me/organizations`) and organization proposals (`GET /users/me/organization-proposals`) as a `.json` file (`campus-motion-export-<date>.json`, falling back to text where file sharing is unsupported) through `share_plus` (`_exportData`). If any section fails to load, the export stops and reports which section(s) failed instead of substituting defaults. |
+| Storage limitation (Art. 5) | New health records set `retain_until` to 2 years after `consent_given_at` (`HealthData.computeRetainUntil`) and keep it unchanged on updates. Backend purge enforcement is tracked in #112. |
+| No third-party cloud | Personal and health data are sent only to the Campus Motion API (`https://api.campusmotion.ch`), with no Firebase, analytics or crash SDKs. Route and heatmap screens (`RouteMap`) load background map tiles from OpenStreetMap (`tile.openstreetmap.org`) and Esri ArcGIS (`server.arcgisonline.com`) without sending GPS tracks to them. |
 
 ```mermaid
 sequenceDiagram

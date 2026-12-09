@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/colors.dart';
@@ -5,7 +6,11 @@ import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/screens/auth/demo_mode_button.dart';
 
 class WelcomeScreen extends StatelessWidget {
-  const WelcomeScreen({super.key});
+  /// Overrides the build mode so tests can exercise the release case.
+  @visibleForTesting
+  final bool debugBuild;
+
+  const WelcomeScreen({super.key, this.debugBuild = kDebugMode});
 
   @override
   Widget build(BuildContext context) {
@@ -20,9 +25,8 @@ class WelcomeScreen extends StatelessWidget {
           onPressed: () => Navigator.pushNamed(context, AppRoutes.signup),
           style: TextButton.styleFrom(
             minimumSize: const Size(300, 50),
-            backgroundColor: AppColors.primary,
-            foregroundColor:
-                Colors.white, // Setting text color to white for better contrast
+            backgroundColor: AppColors.primaryDark,
+            foregroundColor: AppColors.background,
           ),
           child: const Text('Sign Up'),
         ),
@@ -31,13 +35,13 @@ class WelcomeScreen extends StatelessWidget {
           onPressed: () => Navigator.pushNamed(context, AppRoutes.signin),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(300, 50),
-            backgroundColor: Colors.white,
-            foregroundColor: AppColors.primary,
-            side: const BorderSide(color: AppColors.primary),
+            backgroundColor: AppColors.background,
+            foregroundColor: AppColors.primaryDark,
+            side: const BorderSide(color: AppColors.primaryDark),
           ),
           child: const Text('Sign In'),
         ),
-        const DemoModeButton(width: 300),
+        DemoModeButton(width: 300, debugBuild: debugBuild),
         const SizedBox(height: 24),
       ],
     );
