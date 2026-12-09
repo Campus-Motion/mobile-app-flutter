@@ -11,6 +11,7 @@ import 'package:mobile_app/widgets/bottom_bar.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/models/user.dart';
 import 'package:mobile_app/widgets/user_list_tile.dart';
 
@@ -28,6 +29,7 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
   List<User> _followers = [];
   List<User> _following = [];
   bool _isLoading = true;
+  final Set<int> _pendingFollowUserIds = {};
 
   // Find people state
   static const int _minSearchLength = 2;
@@ -121,13 +123,10 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
   }
 
   Future<void> _toggleFollowUser(User user, bool isFollowing) async {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      ),
-    );
+    if (_pendingFollowUserIds.contains(user.id)) return;
+    setState(() {
+      _pendingFollowUserIds.add(user.id);
+    });
 
     try {
       if (isFollowing) {
@@ -137,7 +136,6 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
       }
 
       if (!mounted) return;
-      Navigator.pop(context); // Dismiss loading dialog
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -147,13 +145,27 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
           ),
         ),
       );
-      _loadSocialData(); // Refresh followers/following lists
+      await _loadSocialData(); // Refresh followers/following lists
     } catch (e) {
       if (!mounted) return;
-      Navigator.pop(context); // Dismiss loading dialog
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Action failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              e,
+              action: isFollowing
+                  ? 'Could not unfollow ${user.username}'
+                  : 'Could not follow ${user.username}',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _pendingFollowUserIds.remove(user.id);
+        });
+      }
     }
   }
 
@@ -283,21 +295,50 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
 
   Widget _buildFollowButton(User user) {
     final isFollowing = _following.any((u) => u.id == user.id);
+    final isPending = _pendingFollowUserIds.contains(user.id);
+    final backgroundColor = isFollowing
+        ? AppColors.surfaceLight
+        : AppColors.primaryDark;
+    final foregroundColor = isFollowing
+        ? AppColors.textPrimary
+        : AppColors.background;
 
-    return ElevatedButton(
-      onPressed: () => _toggleFollowUser(user, isFollowing),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: isFollowing
-            ? Colors.grey.shade200
-            : AppColors.primaryDark,
-        foregroundColor: isFollowing ? Colors.black87 : AppColors.background,
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      ),
-      child: Text(
-        isFollowing ? 'Unfollow' : 'Follow',
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: isPending ? () {} : null,
+      child: ElevatedButton(
+        onPressed: isPending
+            ? null
+            : () => _toggleFollowUser(user, isFollowing),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: backgroundColor,
+          foregroundColor: foregroundColor,
+          disabledBackgroundColor: backgroundColor.withValues(alpha: 0.6),
+          disabledForegroundColor: foregroundColor,
+          elevation: 0,
+          minimumSize: const Size(84, 40),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        ),
+        child: isPending
+            ? SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: foregroundColor,
+                ),
+              )
+            : Text(
+                isFollowing ? 'Unfollow' : 'Follow',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
       ),
     );
   }
