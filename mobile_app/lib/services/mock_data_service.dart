@@ -1130,7 +1130,11 @@ class MockDataService {
     ).firstMatch(cleanPath);
     if (followersMatch != null) {
       return http.Response(
-        json.encode({'data': _mockFollowers}),
+        json.encode({
+          'data': [
+            for (final user in _mockFollowers) Map.of(user)..remove('email'),
+          ],
+        }),
         200,
         headers: _jsonHeaders,
       );
@@ -1141,7 +1145,11 @@ class MockDataService {
     ).firstMatch(cleanPath);
     if (followingMatch != null) {
       return http.Response(
-        json.encode({'data': _mockFollowing}),
+        json.encode({
+          'data': [
+            for (final user in _mockFollowing) Map.of(user)..remove('email'),
+          ],
+        }),
         200,
         headers: _jsonHeaders,
       );
