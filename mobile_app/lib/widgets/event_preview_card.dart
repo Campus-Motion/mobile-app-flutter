@@ -4,11 +4,13 @@ import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/widgets/app_card.dart';
+import 'package:mobile_app/widgets/event_countdown_badge.dart';
 import 'package:mobile_app/widgets/source_badge.dart';
 
 /// Preview card for an upcoming [Event].
 ///
-/// Defaults to the compact square tile used in horizontal sliders. Set
+/// Defaults to the compact square tile used in horizontal sliders, displaying an
+/// [EventCountdownBadge] when the event starts within the next 7 days. Set
 /// [fullWidth] to `true` for vertical event lists (such as the events feed),
 /// showing the organizing club logo and name, a pin indicator when pinned,
 /// and [SourceBadge] when relayed from Strava.
@@ -16,6 +18,7 @@ class EventPreviewCard extends StatelessWidget {
   final Event event;
   final VoidCallback? onTap;
   final bool fullWidth;
+  final DateTime? now;
 
   static const double size = 140;
 
@@ -24,7 +27,30 @@ class EventPreviewCard extends StatelessWidget {
     required this.event,
     this.onTap,
     this.fullWidth = false,
+    this.now,
   });
+
+  /// Returns a short relative countdown label for an upcoming [startTime]
+  /// within the next 7 calendar days (`'Today'`, `'Tomorrow'`, or `'In N days'`),
+  /// or `null` when [startTime] is in the past or more than 7 days away.
+  static String? formatRelativeCountdown(DateTime startTime, {DateTime? now}) {
+    final reference = (now ?? DateTime.now()).toLocal();
+    final start = startTime.toLocal();
+    if (start.isBefore(reference)) return null;
+
+    final todayDate = DateTime.utc(
+      reference.year,
+      reference.month,
+      reference.day,
+    );
+    final startDate = DateTime.utc(start.year, start.month, start.day);
+    final dayDifference = startDate.difference(todayDate).inDays;
+
+    if (dayDifference > 7) return null;
+    if (dayDifference == 0) return 'Today';
+    if (dayDifference == 1) return 'Tomorrow';
+    return 'In $dayDifference days';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,35 +59,58 @@ class EventPreviewCard extends StatelessWidget {
       return _buildFeedCard(dateFormat);
     }
 
+    final countdown = formatRelativeCountdown(event.startTime, now: now);
+
     return SizedBox(
       width: size,
       child: AppCard(
         margin: const EdgeInsets.only(right: 16),
+        padding: const EdgeInsets.all(12),
         backgroundColor: AppColors.primaryLight,
         border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
         onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.event, color: AppColors.primary, size: 32),
-            const Spacer(),
-            Text(
-              event.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-                height: 1.2,
-                color: AppColors.textPrimary,
+            if (countdown != null)
+              EventCountdownBadge(label: countdown)
+            else
+              const Icon(Icons.event, color: AppColors.primary, size: 24),
+            const SizedBox(height: 4),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final lineHeight =
+                      MediaQuery.textScalerOf(context).scale(14) * 1.2;
+                  final maxLines = constraints.maxHeight.isFinite
+                      ? (constraints.maxHeight / lineHeight).floor().clamp(1, 2)
+                      : 2;
+                  return Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Text(
+                      event.title,
+                      maxLines: maxLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        height: 1.2,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(
               dateFormat.format(event.startTime),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 12,
+                height: 1.2,
                 fontWeight: FontWeight.w600,
               ),
             ),
