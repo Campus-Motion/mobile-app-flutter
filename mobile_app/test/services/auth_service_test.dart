@@ -178,9 +178,16 @@ void main() {
       'posts account fields and succeeds on 201 without setting a token',
       () async {
         final requests = <http.Request>[];
+        final acceptedAt = DateTime.utc(2026, 4, 12, 9, 30);
 
         await http.runWithClient(
-          () => auth.register('Camille.B', 'camille.b@epfl.ch', 'CampusRun26!'),
+          () => auth.register(
+            'Camille.B',
+            'camille.b@epfl.ch',
+            'CampusRun26!',
+            termsAcceptedAt: acceptedAt,
+            termsVersion: '2026-04-12',
+          ),
           () => MockClient((request) async {
             requests.add(request);
             return http.Response(
@@ -198,6 +205,8 @@ void main() {
           'username': 'Camille.B',
           'email': 'camille.b@epfl.ch',
           'password': 'CampusRun26!',
+          'terms_accepted_at': '2026-04-12T09:30:00.000Z',
+          'terms_version': '2026-04-12',
         });
         expect(api.isAuthenticated, isFalse);
         expect(auth.currentUser, isNull);
@@ -207,7 +216,13 @@ void main() {
     test('throws UserFacingException with server message on 409', () async {
       await expectLater(
         http.runWithClient(
-          () => auth.register('Camille.B', 'camille.b@epfl.ch', 'CampusRun26!'),
+          () => auth.register(
+            'Camille.B',
+            'camille.b@epfl.ch',
+            'CampusRun26!',
+            termsAcceptedAt: DateTime.utc(2026, 4, 12, 9, 30),
+            termsVersion: '2026-04-12',
+          ),
           () => MockClient(
             (_) async => http.Response(
               json.encode({'message': 'Email is already registered.'}),

@@ -251,7 +251,13 @@ void main() {
 
       final requests = <http.Request>[];
       await http.runWithClient(
-        () => auth.register('real.user', 'real.user@epfl.ch', 'password'),
+        () => auth.register(
+          'real.user',
+          'real.user@epfl.ch',
+          'password',
+          termsAcceptedAt: DateTime.utc(2026, 4, 1),
+          termsVersion: '1.0',
+        ),
         () => realApi(requests),
       );
 

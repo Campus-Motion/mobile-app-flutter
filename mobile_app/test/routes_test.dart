@@ -211,6 +211,91 @@ void main() {
 
       expect(find.byType(ProfileIndexScreen), findsOneWidget);
     });
+
+    test('tab routes fall back to MaterialPageRoute without valid origin', () {
+      for (final tabRoute in [
+        AppRoutes.dashboard,
+        AppRoutes.trail,
+        AppRoutes.social,
+        AppRoutes.profile,
+      ]) {
+        final noArgs = AppRoutes.generateRoute(RouteSettings(name: tabRoute));
+        expect(noArgs, isA<MaterialPageRoute<dynamic>>());
+        expect(noArgs.settings.name, tabRoute);
+
+        final invalidArgs = AppRoutes.generateRoute(
+          RouteSettings(name: tabRoute, arguments: -1),
+        );
+        expect(invalidArgs, isA<MaterialPageRoute<dynamic>>());
+      }
+
+      final sameTab = AppRoutes.generateRoute(
+        const RouteSettings(name: AppRoutes.social, arguments: 2),
+      );
+      expect(sameTab, isA<MaterialPageRoute<dynamic>>());
+    });
+
+    testWidgets(
+      'tab transitions slide from right when moving right and from left when moving left',
+      (tester) async {
+        await tester.pumpWidget(const MyApp(initialRoute: AppRoutes.dashboard));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(HomeIndexScreen), findsOneWidget);
+
+        // Move right: Home (0) -> Social (2)
+        await tester.tap(find.text('Social'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        final rightSlide = tester.widget<SlideTransition>(
+          find.ancestor(
+            of: find.byType(SocialIndexScreen),
+            matching: find.byType(SlideTransition),
+          ),
+        );
+        expect(rightSlide.position.value.dx, greaterThan(0));
+        expect(rightSlide.position.value.dy, 0);
+
+        final homeExitSlide = tester.widget<SlideTransition>(
+          find.ancestor(
+            of: find.byType(HomeIndexScreen),
+            matching: find.byType(SlideTransition),
+          ),
+        );
+        expect(homeExitSlide.position.value.dx, lessThan(0));
+        expect(homeExitSlide.position.value.dy, 0);
+
+        await tester.pumpAndSettle();
+        expect(find.byType(SocialIndexScreen), findsOneWidget);
+
+        // Move left: Social (2) -> Home (0)
+        await tester.tap(find.text('Home'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        final leftSlide = tester.widget<SlideTransition>(
+          find.ancestor(
+            of: find.byType(HomeIndexScreen),
+            matching: find.byType(SlideTransition),
+          ),
+        );
+        expect(leftSlide.position.value.dx, lessThan(0));
+        expect(leftSlide.position.value.dy, 0);
+
+        final socialExitSlide = tester.widget<SlideTransition>(
+          find.ancestor(
+            of: find.byType(SocialIndexScreen),
+            matching: find.byType(SlideTransition),
+          ),
+        );
+        expect(socialExitSlide.position.value.dx, greaterThan(0));
+        expect(socialExitSlide.position.value.dy, 0);
+
+        await tester.pumpAndSettle();
+        expect(find.byType(HomeIndexScreen), findsOneWidget);
+      },
+    );
   });
 }
 
