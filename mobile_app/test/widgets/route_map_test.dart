@@ -65,7 +65,6 @@ void main() {
             body: RouteMap(
               waypoints: waypoints,
               tileProvider: FakeTileProvider(),
-              mapTilerApiKey: 'demo-key',
             ),
           ),
         ),
@@ -75,50 +74,49 @@ void main() {
       expect(find.byType(FlutterMap), findsOneWidget);
       expect(find.byIcon(Icons.play_arrow), findsOneWidget);
       expect(find.byIcon(Icons.flag), findsOneWidget);
-      // Dark style is the default (MapTiler Cloud)
+      // Dark style is the default (self-hosted Campus Motion OSM tiles)
       expect(find.text('Dark'), findsOneWidget);
+      expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
       expect(
-        find.text('© MapTiler © OpenStreetMap contributors'),
-        findsOneWidget,
+        find.text('Detailed map covers Switzerland and the Alps'),
+        findsNothing,
       );
       TileLayer currentTileLayer() =>
           tester.widget<TileLayer>(find.byType(TileLayer));
       expect(
         currentTileLayer().urlTemplate,
-        contains('api.maptiler.com/maps/streets-v2-dark/256/'),
+        'https://tiles.campusmotion.ch/styles/dark/{z}/{x}/{y}.png',
       );
-      expect(currentTileLayer().additionalOptions['apiKey'], 'demo-key');
+      expect(currentTileLayer().maxNativeZoom, 19);
       expect(find.text('Pace Scale (min/km)'), findsOneWidget);
       expect(find.text('Workout Summary'), findsNothing);
       expect(find.byIcon(Icons.fullscreen), findsOneWidget);
 
-      // Tap attribution badge to open copyright and ODbL dialog
-      await tester.tap(find.text('© MapTiler © OpenStreetMap contributors'));
+      // Tap attribution badge to open OpenStreetMap ODbL dialog
+      await tester.tap(find.text('© OpenStreetMap contributors'));
       await tester.pumpAndSettle();
       expect(find.text('Map attribution'), findsOneWidget);
-      expect(find.text('https://www.maptiler.com/copyright/'), findsOneWidget);
       expect(
         find.text('https://www.openstreetmap.org/copyright'),
         findsOneWidget,
       );
+      expect(find.textContaining('maptiler.com'), findsNothing);
+      expect(find.textContaining('swisstopo'), findsNothing);
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       expect(find.text('Map attribution'), findsNothing);
 
-      // Switch to Standard (MapTiler Streets)
+      // Switch to Standard (self-hosted Campus Motion OSM tiles)
       await tester.tap(find.byTooltip('Map style'));
       await tester.pumpAndSettle();
       expect(find.text('Standard'), findsOneWidget);
-      expect(find.text('Satellite'), findsOneWidget);
+      expect(find.text('Satellite (CH)'), findsOneWidget);
       await tester.tap(find.text('Standard').last);
       await tester.pumpAndSettle();
-      expect(
-        find.text('© MapTiler © OpenStreetMap contributors'),
-        findsOneWidget,
-      );
+      expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
       expect(
         currentTileLayer().urlTemplate,
-        contains('api.maptiler.com/maps/streets-v2/256/'),
+        'https://tiles.campusmotion.ch/styles/standard/{z}/{x}/{y}.png',
       );
 
       // Tap fullscreen button to open phone-sized fullscreen map
@@ -127,10 +125,10 @@ void main() {
 
       expect(find.byIcon(Icons.fullscreen_exit), findsOneWidget);
 
-      // Switch to Satellite inside fullscreen map
+      // Switch to Satellite (CH) inside fullscreen map
       await tester.tap(find.byTooltip('Map style').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Satellite').last);
+      await tester.tap(find.text('Satellite (CH)').last);
       await tester.pumpAndSettle();
 
       // Tap exit fullscreen button to return to default view and verify style persisted
@@ -138,17 +136,27 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byIcon(Icons.fullscreen_exit), findsNothing);
-      expect(find.text('Satellite'), findsOneWidget);
-      expect(find.text('© MapTiler'), findsOneWidget);
+      expect(find.text('Satellite (CH)'), findsOneWidget);
+      expect(find.text('© swisstopo'), findsOneWidget);
       expect(
         currentTileLayer().urlTemplate,
-        contains('api.maptiler.com/maps/satellite/256/'),
+        'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',
       );
+      expect(currentTileLayer().maxNativeZoom, 18);
 
-      // Satellite attribution dialog lists MapTiler without OSM ODbL notice
-      await tester.tap(find.text('© MapTiler'));
+      // Satellite attribution dialog lists swisstopo without OSM ODbL notice
+      await tester.tap(find.text('© swisstopo'));
       await tester.pumpAndSettle();
-      expect(find.text('https://www.maptiler.com/copyright/'), findsOneWidget);
+      expect(
+        find.textContaining('Federal Office of Topography swisstopo'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices',
+        ),
+        findsOneWidget,
+      );
       expect(
         find.text('https://www.openstreetmap.org/copyright'),
         findsNothing,
@@ -158,7 +166,7 @@ void main() {
     });
 
     testWidgets(
-      'omits TileLayer and shows unavailable badge when API key is missing',
+      'supports tilesBaseUrl override with trailing slash normalization and empty fallback',
       (tester) async {
         final waypoints = [
           Waypoint(
@@ -168,48 +176,131 @@ void main() {
             latitude: 46.52,
             longitude: 6.57,
           ),
+        ];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: RouteMap(
+                waypoints: waypoints,
+                tileProvider: FakeTileProvider(),
+                tilesBaseUrl: 'https://tiles.staging.campusmotion.ch/',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.widget<TileLayer>(find.byType(TileLayer)).urlTemplate,
+          'https://tiles.staging.campusmotion.ch/styles/dark/{z}/{x}/{y}.png',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: RouteMap(
+                waypoints: waypoints,
+                tileProvider: FakeTileProvider(),
+                tilesBaseUrl: '   ',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.widget<TileLayer>(find.byType(TileLayer)).urlTemplate,
+          'https://tiles.campusmotion.ch/styles/dark/{z}/{x}/{y}.png',
+        );
+      },
+    );
+
+    testWidgets(
+      'shows out-of-coverage notice only when route falls outside active style bounds',
+      (tester) async {
+        // Innsbruck: inside Alps coverage (Dark/Standard), outside Switzerland (Satellite).
+        final innsbruckWaypoints = [
           Waypoint(
-            id: 2,
-            sequenceOrder: 1,
-            recordedAt: DateTime.utc(2026, 11, 17, 8, 10),
-            latitude: 46.53,
-            longitude: 6.58,
+            id: 1,
+            sequenceOrder: 0,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 0),
+            latitude: 47.2692,
+            longitude: 11.4041,
           ),
         ];
 
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
-              body: RouteMap(waypoints: waypoints, mapTilerApiKey: ''),
+              body: RouteMap(
+                waypoints: innsbruckWaypoints,
+                tileProvider: FakeTileProvider(),
+              ),
             ),
           ),
         );
         await tester.pumpAndSettle();
 
-        expect(find.byType(FlutterMap), findsOneWidget);
-        expect(find.byType(TileLayer), findsNothing);
-        expect(find.byIcon(Icons.play_arrow), findsOneWidget);
-        expect(find.byIcon(Icons.flag), findsOneWidget);
-        expect(find.text('Map tiles unavailable'), findsOneWidget);
         expect(
-          find.byTooltip('Background map tiles are currently unavailable.'),
+          find.text('Detailed map covers Switzerland and the Alps'),
+          findsNothing,
+        );
+        expect(
+          find.text('Satellite imagery covers Switzerland only'),
+          findsNothing,
+        );
+
+        // Switching to Satellite (CH) shows Switzerland-only notice.
+        await tester.tap(find.byTooltip('Map style'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Satellite (CH)').last);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Satellite imagery covers Switzerland only'),
+          findsOneWidget,
+        );
+
+        // Paris: outside both Alps and Switzerland coverage.
+        final parisWaypoints = [
+          Waypoint(
+            id: 2,
+            sequenceOrder: 0,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 0),
+            latitude: 48.8566,
+            longitude: 2.3522,
+          ),
+        ];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: RouteMap(
+                waypoints: parisWaypoints,
+                tileProvider: FakeTileProvider(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Satellite imagery covers Switzerland only'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byTooltip('Map style'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Dark').last);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Detailed map covers Switzerland and the Alps'),
           findsOneWidget,
         );
       },
     );
-
-    test('tileCacheKey strips the key query parameter', () {
-      const base =
-          'https://api.maptiler.com/maps/streets-v2/256/14/8491/5794.png';
-      expect(
-        RouteMap.tileCacheKey('$base?key=first-key'),
-        equals(RouteMap.tileCacheKey('$base?key=second-key')),
-      );
-      expect(
-        RouteMap.tileCacheKey('$base?key=first-key'),
-        equals(RouteMap.tileCacheKey(base)),
-      );
-    });
 
     testWidgets(
       'isolates owned tile providers across style switches and fullscreen',
@@ -233,9 +324,7 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            home: Scaffold(
-              body: RouteMap(waypoints: waypoints, mapTilerApiKey: 'demo-key'),
-            ),
+            home: Scaffold(body: RouteMap(waypoints: waypoints)),
           ),
         );
         await tester.pumpAndSettle();
@@ -313,7 +402,6 @@ void main() {
               body: RouteMap(
                 waypoints: waypoints,
                 tileProvider: FakeTileProvider(),
-                mapTilerApiKey: 'demo-key',
                 onOpenAttributionUrl: (uri) async {
                   openedUris.add(uri);
                   return true;
@@ -324,31 +412,51 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('© MapTiler © OpenStreetMap contributors'));
+        await tester.tap(find.text('© OpenStreetMap contributors'));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('https://www.maptiler.com/copyright/'));
-        await tester.pumpAndSettle();
         await tester.tap(find.text('https://www.openstreetmap.org/copyright'));
         await tester.pumpAndSettle();
 
         expect(openedUris, [
-          Uri.parse('https://www.maptiler.com/copyright/'),
           Uri.parse('https://www.openstreetmap.org/copyright'),
         ]);
         expect(copiedUrls, isEmpty);
 
-        // Close dialog and verify fallback copy when browser launch fails.
+        // Close dialog and verify swisstopo link on Satellite (CH).
         await tester.tap(find.text('Close'));
         await tester.pumpAndSettle();
 
+        await tester.tap(find.byTooltip('Map style'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Satellite (CH)').last);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('© swisstopo'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text(
+            'https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices',
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(openedUris, [
+          Uri.parse('https://www.openstreetmap.org/copyright'),
+          Uri.parse(
+            'https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices',
+          ),
+        ]);
+        await tester.tap(find.text('Close'));
+        await tester.pumpAndSettle();
+
+        // Verify fallback copy when browser launch fails.
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
               body: RouteMap(
                 waypoints: waypoints,
                 tileProvider: FakeTileProvider(),
-                mapTilerApiKey: 'demo-key',
                 onOpenAttributionUrl: (_) async => false,
               ),
             ),
@@ -356,20 +464,26 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('© MapTiler © OpenStreetMap contributors'));
+        await tester.tap(find.text('© swisstopo'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('https://www.maptiler.com/copyright/'));
+        await tester.tap(
+          find.text(
+            'https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices',
+          ),
+        );
         await tester.pumpAndSettle();
 
-        expect(copiedUrls, ['https://www.maptiler.com/copyright/']);
+        expect(copiedUrls, [
+          'https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices',
+        ]);
         expect(
-          find.textContaining('Copied MapTiler copyright link'),
+          find.textContaining('Copied swisstopo copyright link'),
           findsOneWidget,
         );
       },
     );
 
-    testWidgets('updates open fullscreen dialog when mapTilerApiKey changes', (
+    testWidgets('updates open fullscreen dialog when tilesBaseUrl changes', (
       tester,
     ) async {
       final waypoints = [
@@ -381,7 +495,7 @@ void main() {
           longitude: 6.57,
         ),
       ];
-      String? apiKey = 'demo-key';
+      String? baseUrl = 'https://tiles.campusmotion.ch';
       late StateSetter setHostState;
 
       await tester.pumpWidget(
@@ -390,7 +504,7 @@ void main() {
             body: StatefulBuilder(
               builder: (context, setState) {
                 setHostState = setState;
-                return RouteMap(waypoints: waypoints, mapTilerApiKey: apiKey);
+                return RouteMap(waypoints: waypoints, tilesBaseUrl: baseUrl);
               },
             ),
           ),
@@ -401,14 +515,32 @@ void main() {
       await tester.tap(find.byIcon(Icons.fullscreen));
       await tester.pumpAndSettle();
       expect(find.byType(TileLayer), findsNWidgets(2));
+      expect(
+        tester
+            .widgetList<TileLayer>(find.byType(TileLayer))
+            .every(
+              (layer) =>
+                  layer.urlTemplate ==
+                  'https://tiles.campusmotion.ch/styles/dark/{z}/{x}/{y}.png',
+            ),
+        isTrue,
+      );
 
       setHostState(() {
-        apiKey = '';
+        baseUrl = 'https://tiles.staging.campusmotion.ch';
       });
       await tester.pumpAndSettle();
 
-      expect(find.byType(TileLayer), findsNothing);
-      expect(find.text('Map tiles unavailable'), findsNWidgets(2));
+      expect(
+        tester
+            .widgetList<TileLayer>(find.byType(TileLayer))
+            .every(
+              (layer) =>
+                  layer.urlTemplate ==
+                  'https://tiles.staging.campusmotion.ch/styles/dark/{z}/{x}/{y}.png',
+            ),
+        isTrue,
+      );
     });
 
     testWidgets(
@@ -434,7 +566,6 @@ void main() {
                   return RouteMap(
                     waypoints: waypoints,
                     tileProvider: FakeTileProvider(),
-                    mapTilerApiKey: 'demo-key',
                   );
                 },
               ),
@@ -481,7 +612,6 @@ void main() {
               body: RouteMap(
                 waypoints: waypoints,
                 tileProvider: _FailingTileProvider(),
-                mapTilerApiKey: 'rejected-key',
               ),
             ),
           ),
@@ -520,11 +650,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
-              body: RouteMap(
-                waypoints: waypoints,
-                tileProvider: provider,
-                mapTilerApiKey: 'demo-key',
-              ),
+              body: RouteMap(waypoints: waypoints, tileProvider: provider),
             ),
           ),
         );
@@ -558,11 +684,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
-              body: RouteMap(
-                waypoints: waypoints,
-                tileProvider: provider,
-                mapTilerApiKey: 'demo-key',
-              ),
+              body: RouteMap(waypoints: waypoints, tileProvider: provider),
             ),
           ),
         );
@@ -603,7 +725,6 @@ void main() {
                       ? RouteMap(
                           waypoints: waypoints,
                           tileProvider: FakeTileProvider(),
-                          mapTilerApiKey: 'demo-key',
                         )
                       : const Text('Host removed');
                 },
@@ -653,7 +774,6 @@ void main() {
                       ? RouteMap(
                           waypoints: waypoints,
                           tileProvider: FakeTileProvider(),
-                          mapTilerApiKey: 'demo-key',
                           onOpenAttributionUrl: (uri) async {
                             openedUris.add(uri);
                             return true;
@@ -672,9 +792,7 @@ void main() {
         expect(find.byIcon(Icons.fullscreen_exit), findsOneWidget);
 
         // Open attribution dialog above the fullscreen route.
-        await tester.tap(
-          find.text('© MapTiler © OpenStreetMap contributors').last,
-        );
+        await tester.tap(find.text('© OpenStreetMap contributors').last);
         await tester.pumpAndSettle();
         expect(find.text('Map attribution'), findsOneWidget);
 
@@ -688,9 +806,11 @@ void main() {
         expect(find.text('Map attribution'), findsOneWidget);
 
         // Links in the surviving attribution dialog still use the captured launcher.
-        await tester.tap(find.text('https://www.maptiler.com/copyright/'));
+        await tester.tap(find.text('https://www.openstreetmap.org/copyright'));
         await tester.pumpAndSettle();
-        expect(openedUris, [Uri.parse('https://www.maptiler.com/copyright/')]);
+        expect(openedUris, [
+          Uri.parse('https://www.openstreetmap.org/copyright'),
+        ]);
 
         await tester.tap(find.text('Close'));
         await tester.pumpAndSettle();
@@ -871,10 +991,7 @@ void main() {
       expect(find.byIcon(Icons.flag), findsOneWidget);
       expect(find.text('Pace Scale (min/km)'), findsNothing);
       expect(find.text('Dark'), findsOneWidget);
-      expect(
-        find.text('© MapTiler © OpenStreetMap contributors'),
-        findsOneWidget,
-      );
+      expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
     });
 
     testWidgets('shows only the start badge on a closed loop', (tester) async {
