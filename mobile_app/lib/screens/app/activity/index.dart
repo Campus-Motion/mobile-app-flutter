@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/activity_types.dart';
 import 'package:mobile_app/widgets/activity_card.dart';
+import 'package:mobile_app/widgets/activity_sort_dropdown.dart';
 import 'package:mobile_app/widgets/activity_type_filter_dropdown.dart';
 import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/app_card.dart';
@@ -28,14 +29,8 @@ import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/user.dart';
 
-enum ActivitySortOption {
-  newest('Newest'),
-  longestDistance('Longest distance'),
-  longestDuration('Longest duration');
-
-  final String label;
-  const ActivitySortOption(this.label);
-}
+export 'package:mobile_app/widgets/activity_sort_dropdown.dart'
+    show ActivitySortOption;
 
 class ActivityIndexScreen extends StatefulWidget {
   final Future<XFile?> Function()? pickFitFile;
@@ -132,6 +127,8 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     ActivityType.allKeySet,
   );
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+  bool _isSearchFocused = false;
   String _searchQuery = '';
   ActivitySortOption _sortOption = ActivitySortOption.newest;
   List<Event> _enrolledEvents = [];
@@ -151,11 +148,22 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
       // Refresh state to show/hide FAB depending on active tab
       setState(() {});
     });
+    _searchFocusNode.addListener(_onSearchFocusChanged);
     _loadAllData();
+  }
+
+  void _onSearchFocusChanged() {
+    if (_isSearchFocused != _searchFocusNode.hasFocus) {
+      setState(() {
+        _isSearchFocused = _searchFocusNode.hasFocus;
+      });
+    }
   }
 
   @override
   void dispose() {
+    _searchFocusNode.removeListener(_onSearchFocusChanged);
+    _searchFocusNode.dispose();
     _searchController.dispose();
     _tabController.dispose();
     super.dispose();
@@ -1320,207 +1328,163 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
   // TAB 1: MY PERSONAL ACTIVITIES FEED
   // ==========================================
   Widget _buildActivitiesTab() {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-          child: AppButton(
-            text: 'Start activity',
-            icon: Icons.play_arrow,
-            onPressed: _openRecordActivity,
-          ),
-        ),
-        if (_pendingActivities.isNotEmpty) _buildPendingSyncCard(),
-        if (_activitiesErrorMessage == null || _myActivities.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-            child: WeeklySummaryCard(activities: _myActivities),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                key: const ValueKey<String>('activity_search_field'),
-                controller: _searchController,
-                onChanged: (value) {
-                  setState(() {
-                    _searchQuery = value;
-                  });
-                },
-                textInputAction: TextInputAction.search,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: AppColors.textPrimary,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'Search activities by title',
-                  hintStyle: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textMuted,
-                  ),
-                  prefixIcon: const Icon(
-                    Icons.search,
-                    size: 18,
-                    color: AppColors.textMuted,
-                  ),
-                  prefixIconConstraints: const BoxConstraints(
-                    minWidth: 38,
-                    minHeight: 40,
-                  ),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          key: const ValueKey<String>(
-                            'activity_search_clear_button',
-                          ),
-                          tooltip: 'Clear search',
-                          icon: const Icon(
-                            Icons.close,
-                            size: 18,
-                            color: AppColors.textMuted,
-                          ),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() {
-                              _searchQuery = '';
-                            });
-                          },
-                        )
-                      : null,
-                  suffixIconConstraints: const BoxConstraints(
-                    minWidth: 40,
-                    minHeight: 40,
-                  ),
-                  isDense: true,
-                  filled: true,
-                  fillColor: AppColors.surfaceLight,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.divider),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.divider),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: AppColors.primaryDark,
-                      width: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildActivitySortSelector(),
-                      const SizedBox(width: 8),
-                      ActivityTypeFilterDropdown(
-                        selectedTypes: _selectedActivityTypes,
-                        onToggle: _toggleActivityTypeFilter,
+    final compactForSearch =
+        _isSearchFocused || MediaQuery.viewInsetsOf(context).bottom > 0;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: constraints.maxHeight),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!compactForSearch) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                        child: AppButton(
+                          text: 'Start activity',
+                          icon: Icons.play_arrow,
+                          onPressed: _openRecordActivity,
+                        ),
                       ),
+                      if (_pendingActivities.isNotEmpty)
+                        _buildPendingSyncCard(),
+                      if (_activitiesErrorMessage == null ||
+                          _myActivities.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                          child: WeeklySummaryCard(activities: _myActivities),
+                        ),
                     ],
-                  ),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        24,
+                        compactForSearch ? 4 : 8,
+                        24,
+                        0,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            key: const ValueKey<String>(
+                              'activity_search_field',
+                            ),
+                            controller: _searchController,
+                            focusNode: _searchFocusNode,
+                            onChanged: (value) {
+                              setState(() {
+                                _searchQuery = value;
+                              });
+                            },
+                            textInputAction: TextInputAction.search,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: AppColors.textPrimary,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: 'Search activities by title',
+                              hintStyle: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textMuted,
+                              ),
+                              prefixIcon: const Icon(
+                                Icons.search,
+                                size: 18,
+                                color: AppColors.textMuted,
+                              ),
+                              prefixIconConstraints: const BoxConstraints(
+                                minWidth: 40,
+                                minHeight: 48,
+                              ),
+                              suffixIcon: _searchQuery.isNotEmpty
+                                  ? IconButton(
+                                      key: const ValueKey<String>(
+                                        'activity_search_clear_button',
+                                      ),
+                                      tooltip: 'Clear search',
+                                      icon: const Icon(
+                                        Icons.close,
+                                        size: 18,
+                                        color: AppColors.textMuted,
+                                      ),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        setState(() {
+                                          _searchQuery = '';
+                                        });
+                                      },
+                                    )
+                                  : null,
+                              suffixIconConstraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              isDense: true,
+                              filled: true,
+                              fillColor: AppColors.surfaceLight,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 12,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(
+                                  color: AppColors.divider,
+                                ),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(
+                                  color: AppColors.divider,
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(
+                                  color: AppColors.primaryDark,
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: Wrap(
+                              alignment: WrapAlignment.end,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                ActivitySortDropdown(
+                                  selectedOption: _sortOption,
+                                  onSelected: (option) {
+                                    setState(() {
+                                      _sortOption = option;
+                                    });
+                                  },
+                                ),
+                                ActivityTypeFilterDropdown(
+                                  selectedTypes: _selectedActivityTypes,
+                                  onToggle: _toggleActivityTypeFilter,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
-        Expanded(child: _buildActivitiesList()),
-      ],
-    );
-  }
-
-  Widget _buildActivitySortSelector() {
-    final isNonDefault = _sortOption != ActivitySortOption.newest;
-    final labelColor = isNonDefault
-        ? AppColors.textPrimary
-        : AppColors.textSecondary;
-
-    return PopupMenuButton<ActivitySortOption>(
-      key: const ValueKey<String>('activity_sort_button'),
-      tooltip: 'Sort activities',
-      initialValue: _sortOption,
-      color: AppColors.cardBackground,
-      surfaceTintColor: AppColors.cardBackground,
-      elevation: 4,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppColors.divider),
-      ),
-      onSelected: (option) {
-        setState(() {
-          _sortOption = option;
-        });
-      },
-      itemBuilder: (context) => ActivitySortOption.values.map((option) {
-        final isSelected = option == _sortOption;
-        return PopupMenuItem<ActivitySortOption>(
-          key: ValueKey<String>('activity_sort_option_${option.name}'),
-          value: option,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 18,
-                height: 18,
-                child: isSelected
-                    ? const Icon(
-                        Icons.check,
-                        size: 16,
-                        color: AppColors.textPrimary,
-                      )
-                    : null,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                option.label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
+            ),
+            Expanded(child: _buildActivitiesList()),
+          ],
         );
-      }).toList(),
-      child: Material(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.sort, size: 14, color: labelColor),
-              const SizedBox(width: 5),
-              Text(
-                _sortOption.label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: labelColor,
-                ),
-              ),
-              const SizedBox(width: 2),
-              Icon(Icons.expand_more, size: 16, color: labelColor),
-            ],
-          ),
-        ),
-      ),
+      },
     );
   }
 

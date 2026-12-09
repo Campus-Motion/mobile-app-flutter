@@ -9,6 +9,7 @@ import 'package:mobile_app/services/mock_data_service.dart';
 import 'package:mobile_app/widgets/activity_card.dart';
 import 'package:mobile_app/widgets/activity_type_filter_dropdown.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
+import 'package:mobile_app/widgets/weekly_summary_card.dart';
 
 void main() {
   void configureViewport(
@@ -453,6 +454,44 @@ void main() {
         await tester.pumpWidget(const MaterialApp(home: SizedBox()));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'keeps matching results visible without overflow on 320x640 when keyboard is open',
+      (tester) async {
+        configureViewport(tester, size: const Size(320, 640), pixelRatio: 1.0);
+        MockDataService().seedMockActivities(buildSeedActivities());
+
+        await tester.pumpWidget(const MaterialApp(home: ActivityIndexScreen()));
+        await tester.pumpAndSettle();
+
+        final sortButtonSize = tester.getSize(
+          find.byKey(const ValueKey<String>('activity_sort_button')),
+        );
+        expect(sortButtonSize.width, greaterThanOrEqualTo(48));
+        expect(sortButtonSize.height, greaterThanOrEqualTo(48));
+
+        final searchField = find.byKey(
+          const ValueKey<String>('activity_search_field'),
+        );
+        await tester.tap(searchField);
+        await tester.pumpAndSettle();
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+
+        await tester.enterText(searchField, 'Ride');
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(WeeklySummaryCard), findsNothing);
+        final cardFinder = find.byType(ActivityCard);
+        expect(cardFinder, findsOneWidget);
+        expect(find.text('Morges Bike Ride'), findsOneWidget);
+        expect(tester.getTopLeft(cardFinder).dy, lessThan(380));
+        expect(tester.getSize(find.byType(ListView)).height, greaterThan(0));
       },
     );
   });
