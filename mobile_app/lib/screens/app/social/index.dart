@@ -29,6 +29,8 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
   List<User> _followers = [];
   List<User> _following = [];
   bool _isLoading = true;
+  int _loadGeneration = 0;
+  Future<void>? _activeLoad;
   final Set<int> _pendingFollowUserIds = {};
 
   // Find people state
@@ -46,35 +48,59 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
     _loadSocialData();
   }
 
-  Future<void> _loadSocialData() async {
-    setState(() {
-      _isLoading = true;
-    });
+  Future<void> _loadSocialData({bool showLoading = true}) async {
+    final generation = ++_loadGeneration;
+    if (showLoading) {
+      setState(() {
+        _isLoading = true;
+      });
+    }
 
+    final loadFuture = _fetchSocialData(generation);
+    _activeLoad = loadFuture;
+    await loadFuture;
+    while (mounted && _activeLoad != null && _activeLoad != loadFuture) {
+      final next = _activeLoad!;
+      await next;
+      if (next == _activeLoad) break;
+    }
+  }
+
+  Future<void> _fetchSocialData(int generation) async {
     try {
       final currentUserId = _authService.currentUser?.id;
       if (currentUserId != null) {
-        final followers = await _userService.getFollowers(currentUserId);
-        final following = await _userService.getFollowing(currentUserId);
+        final results = await Future.wait([
+          _userService.getFollowers(currentUserId),
+          _userService.getFollowing(currentUserId),
+        ]);
 
-        if (!mounted) return;
+        if (!mounted || generation != _loadGeneration) return;
         setState(() {
-          _followers = followers;
-          _following = following;
+          _followers = results[0];
+          _following = results[1];
           _isLoading = false;
         });
       } else {
+        if (!mounted || generation != _loadGeneration) return;
         setState(() {
           _isLoading = false;
         });
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _isLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load social connections: $e')),
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              e,
+              action: 'Could not load social connections',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -145,7 +171,9 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
           ),
         ),
       );
-      await _loadSocialData(); // Refresh followers/following lists
+      await _loadSocialData(
+        showLoading: false,
+      ); // Refresh followers/following lists
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -330,6 +358,9 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   color: foregroundColor,
+                  semanticsLabel: isFollowing
+                      ? 'Unfollowing ${user.username}'
+                      : 'Following ${user.username}',
                 ),
               )
             : Text(

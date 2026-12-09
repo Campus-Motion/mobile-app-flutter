@@ -139,232 +139,250 @@ void main() {
       'shows inline loading on the tapped follower without opening a modal '
       'dialog, blocks repeat taps, and keeps the list scrollable',
       (tester) async {
-        tester.view.physicalSize = const Size(800, 1200);
-        tester.view.devicePixelRatio = 2.0;
-        addTearDown(() {
-          tester.view.resetPhysicalSize();
-          tester.view.resetDevicePixelRatio();
-        });
+        final semantics = tester.ensureSemantics();
+        try {
+          tester.view.physicalSize = const Size(800, 1200);
+          tester.view.devicePixelRatio = 2.0;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
 
-        ApiService.mockMode = false;
-        final followCompleter = Completer<http.Response>();
-        var followCalls = 0;
-        var isFollowingCamille = false;
+          ApiService.mockMode = false;
+          final followCompleter = Completer<http.Response>();
+          var followCalls = 0;
+          var isFollowingCamille = false;
 
-        final followers = [
-          userJson(2, 'Camille.B'),
-          userJson(3, 'Lucas.M'),
-          for (var i = 10; i < 20; i++) userJson(i, 'Runner.$i'),
-        ];
+          final followers = [
+            userJson(2, 'Camille.B'),
+            userJson(3, 'Lucas.M'),
+            for (var i = 10; i < 20; i++) userJson(i, 'Runner.$i'),
+          ];
 
-        final client = MockClient((request) async {
-          if (request.method == 'GET' &&
-              request.url.path == '/users/1/followers') {
+          final client = MockClient((request) async {
+            if (request.method == 'GET' &&
+                request.url.path == '/users/1/followers') {
+              return http.Response(
+                json.encode({'data': followers}),
+                200,
+                headers: jsonHeaders,
+              );
+            }
+            if (request.method == 'GET' &&
+                request.url.path == '/users/1/following') {
+              final following = isFollowingCamille
+                  ? [userJson(2, 'Camille.B')]
+                  : <Map<String, dynamic>>[];
+              return http.Response(
+                json.encode({'data': following}),
+                200,
+                headers: jsonHeaders,
+              );
+            }
+            if (request.method == 'POST' &&
+                request.url.path == '/users/2/follow') {
+              followCalls++;
+              return followCompleter.future;
+            }
             return http.Response(
-              json.encode({'data': followers}),
+              json.encode({'data': []}),
               200,
               headers: jsonHeaders,
             );
-          }
-          if (request.method == 'GET' &&
-              request.url.path == '/users/1/following') {
-            final following = isFollowingCamille
-                ? [userJson(2, 'Camille.B')]
-                : <Map<String, dynamic>>[];
-            return http.Response(
-              json.encode({'data': following}),
-              200,
-              headers: jsonHeaders,
+          });
+
+          await http.runWithClient(() async {
+            await tester.pumpWidget(
+              MaterialApp(
+                home: const SocialIndexScreen(),
+                onGenerateRoute: AppRoutes.generateRoute,
+              ),
             );
-          }
-          if (request.method == 'POST' &&
-              request.url.path == '/users/2/follow') {
-            followCalls++;
-            return followCompleter.future;
-          }
-          return http.Response(
-            json.encode({'data': []}),
-            200,
-            headers: jsonHeaders,
-          );
-        });
+            await tester.pumpAndSettle();
 
-        await http.runWithClient(() async {
-          await tester.pumpWidget(
-            MaterialApp(
-              home: const SocialIndexScreen(),
-              onGenerateRoute: AppRoutes.generateRoute,
-            ),
-          );
-          await tester.pumpAndSettle();
+            await tester.tap(find.text('Followers'));
+            await tester.pumpAndSettle();
 
-          await tester.tap(find.text('Followers'));
-          await tester.pumpAndSettle();
+            expect(find.text('Camille.B'), findsOneWidget);
+            expect(find.text('Lucas.M'), findsOneWidget);
 
-          expect(find.text('Camille.B'), findsOneWidget);
-          expect(find.text('Lucas.M'), findsOneWidget);
+            // Tap Follow on Camille.B while the request stays in flight.
+            await tester.tap(buttonFor('Camille.B'));
+            await tester.pump();
 
-          // Tap Follow on Camille.B while the request stays in flight.
-          await tester.tap(buttonFor('Camille.B'));
-          await tester.pump();
+            // No modal dialog is pushed on top of the screen.
+            final route = ModalRoute.of(
+              tester.element(find.byType(SocialIndexScreen)),
+            )!;
+            expect(route.isCurrent, isTrue);
+            expect(find.byType(Dialog), findsNothing);
 
-          // No modal dialog is pushed on top of the screen.
-          final route = ModalRoute.of(
-            tester.element(find.byType(SocialIndexScreen)),
-          )!;
-          expect(route.isCurrent, isTrue);
-          expect(find.byType(Dialog), findsNothing);
+            // Only Camille.B's button shows a spinner and is disabled.
+            expect(spinnerFor('Camille.B'), findsOneWidget);
+            expect(
+              find.bySemanticsLabel('Following Camille.B'),
+              findsOneWidget,
+            );
+            expect(
+              tester.widget<ElevatedButton>(buttonFor('Camille.B')).onPressed,
+              isNull,
+            );
+            expect(spinnerFor('Lucas.M'), findsNothing);
+            expect(
+              tester.widget<ElevatedButton>(buttonFor('Lucas.M')).onPressed,
+              isNotNull,
+            );
 
-          // Only Camille.B's button shows a spinner and is disabled.
-          expect(spinnerFor('Camille.B'), findsOneWidget);
-          expect(
-            tester.widget<ElevatedButton>(buttonFor('Camille.B')).onPressed,
-            isNull,
-          );
-          expect(spinnerFor('Lucas.M'), findsNothing);
-          expect(
-            tester.widget<ElevatedButton>(buttonFor('Lucas.M')).onPressed,
-            isNotNull,
-          );
+            // Repeat taps on the pending button do not fire a second request or
+            // fall through to the tile's profile navigation.
+            await tester.tap(buttonFor('Camille.B'));
+            await tester.pump();
+            expect(followCalls, 1);
+            expect(route.isCurrent, isTrue);
 
-          // Repeat taps on the pending button do not fire a second request or
-          // fall through to the tile's profile navigation.
-          await tester.tap(buttonFor('Camille.B'));
-          await tester.pump();
-          expect(followCalls, 1);
-          expect(route.isCurrent, isTrue);
+            // The rest of the screen stays visible and scrollable.
+            final scrollableFinder = find.descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            );
+            final scrollableState = tester.state<ScrollableState>(
+              scrollableFinder,
+            );
+            expect(scrollableState.position.pixels, 0);
+            await tester.drag(find.byType(ListView), const Offset(0, -300));
+            await tester.pump();
+            expect(scrollableState.position.pixels, greaterThan(0));
 
-          // The rest of the screen stays visible and scrollable.
-          final scrollableFinder = find.descendant(
-            of: find.byType(ListView),
-            matching: find.byType(Scrollable),
-          );
-          final scrollableState = tester.state<ScrollableState>(
-            scrollableFinder,
-          );
-          expect(scrollableState.position.pixels, 0);
-          await tester.drag(find.byType(ListView), const Offset(0, -300));
-          await tester.pump();
-          expect(scrollableState.position.pixels, greaterThan(0));
+            // Scroll back so Camille.B is visible and resolve the request.
+            scrollableState.position.jumpTo(0);
+            await tester.pump();
 
-          // Scroll back so Camille.B is visible and resolve the request.
-          scrollableState.position.jumpTo(0);
-          await tester.pump();
+            isFollowingCamille = true;
+            followCompleter.complete(
+              http.Response(
+                json.encode({'message': 'Followed user'}),
+                201,
+                headers: jsonHeaders,
+              ),
+            );
+            await tester.pumpAndSettle();
 
-          isFollowingCamille = true;
-          followCompleter.complete(
-            http.Response(
-              json.encode({'message': 'Followed user'}),
-              201,
-              headers: jsonHeaders,
-            ),
-          );
-          await tester.pumpAndSettle();
-
-          // Button exits loading state and reflects the updated status.
-          expect(spinnerFor('Camille.B'), findsNothing);
-          expect(
-            find.descendant(
-              of: buttonFor('Camille.B'),
-              matching: find.text('Unfollow'),
-            ),
-            findsOneWidget,
-          );
-          expect(
-            tester.widget<ElevatedButton>(buttonFor('Camille.B')).onPressed,
-            isNotNull,
-          );
-        }, () => client);
+            // Button exits loading state and reflects the updated status.
+            expect(spinnerFor('Camille.B'), findsNothing);
+            expect(
+              find.descendant(
+                of: buttonFor('Camille.B'),
+                matching: find.text('Unfollow'),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              tester.widget<ElevatedButton>(buttonFor('Camille.B')).onPressed,
+              isNotNull,
+            );
+          }, () => client);
+        } finally {
+          semantics.dispose();
+        }
       },
     );
 
     testWidgets(
       'returns the button cleanly to its interactive state when unfollow fails',
       (tester) async {
-        ApiService.mockMode = false;
-        final unfollowCompleter = Completer<http.Response>();
+        final semantics = tester.ensureSemantics();
+        try {
+          ApiService.mockMode = false;
+          final unfollowCompleter = Completer<http.Response>();
 
-        final client = MockClient((request) async {
-          if (request.method == 'GET' &&
-              request.url.path == '/users/1/followers') {
+          final client = MockClient((request) async {
+            if (request.method == 'GET' &&
+                request.url.path == '/users/1/followers') {
+              return http.Response(
+                json.encode({'data': []}),
+                200,
+                headers: jsonHeaders,
+              );
+            }
+            if (request.method == 'GET' &&
+                request.url.path == '/users/1/following') {
+              return http.Response(
+                json.encode({
+                  'data': [userJson(4, 'Sarah.L')],
+                }),
+                200,
+                headers: jsonHeaders,
+              );
+            }
+            if (request.method == 'DELETE' &&
+                request.url.path == '/users/4/follow') {
+              return unfollowCompleter.future;
+            }
             return http.Response(
               json.encode({'data': []}),
               200,
               headers: jsonHeaders,
             );
-          }
-          if (request.method == 'GET' &&
-              request.url.path == '/users/1/following') {
-            return http.Response(
-              json.encode({
-                'data': [userJson(4, 'Sarah.L')],
-              }),
-              200,
-              headers: jsonHeaders,
+          });
+
+          await http.runWithClient(() async {
+            await tester.pumpWidget(
+              MaterialApp(
+                home: const SocialIndexScreen(),
+                onGenerateRoute: AppRoutes.generateRoute,
+              ),
             );
-          }
-          if (request.method == 'DELETE' &&
-              request.url.path == '/users/4/follow') {
-            return unfollowCompleter.future;
-          }
-          return http.Response(
-            json.encode({'data': []}),
-            200,
-            headers: jsonHeaders,
-          );
-        });
+            await tester.pumpAndSettle();
 
-        await http.runWithClient(() async {
-          await tester.pumpWidget(
-            MaterialApp(
-              home: const SocialIndexScreen(),
-              onGenerateRoute: AppRoutes.generateRoute,
-            ),
-          );
-          await tester.pumpAndSettle();
+            await tester.tap(find.text('Following'));
+            await tester.pumpAndSettle();
 
-          await tester.tap(find.text('Following'));
-          await tester.pumpAndSettle();
+            await tester.tap(buttonFor('Sarah.L'));
+            await tester.pump();
 
-          await tester.tap(buttonFor('Sarah.L'));
-          await tester.pump();
+            final route = ModalRoute.of(
+              tester.element(find.byType(SocialIndexScreen)),
+            )!;
+            expect(route.isCurrent, isTrue);
+            expect(spinnerFor('Sarah.L'), findsOneWidget);
+            expect(
+              find.bySemanticsLabel('Unfollowing Sarah.L'),
+              findsOneWidget,
+            );
+            expect(
+              tester.widget<ElevatedButton>(buttonFor('Sarah.L')).onPressed,
+              isNull,
+            );
 
-          final route = ModalRoute.of(
-            tester.element(find.byType(SocialIndexScreen)),
-          )!;
-          expect(route.isCurrent, isTrue);
-          expect(spinnerFor('Sarah.L'), findsOneWidget);
-          expect(
-            tester.widget<ElevatedButton>(buttonFor('Sarah.L')).onPressed,
-            isNull,
-          );
+            unfollowCompleter.complete(
+              http.Response(
+                json.encode({'detail': 'failed'}),
+                400,
+                headers: jsonHeaders,
+              ),
+            );
+            await tester.pumpAndSettle();
 
-          unfollowCompleter.complete(
-            http.Response(
-              json.encode({'detail': 'failed'}),
-              400,
-              headers: jsonHeaders,
-            ),
-          );
-          await tester.pumpAndSettle();
-
-          expect(spinnerFor('Sarah.L'), findsNothing);
-          expect(
-            find.descendant(
-              of: buttonFor('Sarah.L'),
-              matching: find.text('Unfollow'),
-            ),
-            findsOneWidget,
-          );
-          expect(
-            tester.widget<ElevatedButton>(buttonFor('Sarah.L')).onPressed,
-            isNotNull,
-          );
-          expect(
-            find.text('Could not unfollow Sarah.L. Please try again.'),
-            findsOneWidget,
-          );
-        }, () => client);
+            expect(spinnerFor('Sarah.L'), findsNothing);
+            expect(
+              find.descendant(
+                of: buttonFor('Sarah.L'),
+                matching: find.text('Unfollow'),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              tester.widget<ElevatedButton>(buttonFor('Sarah.L')).onPressed,
+              isNotNull,
+            );
+            expect(
+              find.text('Could not unfollow Sarah.L. Please try again.'),
+              findsOneWidget,
+            );
+          }, () => client);
+        } finally {
+          semantics.dispose();
+        }
       },
     );
 
@@ -523,6 +541,149 @@ void main() {
         }, () => client);
 
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'ignores stale social refresh and keeps pending rows visible during '
+      'overlapping follows',
+      (tester) async {
+        ApiService.mockMode = false;
+        final followCamille = Completer<http.Response>();
+        final followLucas = Completer<http.Response>();
+        final staleRefreshCompleter = Completer<http.Response>();
+        var followingCalls = 0;
+
+        final followers = [userJson(2, 'Camille.B'), userJson(3, 'Lucas.M')];
+
+        final client = MockClient((request) async {
+          if (request.method == 'GET' &&
+              request.url.path == '/users/1/followers') {
+            return http.Response(
+              json.encode({'data': followers}),
+              200,
+              headers: jsonHeaders,
+            );
+          }
+          if (request.method == 'GET' &&
+              request.url.path == '/users/1/following') {
+            followingCalls++;
+            if (followingCalls == 1) {
+              return http.Response(
+                json.encode({'data': <Map<String, dynamic>>[]}),
+                200,
+                headers: jsonHeaders,
+              );
+            }
+            if (followingCalls == 2) {
+              return staleRefreshCompleter.future;
+            }
+            return http.Response(
+              json.encode({
+                'data': [userJson(2, 'Camille.B'), userJson(3, 'Lucas.M')],
+              }),
+              200,
+              headers: jsonHeaders,
+            );
+          }
+          if (request.method == 'POST' &&
+              request.url.path == '/users/2/follow') {
+            return followCamille.future;
+          }
+          if (request.method == 'POST' &&
+              request.url.path == '/users/3/follow') {
+            return followLucas.future;
+          }
+          return http.Response(
+            json.encode({'data': []}),
+            200,
+            headers: jsonHeaders,
+          );
+        });
+
+        await http.runWithClient(() async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: const SocialIndexScreen(),
+              onGenerateRoute: AppRoutes.generateRoute,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.text('Followers'));
+          await tester.pumpAndSettle();
+
+          await tester.tap(buttonFor('Camille.B'));
+          await tester.pump();
+          await tester.tap(buttonFor('Lucas.M'));
+          await tester.pump();
+
+          expect(spinnerFor('Camille.B'), findsOneWidget);
+          expect(spinnerFor('Lucas.M'), findsOneWidget);
+
+          followCamille.complete(
+            http.Response(
+              json.encode({'message': 'Followed user'}),
+              201,
+              headers: jsonHeaders,
+            ),
+          );
+          await tester.pump();
+          await tester.pump();
+
+          // Post-follow refresh does not replace the list with a full-tab
+          // loading spinner while Lucas.M's follow is still in flight.
+          expect(spinnerFor('Lucas.M'), findsOneWidget);
+          expect(spinnerFor('Camille.B'), findsOneWidget);
+
+          followLucas.complete(
+            http.Response(
+              json.encode({'message': 'Followed user'}),
+              201,
+              headers: jsonHeaders,
+            ),
+          );
+          await tester.pump();
+          await tester.pump();
+
+          expect(spinnerFor('Lucas.M'), findsNothing);
+          expect(
+            find.descendant(
+              of: buttonFor('Lucas.M'),
+              matching: find.text('Unfollow'),
+            ),
+            findsOneWidget,
+          );
+
+          // The older refresh resolves late with stale data missing Lucas.M.
+          staleRefreshCompleter.complete(
+            http.Response(
+              json.encode({
+                'data': [userJson(2, 'Camille.B')],
+              }),
+              200,
+              headers: jsonHeaders,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(spinnerFor('Camille.B'), findsNothing);
+          expect(spinnerFor('Lucas.M'), findsNothing);
+          expect(
+            find.descendant(
+              of: buttonFor('Camille.B'),
+              matching: find.text('Unfollow'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: buttonFor('Lucas.M'),
+              matching: find.text('Unfollow'),
+            ),
+            findsOneWidget,
+          );
+        }, () => client);
       },
     );
   });
