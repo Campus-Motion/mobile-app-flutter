@@ -251,6 +251,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(activitiesGetCount, 1);
+        expect(find.byType(WeeklySummaryCard), findsOneWidget);
+        expect(find.text('Start activity'), findsOneWidget);
         expect(find.byType(ActivityCard), findsNWidgets(1));
         expect(find.text('Morning Lake Jog'), findsOneWidget);
         expect(find.text('Morges Bike Ride'), findsNothing);
@@ -487,11 +489,34 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.byType(WeeklySummaryCard), findsNothing);
+        expect(find.text('Start activity'), findsNothing);
         final cardFinder = find.byType(ActivityCard);
         expect(cardFinder, findsOneWidget);
         expect(find.text('Morges Bike Ride'), findsOneWidget);
         expect(tester.getTopLeft(cardFinder).dy, lessThan(380));
         expect(tester.getSize(find.byType(ListView)).height, greaterThan(0));
+
+        // Simulate Android Back dismissing the keyboard without manually unfocusing.
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(WeeklySummaryCard), findsOneWidget);
+        expect(find.text('Start activity'), findsOneWidget);
+
+        // Refocusing on 320x640 compacts again; tapping Clear restores controls.
+        await tester.tap(searchField);
+        await tester.pumpAndSettle();
+        expect(find.byType(WeeklySummaryCard), findsNothing);
+
+        await tester.tap(
+          find.byKey(const ValueKey<String>('activity_search_clear_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(WeeklySummaryCard), findsOneWidget);
+        expect(find.text('Start activity'), findsOneWidget);
       },
     );
   });

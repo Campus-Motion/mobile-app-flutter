@@ -129,6 +129,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   bool _isSearchFocused = false;
+  double _previousViewInsetBottom = 0;
   String _searchQuery = '';
   ActivitySortOption _sortOption = ActivitySortOption.newest;
   List<Event> _enrolledEvents = [];
@@ -158,6 +159,19 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
         _isSearchFocused = _searchFocusNode.hasFocus;
       });
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    if (_previousViewInsetBottom > 0 &&
+        bottomInset == 0 &&
+        _searchFocusNode.hasFocus) {
+      _isSearchFocused = false;
+      _searchFocusNode.unfocus();
+    }
+    _previousViewInsetBottom = bottomInset;
   }
 
   @override
@@ -1328,11 +1342,12 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
   // TAB 1: MY PERSONAL ACTIVITIES FEED
   // ==========================================
   Widget _buildActivitiesTab() {
-    final compactForSearch =
-        _isSearchFocused || MediaQuery.viewInsetsOf(context).bottom > 0;
-
     return LayoutBuilder(
       builder: (context, constraints) {
+        final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+        final compactForSearch =
+            isKeyboardOpen || (_isSearchFocused && constraints.maxHeight < 460);
+
         return Column(
           children: [
             ConstrainedBox(
@@ -1375,6 +1390,8 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                             ),
                             controller: _searchController,
                             focusNode: _searchFocusNode,
+                            onTapOutside: (_) => _searchFocusNode.unfocus(),
+                            onSubmitted: (_) => _searchFocusNode.unfocus(),
                             onChanged: (value) {
                               setState(() {
                                 _searchQuery = value;
@@ -1413,8 +1430,10 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
                                       ),
                                       onPressed: () {
                                         _searchController.clear();
+                                        _searchFocusNode.unfocus();
                                         setState(() {
                                           _searchQuery = '';
+                                          _isSearchFocused = false;
                                         });
                                       },
                                     )
