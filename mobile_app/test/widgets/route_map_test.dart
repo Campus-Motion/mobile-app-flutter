@@ -22,6 +22,16 @@ class _FailingTileProvider extends TileProvider {
   }
 }
 
+class _DisposeTrackingTileProvider extends FakeTileProvider {
+  int disposeCount = 0;
+
+  @override
+  void dispose() {
+    disposeCount++;
+    super.dispose();
+  }
+}
+
 void main() {
   group('RouteMap widget tests', () {
     testWidgets('shows EmptyState when waypoints are empty', (tester) async {
@@ -299,6 +309,105 @@ void main() {
           find.text('Detailed map covers Switzerland and the Alps'),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'keeps coverage notice visible instead of network error when tiles fail outside coverage',
+      (tester) async {
+        final parisWaypoints = [
+          Waypoint(
+            id: 1,
+            sequenceOrder: 0,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 0),
+            latitude: 48.8566,
+            longitude: 2.3522,
+          ),
+        ];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: RouteMap(
+                waypoints: parisWaypoints,
+                tileProvider: _FailingTileProvider(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Detailed map covers Switzerland and the Alps'),
+          findsOneWidget,
+        );
+        expect(find.text('Map tiles could not be loaded'), findsNothing);
+
+        // Same behaviour in fullscreen dialog.
+        await tester.tap(find.byIcon(Icons.fullscreen));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Detailed map covers Switzerland and the Alps'),
+          findsNWidgets(2),
+        );
+        expect(find.text('Map tiles could not be loaded'), findsNothing);
+
+        await tester.tap(find.byIcon(Icons.fullscreen_exit));
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'preserves external TileProvider without disposing it when only tilesBaseUrl changes',
+      (tester) async {
+        final waypoints = [
+          Waypoint(
+            id: 1,
+            sequenceOrder: 0,
+            recordedAt: DateTime.utc(2026, 11, 17, 8, 0),
+            latitude: 46.52,
+            longitude: 6.57,
+          ),
+        ];
+        final externalProvider = _DisposeTrackingTileProvider();
+        var baseUrl = 'https://tiles.campusmotion.ch';
+        late StateSetter setHostState;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  setHostState = setState;
+                  return RouteMap(
+                    waypoints: waypoints,
+                    tileProvider: externalProvider,
+                    tilesBaseUrl: baseUrl,
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.widget<TileLayer>(find.byType(TileLayer)).urlTemplate,
+          'https://tiles.campusmotion.ch/styles/dark/{z}/{x}/{y}.png',
+        );
+        expect(externalProvider.disposeCount, 0);
+
+        setHostState(() {
+          baseUrl = 'https://tiles.staging.campusmotion.ch';
+        });
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.widget<TileLayer>(find.byType(TileLayer)).urlTemplate,
+          'https://tiles.staging.campusmotion.ch/styles/dark/{z}/{x}/{y}.png',
+        );
+        expect(externalProvider.disposeCount, 0);
       },
     );
 

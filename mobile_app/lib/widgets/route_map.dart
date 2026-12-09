@@ -1420,7 +1420,7 @@ class _RouteMapState extends State<RouteMap> {
       ),
       children: [
         _MapTileLayer(
-          key: ValueKey('${style.name}:$urlTemplate'),
+          key: ValueKey(style),
           style: style,
           urlTemplate: urlTemplate,
           externalTileProvider: externalTileProvider,
@@ -1774,7 +1774,8 @@ class _RouteMapState extends State<RouteMap> {
       ),
     );
 
-    if (!tileLoadFailed && !isOutsideCoverage) {
+    final showTileError = tileLoadFailed && !isOutsideCoverage;
+    if (!showTileError && !isOutsideCoverage) {
       return attributionButton;
     }
 
@@ -1782,17 +1783,17 @@ class _RouteMapState extends State<RouteMap> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        if (tileLoadFailed)
-          _buildStatusPill(
-            icon: Icons.cloud_off_outlined,
-            message: 'Map tiles could not be loaded',
-            tooltip: 'Check your internet connection and try again.',
-          )
-        else
+        if (isOutsideCoverage)
           _buildStatusPill(
             icon: Icons.public_off_outlined,
             message: style.outOfCoverageMessage,
             tooltip: style.outOfCoverageTooltip,
+          ),
+        if (showTileError)
+          _buildStatusPill(
+            icon: Icons.cloud_off_outlined,
+            message: 'Map tiles could not be loaded',
+            tooltip: 'Check your internet connection and try again.',
           ),
         const SizedBox(height: 4),
         attributionButton,
