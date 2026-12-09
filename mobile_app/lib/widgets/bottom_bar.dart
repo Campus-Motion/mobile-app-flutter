@@ -9,7 +9,11 @@ class CampusMotionBottomBar extends StatelessWidget {
 
   void _handleTap(BuildContext context, int index) {
     if (index == currentIndex) return;
-    Navigator.pushReplacementNamed(context, AppRoutes.tabRoute(index));
+    Navigator.pushReplacementNamed(
+      context,
+      AppRoutes.tabRoute(index),
+      arguments: currentIndex,
+    );
   }
 
   @override
