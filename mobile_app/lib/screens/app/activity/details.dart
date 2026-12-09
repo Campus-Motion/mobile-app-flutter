@@ -440,7 +440,7 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
                         height: 50,
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
+                            backgroundColor: AppColors.primaryDark,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -649,7 +649,7 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
     final color = ActivityCard.getActivityColor(activity.type);
     final dateFormatted = DateFormat(
       'EEEE, MMM d, yyyy • HH:mm',
-    ).format(activity.createdAt);
+    ).format(activity.effectiveDate);
     final distanceStr = ActivityCard.getActivityDistanceString(activity);
     String durationValue = '--';
     String? durationUnit;

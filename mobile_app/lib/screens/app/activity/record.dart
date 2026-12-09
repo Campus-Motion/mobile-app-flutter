@@ -5,8 +5,13 @@ import 'package:mobile_app/constants/activity_types.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/loop_route.dart';
+import 'package:mobile_app/models/planned_route.dart';
+import 'package:mobile_app/models/workout_draft.dart';
+import 'package:mobile_app/services/activity_draft_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
+import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/loop_route_service.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/widgets/activity_card.dart';
@@ -14,6 +19,8 @@ import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/loop_route_card.dart';
 import 'package:mobile_app/widgets/master_container.dart';
+import 'package:mobile_app/widgets/planned_route_options.dart';
+import 'package:mobile_app/widgets/route_map.dart';
 import 'package:mobile_app/widgets/section_header.dart';
 import 'package:mobile_app/widgets/sport_type_selector.dart';
 import 'package:mobile_app/widgets/stat_item.dart';
@@ -21,18 +28,20 @@ import 'package:mobile_app/widgets/workout_control_bar.dart';
 import 'package:mobile_app/widgets/workout_metrics_panel.dart';
 
 /// Live workout recording screen with sport selection, optional target-distance
-/// loop preview, periodic timer, pause/resume controls, post-workout summary,
+/// route suggestions, periodic timer, pause/resume controls, post-workout summary,
 /// and exit confirmation while active.
 class ActivityRecordScreen extends StatefulWidget {
   final ActivityService? activityService;
   final UserService? userService;
   final LoopRouteService? loopRouteService;
+  final ActivityDraftService? draftService;
 
   const ActivityRecordScreen({
     super.key,
     this.activityService,
     this.userService,
     this.loopRouteService,
+    this.draftService,
   });
 
   @override
@@ -45,22 +54,31 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   late final UserService _userService = widget.userService ?? UserService();
   late final LoopRouteService _loopRouteService =
       widget.loopRouteService ?? LoopRouteService();
+  late final ActivityDraftService _draftService =
+      widget.draftService ?? ActivityDraftService();
   final AuthService _authService = AuthService();
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
 
+  WorkoutDraft? _savedDraft;
   String _selectedSport = ActivityType.values.first.key;
   WorkoutStatus _status = WorkoutStatus.idle;
   Duration _elapsed = Duration.zero;
   double _distanceKm = 0.0;
   Timer? _timer;
+  Timer? _summarySaveDebounce;
 
   bool _isLoopMode = false;
   double _targetDistanceKm = LoopRoute.defaultDistanceKm;
   bool _hasEditedTargetDistance = false;
-  LoopRoute? _generatedLoop;
-  bool _isGeneratingLoop = false;
-  String? _loopErrorMessage;
+
+  String _routeDifficulty = 'moderate';
+  List<PlannedRoute> _plannedRoutes = const [];
+  PlannedRoute? _selectedRoute;
+  bool _isPlanningRoutes = false;
+  int _routeRequestId = 0;
+  bool _hasPlannedRoutes = false;
+  String? _routeErrorMessage;
 
   bool _isSummarizing = false;
   bool _isPublic = false;
@@ -73,14 +91,87 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     return (_elapsed.inSeconds / 60.0) / _distanceKm;
   }
 
-  double? get _activeLoopTargetKm => _isLoopMode
-      ? (_generatedLoop?.estimatedDistanceKm ?? _targetDistanceKm)
-      : null;
+  bool get _isOverPlannerLimit =>
+      _targetDistanceKm > PlannedRoute.maxDistanceKm;
+
+  /// Only running and walking offer route selection for now. Every other
+  /// sport starts as a free workout.
+  bool get _supportsRouteSuggestions =>
+      _selectedSport == 'run' || _selectedSport == 'walk';
+
+  /// Route selection needs a picked route before the workout can start.
+  bool get _needsRoute => _isLoopMode && _selectedRoute == null;
+
+  double? get _activeLoopTargetKm =>
+      _isLoopMode ? _selectedRoute?.lengthKm : null;
+
+  bool get _hasActiveWorkout => _status != WorkoutStatus.idle || _isSummarizing;
+  bool get _hasValidSession => ApiService().isAuthenticated;
 
   @override
   void initState() {
     super.initState();
+    _titleController.addListener(_scheduleSummaryDraftSave);
+    _notesController.addListener(_scheduleSummaryDraftSave);
     _loadPreferredDistance();
+    _loadSavedDraft();
+  }
+
+  void _scheduleSummaryDraftSave() {
+    if (!_isSummarizing || _isSaving || !_hasValidSession) return;
+    _summarySaveDebounce?.cancel();
+    _summarySaveDebounce = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted || !_isSummarizing || _isSaving || !_hasValidSession) return;
+      unawaited(_persistDraft());
+    });
+  }
+
+  Future<void> _loadSavedDraft() async {
+    final userId = _authService.currentUser?.id;
+    final draft = await _draftService.loadDraft(userId: userId);
+    if (!mounted || draft == null || _hasActiveWorkout) return;
+    setState(() {
+      _savedDraft = draft;
+    });
+  }
+
+  Future<bool> _persistDraft() {
+    if (!_hasValidSession || _isSaving) return Future<bool>.value(false);
+    return _draftService.saveDraft(
+      WorkoutDraft(
+        userId: _authService.currentUser?.id,
+        sportType: _selectedSport,
+        elapsedSeconds: _elapsed.inSeconds,
+        distanceKm: _distanceKm,
+        isSummarizing: _isSummarizing,
+        title: _titleController.text,
+        notes: _notesController.text,
+        isPublic: _isPublic,
+        savedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  void _restoreDraft(WorkoutDraft draft) {
+    setState(() {
+      _selectedSport = ActivityType.normalizeKey(draft.sportType);
+      _elapsed = draft.elapsed;
+      _distanceKm = draft.distanceKm;
+      _isSummarizing = draft.isSummarizing;
+      _status = WorkoutStatus.paused;
+      _isPublic = draft.isPublic;
+      _titleController.text = draft.title;
+      _notesController.text = draft.notes;
+      _savedDraft = null;
+    });
+  }
+
+  Future<void> _dismissSavedDraft() async {
+    await _draftService.clearDraft();
+    if (!mounted) return;
+    setState(() {
+      _savedDraft = null;
+    });
   }
 
   Future<void> _loadPreferredDistance() async {
@@ -99,8 +190,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     setState(() {
       _isLoopMode = enabled;
       if (!enabled) {
-        _generatedLoop = null;
-        _loopErrorMessage = null;
+        _resetPlannedRoutes();
       }
     });
   }
@@ -110,34 +200,46 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     setState(() {
       _hasEditedTargetDistance = true;
       _targetDistanceKm = LoopRoute.clampDistanceKm(rounded);
-      _generatedLoop = null;
-      _loopErrorMessage = null;
+      _resetPlannedRoutes();
     });
   }
 
-  Future<void> _generateLoop() async {
-    if (_isGeneratingLoop) return;
+  void _resetPlannedRoutes() {
+    // Drop any search still running: its answer must not come back later.
+    _routeRequestId++;
+    _isPlanningRoutes = false;
+    _plannedRoutes = const [];
+    _selectedRoute = null;
+    _hasPlannedRoutes = false;
+    _routeErrorMessage = null;
+  }
+
+  Future<void> _findRoutes() async {
+    if (_isPlanningRoutes || _isOverPlannerLimit) return;
+    late final int requestId;
     setState(() {
-      _isGeneratingLoop = true;
-      _loopErrorMessage = null;
+      _hasEditedTargetDistance = true;
+      _resetPlannedRoutes();
+      _isPlanningRoutes = true;
+      requestId = _routeRequestId;
     });
     try {
-      final route = await _loopRouteService.generateLoop(
-        targetDistanceKm: _targetDistanceKm,
-        sportType: _selectedSport,
+      final routes = await _loopRouteService.planRoutes(
+        distanceKm: _targetDistanceKm,
+        difficulty: _routeDifficulty,
       );
-      if (!mounted) return;
+      if (!mounted || requestId != _routeRequestId) return;
       setState(() {
-        _generatedLoop = route;
-        _isGeneratingLoop = false;
+        _plannedRoutes = routes;
+        _hasPlannedRoutes = true;
+        _isPlanningRoutes = false;
       });
     } catch (e) {
-      debugPrint('[ActivityRecordScreen] Failed to generate loop: $e');
-      if (!mounted) return;
+      debugPrint('[ActivityRecordScreen] Failed to find routes: $e');
+      if (!mounted || requestId != _routeRequestId) return;
       setState(() {
-        _isGeneratingLoop = false;
-        _loopErrorMessage =
-            'Could not generate loop preview. Please try again.';
+        _isPlanningRoutes = false;
+        _routeErrorMessage = 'Could not find routes. Please try again.';
       });
     }
   }
@@ -145,6 +247,12 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _summarySaveDebounce?.cancel();
+    _titleController.removeListener(_scheduleSummaryDraftSave);
+    _notesController.removeListener(_scheduleSummaryDraftSave);
+    if (_hasActiveWorkout && _hasValidSession) {
+      unawaited(_persistDraft());
+    }
     _titleController.dispose();
     _notesController.dispose();
     super.dispose();
@@ -161,6 +269,9 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
         _distanceKm +=
             ActivityCard.getActivitySpeedKmh(_selectedSport) / 3600.0;
       });
+      if (_elapsed.inSeconds % 5 == 0) {
+        unawaited(_persistDraft());
+      }
     });
   }
 
@@ -172,7 +283,9 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       _isSummarizing = false;
       _isPublic = false;
       _isSaving = false;
+      _savedDraft = null;
     });
+    unawaited(_persistDraft());
     _startTimer();
   }
 
@@ -182,6 +295,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     setState(() {
       _status = WorkoutStatus.paused;
     });
+    unawaited(_persistDraft());
   }
 
   void _resumeWorkout() {
@@ -191,9 +305,8 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     _startTimer();
   }
 
-  void _discardWorkout() {
-    _timer?.cancel();
-    _timer = null;
+  void _resetWorkoutState() {
+    _summarySaveDebounce?.cancel();
     setState(() {
       _status = WorkoutStatus.idle;
       _elapsed = Duration.zero;
@@ -201,7 +314,15 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       _isSummarizing = false;
       _isPublic = false;
       _isSaving = false;
+      _savedDraft = null;
     });
+  }
+
+  void _discardWorkout() {
+    _timer?.cancel();
+    _timer = null;
+    unawaited(_draftService.clearDraft());
+    _resetWorkoutState();
   }
 
   void _finishWorkout() {
@@ -217,6 +338,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       );
       _notesController.clear();
     });
+    unawaited(_persistDraft());
   }
 
   Future<void> _saveWorkout() async {
@@ -231,40 +353,101 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
         ? 1.0
         : _elapsed.inSeconds / 60.0;
 
+    _summarySaveDebounce?.cancel();
     setState(() {
       _isSaving = true;
     });
 
+    final activity = Activity(
+      id: 0,
+      title: title,
+      type: _selectedSport,
+      userId: _authService.currentUser?.id ?? 0,
+      isPublic: _isPublic,
+      createdAt: DateTime.now(),
+      duration: durationMinutes,
+      distanceKm: _distanceKm,
+      body: trimmedNotes.isEmpty ? null : trimmedNotes,
+    );
+
+    final startGeneration = _draftService.sessionGeneration;
+
     try {
-      await _activityService.createActivity(
-        Activity(
-          id: 0,
-          title: title,
-          type: _selectedSport,
-          userId: _authService.currentUser?.id ?? 0,
-          isPublic: _isPublic,
-          createdAt: DateTime.now(),
-          duration: durationMinutes,
-          distanceKm: _distanceKm,
-          body: trimmedNotes.isEmpty ? null : trimmedNotes,
-        ),
-      );
+      await _activityService.createActivity(activity);
+      await _draftService.clearDraft();
       if (!mounted) return;
-      setState(() {
-        _isSaving = false;
-        _isSummarizing = false;
-        _status = WorkoutStatus.idle;
-        _elapsed = Duration.zero;
-        _distanceKm = 0.0;
-      });
+      _resetWorkoutState();
       if (Navigator.canPop(context)) {
         Navigator.of(context).pop(true);
       }
-    } catch (_) {
+    } catch (e) {
+      if (e is TimeoutException) {
+        if (!mounted) return;
+        setState(() {
+          _isSaving = false;
+        });
+        if (_draftService.sessionGeneration == startGeneration) {
+          unawaited(_persistDraft());
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'The request timed out. Check your activities before retrying.',
+            ),
+          ),
+        );
+        return;
+      }
+      if (isNetworkError(e)) {
+        if (!_hasValidSession ||
+            _draftService.sessionGeneration != startGeneration) {
+          if (!mounted) return;
+          setState(() {
+            _isSaving = false;
+          });
+          return;
+        }
+        final savedDurably = await _draftService.moveDraftToPendingQueue(
+          activity,
+        );
+        if (!savedDurably) {
+          if (!mounted) return;
+          setState(() {
+            _isSaving = false;
+          });
+          if (_draftService.sessionGeneration == startGeneration) {
+            unawaited(_persistDraft());
+          }
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Could not save activity locally. Please try again.',
+              ),
+            ),
+          );
+          return;
+        }
+        if (!mounted) return;
+        _resetWorkoutState();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Offline: activity saved locally and will sync when you reconnect.',
+            ),
+          ),
+        );
+        if (Navigator.canPop(context)) {
+          Navigator.of(context).pop(true);
+        }
+        return;
+      }
       if (!mounted) return;
       setState(() {
         _isSaving = false;
       });
+      if (_draftService.sessionGeneration == startGeneration) {
+        unawaited(_persistDraft());
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Could not save activity. Please try again.'),
@@ -439,6 +622,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
                       setState(() {
                         _isPublic = val;
                       });
+                      unawaited(_persistDraft());
                     },
             ),
           ),
@@ -461,8 +645,71 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     );
   }
 
+  Widget _buildDraftBanner(WorkoutDraft draft) {
+    final sportLabel = ActivityType.fromKey(draft.sportType).label;
+    final formattedDuration = WorkoutMetricsPanel.formatDuration(draft.elapsed);
+
+    return AppCard(
+      key: const ValueKey<String>('workout_draft_banner'),
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.restore, color: AppColors.warning, size: 20),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Unfinished workout found',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '$sportLabel - $formattedDuration saved on this device.',
+            style: const TextStyle(
+              fontSize: 14,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  text: 'Resume',
+                  onPressed: () => _restoreDraft(draft),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: AppButton(
+                  text: 'Discard',
+                  variant: AppButtonVariant.outline,
+                  onPressed: _dismissSavedDraft,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final workoutRoute = _status != WorkoutStatus.idle && _isLoopMode
+        ? _selectedRoute
+        : null;
+
     return PopScope(
       canPop: _status == WorkoutStatus.idle && !_isSummarizing,
       onPopInvokedWithResult: (didPop, _) {
@@ -491,6 +738,8 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
           if (_isSummarizing)
             _buildSummaryView()
           else ...[
+            if (_savedDraft != null && !_hasActiveWorkout)
+              _buildDraftBanner(_savedDraft!),
             const Text(
               'Choose sport',
               style: TextStyle(
@@ -506,25 +755,56 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
               onSelected: (type) {
                 setState(() {
                   _selectedSport = type;
-                  if (_generatedLoop != null &&
-                      _generatedLoop!.sportType != type) {
-                    _generatedLoop = null;
-                    _loopErrorMessage = null;
+                  if (!_supportsRouteSuggestions) {
+                    _isLoopMode = false;
+                    _resetPlannedRoutes();
                   }
                 });
               },
             ),
-            if (_status == WorkoutStatus.idle) ...[
+            if (_status == WorkoutStatus.idle && _supportsRouteSuggestions) ...[
               const SizedBox(height: 12),
               LoopRouteCard(
                 isLoopMode: _isLoopMode,
                 targetDistanceKm: _targetDistanceKm,
-                generatedLoop: _generatedLoop,
-                isGenerating: _isGeneratingLoop,
-                errorMessage: _loopErrorMessage,
+                isBusy: _isPlanningRoutes,
                 onModeChanged: _handleLoopModeChanged,
                 onDistanceChanged: _handleTargetDistanceChanged,
-                onGenerateLoop: _generateLoop,
+                child: PlannedRouteOptions(
+                  difficulty: _routeDifficulty,
+                  routes: _plannedRoutes,
+                  selectedRoute: _selectedRoute,
+                  isLoading: _isPlanningRoutes,
+                  hasSearched: _hasPlannedRoutes,
+                  errorMessage: _routeErrorMessage,
+                  onDifficultyChanged: (level) => setState(() {
+                    _routeDifficulty = level;
+                    _resetPlannedRoutes();
+                  }),
+                  onFindRoutes: _isOverPlannerLimit ? null : _findRoutes,
+                  onSelect: (route) => setState(() => _selectedRoute = route),
+                  onClearSelection: () => setState(() => _selectedRoute = null),
+                ),
+              ),
+              if (_needsRoute) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Pick a route to start, or switch to Free mode.',
+                  key: ValueKey<String>('route_required_hint'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ],
+            if (workoutRoute != null) ...[
+              const SizedBox(height: 12),
+              RouteMap(
+                key: ValueKey<String>('workout_route_map_${workoutRoute.id}'),
+                plannedPath: workoutRoute.latLngPath,
+                height: 180,
+                interactive: false,
               ),
             ],
             const SizedBox(height: 12),
@@ -541,7 +821,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
             const SizedBox(height: 8),
             WorkoutControlBar(
               status: _status,
-              onStart: _startWorkout,
+              onStart: _needsRoute ? null : _startWorkout,
               onPause: _pauseWorkout,
               onResume: _resumeWorkout,
               onFinish: _finishWorkout,

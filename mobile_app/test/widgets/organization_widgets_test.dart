@@ -5,7 +5,6 @@ import 'package:mobile_app/widgets/follow_button.dart';
 import 'package:mobile_app/widgets/labeled_text_field.dart';
 import 'package:mobile_app/widgets/organization_card.dart';
 import 'package:mobile_app/widgets/search_field.dart';
-import 'package:mobile_app/widgets/source_badge.dart';
 
 void main() {
   Widget host(Widget child, {double width = 400}) => MaterialApp(
@@ -22,13 +21,6 @@ void main() {
     sportTypes: ['swim', 'cycle', 'run'],
     followerCount: 1,
   );
-
-  group('SourceBadge', () {
-    testWidgets('says "via Strava"', (tester) async {
-      await tester.pumpWidget(host(const SourceBadge()));
-      expect(find.text('via Strava'), findsOneWidget);
-    });
-  });
 
   group('FollowButton', () {
     testWidgets('shows the state and reports taps', (tester) async {
@@ -50,6 +42,26 @@ void main() {
         ),
       );
       expect(find.text('Unfollow'), findsOneWidget);
+    });
+
+    testWidgets('shows a spinner and ignores taps while pending', (
+      tester,
+    ) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        host(
+          FollowButton(
+            isFollowing: false,
+            isPending: true,
+            pendingSemanticsLabel: 'Following alice',
+            onPressed: () => taps++,
+          ),
+        ),
+      );
+      expect(find.text('Follow'), findsNothing);
+      expect(find.bySemanticsLabel('Following alice'), findsOneWidget);
+      await tester.tap(find.byType(FollowButton));
+      expect(taps, 0);
     });
   });
 

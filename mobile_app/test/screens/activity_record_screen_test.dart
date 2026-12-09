@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/health.dart';
+import 'package:mobile_app/models/planned_route.dart';
 import 'package:mobile_app/models/user.dart';
 import 'package:mobile_app/models/user_preferences.dart';
 import 'package:mobile_app/screens/app/activity/index.dart';
@@ -801,7 +802,7 @@ void main() {
     });
 
     testWidgets(
-      'toggles Distance loop initialized from UserPreferences, generates preview and tracks loop progress while recording',
+      'toggles route selection initialized from UserPreferences and needs a route to start',
       (tester) async {
         await tester.pumpWidget(
           const MaterialApp(home: ActivityRecordScreen()),
@@ -812,44 +813,24 @@ void main() {
         expect(find.text('Loop progress'), findsNothing);
 
         await tester.tap(
-          find.byKey(const ValueKey<String>('mode_distance_loop')),
+          find.byKey(const ValueKey<String>('mode_route_selection')),
         );
         await tester.pumpAndSettle();
 
-        // MockDataService user preferences set max_distance_km to 15.0.
+        // MockDataService user preferences set max_distance_km to 15.0, which
+        // is above the route planner limit.
         expect(find.text('15.0 km'), findsOneWidget);
+        expect(find.text(PlannedRoute.distanceLimitMessage), findsOneWidget);
+        final findButton = find.widgetWithText(AppButton, 'Find routes');
+        expect(tester.widget<AppButton>(findButton).onPressed, isNull);
 
-        await tester.tap(find.widgetWithText(AppButton, 'Generate loop'));
-        await tester.pumpAndSettle();
-
-        // 15.0 km at default run speed (10 km/h) = 1h 30m.
-        expect(find.text('Loop summary'), findsOneWidget);
-        expect(find.text('15.0'), findsOneWidget);
-        expect(find.text('1h 30m'), findsOneWidget);
-
-        // Changing sport clears stale preview and recalculates on next generate.
-        await tester.tap(
-          find.byKey(const ValueKey<String>('sport_pill_cycle')),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('Loop summary'), findsNothing);
-
-        await tester.tap(find.widgetWithText(AppButton, 'Generate loop'));
-        await tester.pumpAndSettle();
-        // 15.0 km at cycle speed (20 km/h) = 45m.
-        expect(find.text('45m'), findsOneWidget);
-
+        // No route can be picked above the limit, so the workout cannot start.
         final startButton = find.widgetWithText(AppButton, 'Start activity');
-        await tester.ensureVisible(startButton);
-        await tester.tap(startButton);
-        await tester.pump();
-
-        expect(find.byType(LoopRouteCard), findsNothing);
-        expect(find.text('Loop progress'), findsOneWidget);
-        expect(find.text('0.00 / 15.0 km'), findsOneWidget);
-
-        await tester.pump(const Duration(seconds: 9));
-        expect(find.text('0.05 / 15.0 km'), findsOneWidget);
+        expect(tester.widget<AppButton>(startButton).onPressed, isNull);
+        expect(
+          find.text('Pick a route to start, or switch to Free mode.'),
+          findsOneWidget,
+        );
       },
     );
 
@@ -866,7 +847,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.tap(
-          find.byKey(const ValueKey<String>('mode_distance_loop')),
+          find.byKey(const ValueKey<String>('mode_route_selection')),
         );
         await tester.pumpAndSettle();
 

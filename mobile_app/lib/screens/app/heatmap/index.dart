@@ -36,6 +36,7 @@ class _HeatmapScreenState extends State<HeatmapScreen> {
   DisciplineSummary _summary = DisciplineSummary.empty;
   bool _isLoading = true;
   bool _hasError = false;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -44,6 +45,8 @@ class _HeatmapScreenState extends State<HeatmapScreen> {
   }
 
   Future<void> _loadDisciplineData() async {
+    final generation = ++_loadGeneration;
+    final discipline = _selectedDiscipline;
     setState(() {
       _isLoading = true;
       _hasError = false;
@@ -52,27 +55,22 @@ class _HeatmapScreenState extends State<HeatmapScreen> {
     try {
       final DisciplineSummary summary;
       if (widget.loadSummary != null) {
-        summary = await widget.loadSummary!(_selectedDiscipline);
+        summary = await widget.loadSummary!(discipline);
       } else if (widget.loadTracks != null) {
-        final tracks = await widget.loadTracks!(_selectedDiscipline);
-        summary = DisciplineSummary.fromTracks(
-          tracks,
-          sport: _selectedDiscipline,
-        );
+        final tracks = await widget.loadTracks!(discipline);
+        summary = DisciplineSummary.fromTracks(tracks, sport: discipline);
       } else {
-        summary = await _activityService.getDisciplineSummary(
-          _selectedDiscipline,
-        );
+        summary = await _activityService.getDisciplineSummary(discipline);
       }
 
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _summary = summary;
         _isLoading = false;
         _hasError = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _isLoading = false;
         _hasError = true;
@@ -163,7 +161,7 @@ class _HeatmapScreenState extends State<HeatmapScreen> {
             showElevation: showElevation,
             showCountOnly: isOther,
             accentColor: activeColor,
-            analyzedCount: isOther ? null : _summary.tracks.length,
+            analyzedCount: isOther ? null : _summary.analyzedCount,
             longestDistanceKm: _summary.longestDistanceKm,
             longestDurationMinutes: _summary.longestDurationMinutes,
             biggestAbsoluteElevationM: _summary.biggestAbsoluteElevationM,

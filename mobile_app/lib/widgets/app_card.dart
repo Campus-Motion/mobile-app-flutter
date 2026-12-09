@@ -25,11 +25,14 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget cardContent = Container(
+    final radius = BorderRadius.circular(borderRadius);
+    final paddedChild = Padding(padding: padding, child: child);
+
+    return Container(
       margin: margin,
       decoration: BoxDecoration(
         color: backgroundColor,
-        borderRadius: BorderRadius.circular(borderRadius),
+        borderRadius: radius,
         border: border,
         boxShadow: [
           BoxShadow(
@@ -40,19 +43,18 @@ class AppCard extends StatelessWidget {
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius),
-        child: Padding(padding: padding, child: child),
+        borderRadius: radius,
+        child: onTap != null
+            ? Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  borderRadius: radius,
+                  onTap: onTap,
+                  child: paddedChild,
+                ),
+              )
+            : paddedChild,
       ),
     );
-
-    if (onTap != null) {
-      return GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: cardContent,
-      );
-    }
-
-    return cardContent;
   }
 }

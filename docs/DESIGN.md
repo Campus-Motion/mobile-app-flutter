@@ -18,10 +18,10 @@ Every colour comes from `AppColors` (`mobile_app/lib/constants/colors.dart`). Wr
 
 | Group | Tokens | Use for |
 |---|---|---|
-| Brand | `primary` (#DE7356), `primaryLight`, `primaryDark` | Primary buttons, active tab, links, highlighted figures. `primaryLight` for tinted backgrounds, `primaryDark` for pressed states. |
+| Brand | `primary` (#DE7356), `primaryLight`, `primaryDark` (#B54A2E) | `primary` for brand accents, icons and illustrations; `primaryLight` for tinted backgrounds; `primaryDark` for primary buttons with white text, outline buttons, active tab labels and links (meets WCAG AA 4.5:1 on white and `primaryLight`). |
 | Surfaces | `background`, `cardBackground`, `surfaceLight`, `divider` | Screen background, cards, subtle panels and input fills, separators. |
-| Text | `textPrimary`, `textSecondary`, `textMuted` | Body and titles, supporting text, hints and timestamps. |
-| Status | `success`, `warning`, `error`, `info` | Feedback only: confirmations, warnings, errors, neutral notices. Never decoration. |
+| Text | `textPrimary`, `textSecondary`, `textMuted` (#757575) | Body and titles, supporting text, hints and timestamps (all reach at least 4.5:1 on white). |
+| Status | `success`, `warning`, `error` (#D32F2F), `info` | Feedback only: confirmations, warnings, errors (`error` reaches 4.5:1 with white text for danger buttons), neutral notices. Never decoration. |
 | Activities | `activityRun`, `activityWalk`, `activityCycle`, `activityHike`, `activitySwim`, `activityDefault` | Sport icons and accents. Canonical order, short labels (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`), icons and colours come from `ActivityType` (`lib/models/activity_type.dart` and `lib/constants/activity_types.dart`), or `ActivityCard.getActivityColor` / `getActivityIcon`, never a new switch. |
 | Shadow | `shadow` | The one card shadow (8% black). |
 
@@ -54,24 +54,30 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `MasterContainer` | `master_container.dart` | The root of every screen: 450 px column, safe area, scrolling, pull-to-refresh (`onRefresh`), bottom bar and FAB slots. |
 | `CampusMotionBottomBar` | `bottom_bar.dart` | The four main tabs (0 Home, 1 Sport, 2 Social, 3 Profile). |
 | `TopAppBar` | `top_bar.dart` | The logo header at the top of tab screens. |
-| `SectionHeader` | `section_header.dart` | A bold title that opens a section ("Upcoming Events"). |
+| `SectionHeader` | `section_header.dart` | A bold title that opens a section ("Upcoming Events"), with an optional `trailing` action widget. |
 | `AppCard` | `app_card.dart` | Any card: 20 radius, shadow, padding, optional `onTap`. |
 | `AppButton` | `app_button.dart` | Every button. Variants `primary`, `secondary`, `outline`, `danger`; `isLoading` shows a spinner and blocks taps; optional `icon`. |
 | `StatItem` | `stat_item.dart` | A figure with unit and label ("12.4 km, Distance"). |
 | `ActivityCard` | `activity_card.dart` | One logged activity: sport icon and colour, title, date, duration, public or private badge. Delegates sport icon and colour lookup to `ActivityType`. |
-| `EventPreviewCard` | `event_preview_card.dart` | A square upcoming-event tile for horizontal carousels. |
-| `NewsCard` | `news_card.dart` | One news item with optional cover photo, date, title and body. |
-| `PrivacyPolicyDialog` | `privacy_policy_dialog.dart` | The privacy policy, opened with `PrivacyPolicyDialog.show(context)`. |
+| `EventPreviewCard` | `event_preview_card.dart` | An upcoming-event preview: compact square tile for horizontal carousels by default (showing `EventCountdownBadge` for events within 7 days), or a full-width feed card (`fullWidth: true`) with organization logo and name, pin icon, location and `SourceBadge`. |
+| `EventCountdownBadge` | `event_countdown_badge.dart` | Compact pill badge pairing `Icons.schedule` with a relative countdown label (`Today`, `Tomorrow`, `In N days`) using `AppColors.primaryDark` on `AppColors.cardBackground`. |
+| `SourceBadge` | `source_badge.dart` | Small "via Strava" chip shown on relayed partner club events and clubs. |
+| `NewsCard` | `news_card.dart` | One news item with optional cover photo, date, title, body, and optional line truncation with a `Read more` cue. |
+| `NewsArticleSheet` | `news_article_sheet.dart` | Scrollable modal bottom-sheet view of a full news item with optional cover photo, date, title, complete body and a close button. |
+| `LegalDocumentDialog` | `legal_document_dialog.dart` | Shared modal dialog for legal documents (`title`, optional `version`, scrollable `LegalDocumentSection` list, close and dismiss actions). |
+| `PrivacyPolicyDialog` | `privacy_policy_dialog.dart` | The privacy policy built on `LegalDocumentDialog`, opened with `PrivacyPolicyDialog.show(context)`. |
+| `TermsDialog` | `terms_dialog.dart` | The Terms of Service built on `LegalDocumentDialog` with its version constant (`TermsDialog.version`), opened with `TermsDialog.show(context)`. |
 | `ThemedText` | `themed_text.dart` | Text bound to the app text theme. |
 | `HeatmapView` | `heatmap_view.dart` | Personal raster with pinch zoom, geographic bounds and no external map provider. |
 | `LoadingState` | `loading_state.dart` | Centred brand-coloured spinner with optional fixed `height`. |
 | `ErrorState` | `error_state.dart` | Error icon, message and optional `onRetry` `AppButton`. |
 | `EmptyState` | `empty_state.dart` | Icon, title and optional subtitle when a section or list has no items. |
-| `RouteMap` | `route_map.dart` | MapTiler Cloud route preview for activities and discipline heatmaps (Dark, Standard, Satellite styles via `--dart-define=MAPTILER_API_KEY`) with polyline tracks, raster heatmaps, and tappable MapTiler / OpenStreetMap attribution dialog. |
+| `RouteMap` | `route_map.dart` | Route preview for activities and discipline heatmaps using Campus Motion's self-hosted Dark (default) and Standard OpenStreetMap tiles (`--dart-define=TILES_BASE_URL`, defaulting to `https://tiles.campusmotion.ch`, Switzerland and Alps coverage) and optional swisstopo Satellite (`wmts.geo.admin.ch`, Switzerland coverage), with polyline tracks, raster heatmaps, a planned route (`plannedPath`) drawn in one `AppColors.primary` line without the pace scale, an out-of-coverage notice pill, and a tappable OpenStreetMap / swisstopo attribution dialog. |
 | `SportTypeSelector` | `sport_type_selector.dart` | Horizontal selectable sport pills driven by `ActivityType.values` (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`) using each type's icon and colour. |
 | `WorkoutMetricsPanel` | `workout_metrics_panel.dart` | Live workout telemetry card showing status badge (`Ready`, `Recording`, `Paused`), elapsed time, distance, average pace and optional target loop progress. |
 | `WorkoutControlBar` | `workout_control_bar.dart` | Workout recording controls (`Start activity`, `Pause`, `Resume`, `Finish`, `Discard`) built with `AppButton` variants. |
-| `LoopRouteCard` | `loop_route_card.dart` | Pre-workout route selector toggling between `Free workout` and `Distance loop`, with target distance slider (`1.0` to `30.0` km), `Generate loop` action and loop summary preview. |
+| `LoopRouteCard` | `loop_route_card.dart` | Pre-workout card toggling between `Free workout` and `Route selection`, with a target distance slider (`1.0` to `30.0` km), a message above `12` km and a slot for the route suggestions. Shown for running and walking only. |
+| `PlannedRouteOptions` | `planned_route_options.dart` | Sits inside `LoopRouteCard` for running and walking: difficulty chips (`Easy`, `Moderate`, `Hard`), a `Find routes` action and the planner's suggested loops as a tappable list; picking one shows only that route, its path on a `RouteMap` and a `Choose another route` action. In route selection, `Start activity` stays disabled until a route is picked, and the picked route's map stays above the timer while recording or paused. |
 | `DisciplineStatsCard` | `discipline_stats_card.dart` | Per-discipline summary split into two cards with external headings: `Total` (activity count, total distance, total time in `min`, optional total elevation gain/loss) and `Best` (longest distance, longest duration in `min`, optional `Best elevation` with an info popup explaining absolute elevation `D+ + |D-|` — elevation hidden for swimming), count-only mode for `Other`, and a GPS `.fit` coverage note when some activities lack GPS tracks. |
 | `PersonalMilestonesCard` | `personal_milestones_card.dart` | Profile summary card displaying cross-sport highlights computed locally from logged activities: `Number of activities` and `Week Streak` (consecutive active ISO weeks). Hidden when there are no activities. |
 | `ActivityTypeFilterBar` | `activity_type_filter_bar.dart` | Horizontal bar of harmonized activity-type filter chips driven by `ActivityType.values` (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`) supporting single-select or multi-select filtering. |
@@ -79,8 +85,7 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `ScreenHeader` | `screen_header.dart` | Back button and centred title at the top of a pushed screen (Settings, Admin, Club). |
 | `LabeledTextField` | `labeled_text_field.dart` | Outlined form field with a floating label, optional suffix icon, character counter and validator. |
 | `SearchField` | `search_field.dart` | Filled search input with a search icon (Find people, Clubs). |
-| `FollowButton` | `follow_button.dart` | Compact Follow / Following toggle for members and clubs; the "following" label is configurable ("Unfollow" for members). |
-| `SourceBadge` | `source_badge.dart` | Small "via Strava" chip on clubs and relayed events. |
+| `FollowButton` | `follow_button.dart` | Compact Follow / Following toggle for members and clubs; the "following" label is configurable ("Unfollow" for members), and `isPending` shows a spinner and ignores taps. |
 | `OrganizationAvatar` | `organization_avatar.dart` | A club's logo, or its initials on the brand tint when it has none. |
 | `OrganizationCard` | `organization_card.dart` | One partner club in a list: `OrganizationAvatar` (logo or initials), name, sports from `ActivityType`, follower count, `SourceBadge` and an optional `FollowButton`. |
 | `PasswordField` | `password_field.dart` | Filled password input with lock prefix icon, error border styling, and an accessible show/hide visibility toggle. |
@@ -107,7 +112,7 @@ Every screen that loads data shows four states: loading (spinner in `primary`), 
 ## Accessibility floor
 
 - Tap targets at least 48 by 48.
-- Text contrast at least 4.5:1 against its background. `textMuted` is for secondary hints, not essential information.
+- Text contrast at least 4.5:1 against its background. Use `primaryDark` (not `primary`) for text on light backgrounds and for buttons with white text; `textMuted` is darkened to `#757575` so secondary hints and inactive tab labels also reach 4.5:1.
 - Never rely on colour alone: the public or private badge pairs its colour with an icon, and errors pair red with text.
 - Icon-only buttons get a `tooltip` or `Semantics` label.
 - Layouts must survive long names, large system font sizes and a 320 px wide screen without overflow.

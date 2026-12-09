@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:mobile_app/services/activity_draft_service.dart';
 import 'mock_data_service.dart';
 
 class ApiService {
@@ -10,7 +11,19 @@ class ApiService {
   factory ApiService() => _instance;
   ApiService._internal();
 
-  static const String baseUrl = 'https://api.campusmotion.ch';
+  static const String _productionBaseUrl = 'https://api.campusmotion.ch';
+  static const String _baseUrlOverride = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: _productionBaseUrl,
+  );
+
+  /// The production API. A debug or profile build can point at another server
+  /// with `--dart-define=API_BASE_URL=...`; release builds ignore the override
+  /// so credentials and tokens only ever go to the production API.
+  static const String baseUrl = kReleaseMode
+      ? _productionBaseUrl
+      : _baseUrlOverride;
+
   static const String _tokenStorageKey = 'access_token';
 
   static const bool _launchedInMockMode = bool.fromEnvironment(
@@ -29,50 +42,94 @@ class ApiService {
   static bool isDemoModeAvailable({bool debugBuild = kDebugMode}) =>
       debugBuild || mockMode;
 
+  static const Duration _storageTimeout = Duration(seconds: 2);
+
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
   String? _token;
   bool _sessionExpired = false;
   int _sessionGeneration = 0;
+  Future<void>? _activeSessionOp;
 
   String? get token => _token;
+  int get sessionGeneration => _sessionGeneration;
+
+  Future<T> _withSessionLock<T>(Future<T> Function() action) async {
+    while (_activeSessionOp != null) {
+      await _activeSessionOp;
+    }
+    final done = Completer<void>();
+    _activeSessionOp = done.future;
+    try {
+      return await action();
+    } finally {
+      _activeSessionOp = null;
+      done.complete();
+    }
+  }
 
   /// Sets the access token. With [persist] false it stays in memory only.
-  Future<void> setToken(String? token, {bool persist = true}) async {
-    _token = token;
-    _sessionGeneration++;
-    _sessionExpired = false;
-    if (!persist) return;
-    try {
-      if (token != null) {
-        await _secureStorage.write(key: _tokenStorageKey, value: token);
-      } else {
-        await _secureStorage.delete(key: _tokenStorageKey);
+  Future<void> setToken(String? token, {bool persist = true}) {
+    return _withSessionLock(() async {
+      _token = token;
+      _sessionGeneration++;
+      _sessionExpired = false;
+      if (!persist) return;
+      try {
+        if (token != null) {
+          await _secureStorage
+              .write(key: _tokenStorageKey, value: token)
+              .timeout(_storageTimeout);
+        } else {
+          await _secureStorage
+              .delete(key: _tokenStorageKey)
+              .timeout(_storageTimeout);
+        }
+      } catch (_) {
+        // Ignore secure storage platform errors when unavailable
       }
-    } catch (_) {
-      // Ignore secure storage platform errors when unavailable
-    }
+    });
   }
 
   Future<void> _deleteToken() async {
     _token = null;
     try {
-      await _secureStorage.delete(key: _tokenStorageKey);
+      await _secureStorage
+          .delete(key: _tokenStorageKey)
+          .timeout(_storageTimeout);
     } catch (_) {
       // Ignore secure storage platform errors when unavailable
     }
   }
 
-  Future<void> clearToken() async {
-    _sessionGeneration++;
-    _sessionExpired = false;
-    await _deleteToken();
+  Future<void> clearToken() {
+    return _withSessionLock(() async {
+      _sessionGeneration++;
+      _sessionExpired = false;
+      await _deleteToken();
+    });
+  }
+
+  /// Clears the stored token and local workout records only when
+  /// [expectedGeneration] still matches the active session, preventing a slow
+  /// logout from wiping a replacement session.
+  Future<bool> clearSessionIfCurrent(int expectedGeneration) {
+    return _withSessionLock(() async {
+      if (_sessionGeneration != expectedGeneration) return false;
+      _sessionGeneration++;
+      _sessionExpired = false;
+      await _deleteToken();
+      await ActivityDraftService().clearAll();
+      return true;
+    });
   }
 
   Future<String?> loadStoredToken() async {
     final generationBeforeRead = _sessionGeneration;
     String? storedToken;
     try {
-      storedToken = await _secureStorage.read(key: _tokenStorageKey);
+      storedToken = await _secureStorage
+          .read(key: _tokenStorageKey)
+          .timeout(_storageTimeout);
     } catch (_) {
       storedToken = null;
     }
@@ -132,11 +189,14 @@ class ApiService {
     if (response.statusCode != 401 || _isExcludedAuthEndpoint(method, uri)) {
       return;
     }
-    if (requestGeneration != _sessionGeneration || _sessionExpired) return;
-    _sessionExpired = true;
-    await _deleteToken();
-    if (requestGeneration != _sessionGeneration) return;
-    onSessionExpired?.call();
+    await _withSessionLock(() async {
+      if (requestGeneration != _sessionGeneration || _sessionExpired) return;
+      _sessionExpired = true;
+      await _deleteToken();
+      await ActivityDraftService().clearAll();
+      if (requestGeneration != _sessionGeneration) return;
+      onSessionExpired?.call();
+    });
   }
 
   /// Sends one request. A timeout is always rethrown. In debug builds any other

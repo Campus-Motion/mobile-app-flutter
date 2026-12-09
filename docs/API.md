@@ -6,7 +6,7 @@ The REST contract the app consumes, as implemented in `mobile_app/lib/services/`
 
 | | |
 |---|---|
-| Base URL | `https://api.campusmotion.ch` (`ApiService.baseUrl`) |
+| Base URL | `https://api.campusmotion.ch` (`ApiService.baseUrl`). Debug and profile builds can use another server with `--dart-define=API_BASE_URL=http://localhost:3000`; release builds ignore the override |
 | Format | JSON request and response bodies, `Content-Type: application/json; charset=UTF-8` |
 | Auth | `Authorization: Bearer <access_token>`, token returned by `POST /auth/login`, stored in platform secure storage and held in memory by `ApiService` |
 | List envelope | List endpoints return `{ "data": [ ... ] }` |
@@ -30,7 +30,7 @@ List endpoints accept optional pagination and filter parameters, for example `GE
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/auth/register` | Create an account (`username`, `email`, `password`). |
+| POST | `/auth/register` | Create an account (`username`, `email`, `password`, `terms_accepted_at` in UTC ISO 8601, `terms_version`). |
 | POST | `/auth/login` | Sign in; returns the access token. |
 | POST | `/auth/logout` | Invalidate the session. |
 | PUT | `/auth/password` | Change password (current and new password). |
@@ -67,7 +67,9 @@ Special-category data. See [ARCHITECTURE.md](ARCHITECTURE.md#6-privacy-architect
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/activities` | List. Query: `limit`, `cursor`, `type`, `public`. Returns `duration` (minutes) and optional `distance_km` (kilometres). |
+| GET | `/users/me/activities` | Current user's own activities (private and public), cursor-paginated in `(started_at DESC, id DESC)` order. Query: `limit` (default `20`, max `100`), `cursor`, `type`, `after`, `before`, `public`. Returns `{ data, meta: { limit, has_more, next_cursor } }`. Falls back to `GET /activities` filtered to the signed-in user on HTTP 404 until `Back_End_App#33` is deployed. |
+| GET | `/users/me/activities/stats` | Aggregated personal discipline statistics (`activity_count`, `gps_activity_count`, `total_distance_km`, `total_duration_minutes`, `total_elevation_gain_m`, `total_elevation_loss_m`, `longest_distance_km`, `longest_duration_minutes`, `biggest_elevation_m`). Query: `type`, `after`, `before`, `group_by=type`. Returns `Cache-Control: no-store`. Falls back to owned-activity aggregation with bounded waypoint fetches on HTTP 404 until `Back_End_App#34` is deployed. |
+| GET | `/activities` | Legacy list. Query: `limit`, `cursor`, `type`, `public`. Returns `duration` (minutes) and optional `distance_km` (kilometres). |
 | GET | `/activities/heatmap` | Personal GPS heatmap from the latest 20 activities with at least two waypoints; 204 when no moving route is available. |
 | GET | `/activities/{id}` | One activity (includes `duration` and optional `distance_km`). |
 | POST | `/activities` | Log an activity (`is_public` defaults to `false`; accepts `title`, `type`, optional `body`, optional `duration` in minutes, and optional `distance_km` in kilometres). |
@@ -83,6 +85,12 @@ Special-category data. See [ARCHITECTURE.md](ARCHITECTURE.md#6-privacy-architect
 | GET | `/events/{id}/participants` | Participants (list of users). |
 | POST | `/events/{id}/participants` | Join. |
 | DELETE | `/events/{id}/participants` | Leave. |
+
+### Routes (`LoopRouteService`)
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/routes/generate` | Up to three running loops for `distance_km` (1 to 12) and `difficulty` (`easy`, `moderate`, `hard`), starting inside EPFL. Returns `{ "data": [ route ] }`; each route has `id`, `length_km`, `gain_m`, `loss_m`, `mean_difficulty`, `max_grade_pct`, `path` (`[latitude, longitude]` points) and `difficulty` (one value per step of `path`). `503` when the planner is busy. |
 
 ### News (`NewsService`)
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/colors.dart';
@@ -9,7 +10,15 @@ import 'package:mobile_app/services/error_messages.dart';
 class SignInScreen extends StatefulWidget {
   final String? postAuthRoute;
 
-  const SignInScreen({super.key, this.postAuthRoute});
+  /// Overrides the build mode so tests can exercise the release case.
+  @visibleForTesting
+  final bool debugBuild;
+
+  const SignInScreen({
+    super.key,
+    this.postAuthRoute,
+    this.debugBuild = kDebugMode,
+  });
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -104,7 +113,7 @@ class _SignInScreenState extends State<SignInScreen> {
         const SizedBox(height: 8),
         const Text(
           'Sign in to continue to Campus Motion',
-          style: TextStyle(fontSize: 16, color: Colors.grey),
+          style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 40),
 
@@ -113,9 +122,12 @@ class _SignInScreenState extends State<SignInScreen> {
           keyboardType: TextInputType.emailAddress,
           decoration: InputDecoration(
             hintText: 'Email',
-            prefixIcon: const Icon(Icons.email_outlined, color: Colors.grey),
+            prefixIcon: const Icon(
+              Icons.email_outlined,
+              color: AppColors.textSecondary,
+            ),
             filled: true,
-            fillColor: Colors.grey.shade100,
+            fillColor: AppColors.surfaceLight,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12.0),
               borderSide: BorderSide.none,
@@ -141,16 +153,19 @@ class _SignInScreenState extends State<SignInScreen> {
           obscureText: !_isPasswordVisible,
           decoration: InputDecoration(
             hintText: 'Password',
-            prefixIcon: const Icon(Icons.lock_outline, color: Colors.grey),
+            prefixIcon: const Icon(
+              Icons.lock_outline,
+              color: AppColors.textSecondary,
+            ),
             suffixIcon: IconButton(
               icon: Icon(
                 _isPasswordVisible ? Icons.visibility_off : Icons.visibility,
-                color: Colors.grey,
+                color: AppColors.textSecondary,
               ),
               onPressed: _togglePasswordVisibility,
             ),
             filled: true,
-            fillColor: Colors.grey.shade100,
+            fillColor: AppColors.surfaceLight,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12.0),
               borderSide: BorderSide.none,
@@ -175,8 +190,8 @@ class _SignInScreenState extends State<SignInScreen> {
           style: ElevatedButton.styleFrom(
             minimumSize: const Size(double.infinity, 54),
             elevation: 0,
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
+            backgroundColor: AppColors.primaryDark,
+            foregroundColor: AppColors.background,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12.0),
             ),
@@ -186,7 +201,10 @@ class _SignInScreenState extends State<SignInScreen> {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
         ),
-        DemoModeButton(postAuthRoute: widget.postAuthRoute),
+        DemoModeButton(
+          postAuthRoute: widget.postAuthRoute,
+          debugBuild: widget.debugBuild,
+        ),
         const SizedBox(height: 32),
 
         Row(
@@ -194,7 +212,7 @@ class _SignInScreenState extends State<SignInScreen> {
           children: [
             const Text(
               "Don't have an account? ",
-              style: TextStyle(color: Colors.grey, fontSize: 15),
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 15),
             ),
             GestureDetector(
               onTap: () => Navigator.pushNamed(
@@ -207,7 +225,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.primary,
+                  color: AppColors.primaryDark,
                 ),
               ),
             ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_app/widgets/labeled_text_field.dart';
+import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/services/error_messages.dart';
@@ -20,10 +21,19 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   final UserService _userService = UserService();
 
   bool _isLoading = true;
+  String? _loadError;
   User? _user;
   UserPreferences? _preferences;
   HealthData? _health;
+  bool _healthLoaded = false;
   bool _hasHealthConsent = false;
+
+  bool get _canSave =>
+      !_isLoading &&
+      _loadError == null &&
+      _user != null &&
+      _preferences != null &&
+      _healthLoaded;
 
   // Form Fields
   late TextEditingController _usernameController;
@@ -87,67 +97,119 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     _loadProfileData();
   }
 
-  Future<void> _loadProfileData() async {
+  Future<(T?, Object?)> _capture<T>(Future<T> Function() request) async {
     try {
-      final user = await _userService.getMe();
-
-      UserPreferences prefs;
-      try {
-        prefs = await _userService.getPreferences();
-      } catch (_) {
-        prefs = UserPreferences.empty();
-      }
-
-      HealthData? health;
-      try {
-        health = await _userService.getHealth();
-      } catch (_) {
-        health = null;
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _user = user;
-        _preferences = prefs;
-        _health = health;
-        _hasHealthConsent = health?.consentGivenAt != null;
-
-        _usernameController.text = user.username;
-        _emailController.text = user.email ?? '';
-        _weightController.text = health?.weightKg != null
-            ? health!.weightKg!.toStringAsFixed(0)
-            : '';
-        _heightController.text = health?.heightCm != null
-            ? health!.heightCm!.toStringAsFixed(0)
-            : '';
-        _bornController.text = health?.born ?? '';
-
-        _selectedLevel = _availableLevels.contains(prefs.level)
-            ? prefs.level
-            : 'intermediate';
-        _selectedIntensity = _availableIntensities.contains(prefs.intensity)
-            ? prefs.intensity
-            : 'moderate';
-        _selectedGoal = _availableGoals.contains(prefs.goal)
-            ? prefs.goal
-            : 'stay_active';
-        _selectedSports = List<String>.from(prefs.preferredSports);
-
-        _isLoading = false;
-      });
+      return (await request(), null);
     } catch (e) {
-      if (!mounted) return;
+      return (null, e);
+    }
+  }
+
+  Future<void> _loadProfileData() async {
+    if (!_isLoading) {
       setState(() {
+        _isLoading = true;
+        _loadError = null;
+      });
+    }
+
+    final (
+      (user, userError),
+      (prefs, prefsError),
+      (health, healthError),
+    ) = await (
+      _capture(_userService.getMe),
+      _capture(_userService.getPreferences),
+      _capture(_userService.getHealth),
+    ).wait;
+
+    if (!mounted) return;
+
+    if (userError != null) {
+      setState(() {
+        _user = null;
+        _preferences = null;
+        _health = null;
+        _healthLoaded = false;
+        _loadError = 'Your profile could not be loaded.';
         _isLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            friendlyErrorMessage(e, action: 'Could not load your profile'),
+            friendlyErrorMessage(
+              userError,
+              action: 'Could not load your profile',
+            ),
           ),
         ),
       );
+      return;
     }
+
+    if (prefsError != null || healthError != null) {
+      final String message;
+      if (prefsError != null && healthError != null) {
+        message = friendlyErrorMessage(
+          prefsError,
+          action: 'Could not load your profile details',
+        );
+      } else if (prefsError != null) {
+        message = friendlyErrorMessage(
+          prefsError,
+          action: 'Could not load your preferences',
+        );
+      } else {
+        message = friendlyErrorMessage(
+          healthError!,
+          action: 'Could not load your health data',
+        );
+      }
+      setState(() {
+        _user = user;
+        _preferences = null;
+        _health = null;
+        _healthLoaded = false;
+        _loadError = message;
+        _isLoading = false;
+      });
+      return;
+    }
+
+    final loadedUser = user!;
+    final loadedPrefs = prefs!;
+
+    setState(() {
+      _user = loadedUser;
+      _preferences = loadedPrefs;
+      _health = health;
+      _healthLoaded = true;
+      _loadError = null;
+      _hasHealthConsent = health?.consentGivenAt != null;
+
+      _usernameController.text = loadedUser.username;
+      _emailController.text = loadedUser.email ?? '';
+      _weightController.text = health?.weightKg != null
+          ? health!.weightKg!.toStringAsFixed(0)
+          : '';
+      _heightController.text = health?.heightCm != null
+          ? health!.heightCm!.toStringAsFixed(0)
+          : '';
+      _bornController.text = health?.born ?? '';
+
+      _selectedLevel = _availableLevels.contains(loadedPrefs.level)
+          ? loadedPrefs.level
+          : 'intermediate';
+      _selectedIntensity = _availableIntensities.contains(loadedPrefs.intensity)
+          ? loadedPrefs.intensity
+          : 'moderate';
+      _selectedGoal = _availableGoals.contains(loadedPrefs.goal)
+          ? loadedPrefs.goal
+          : 'stay_active';
+      _selectedSports = List<String>.from(loadedPrefs.preferredSports);
+
+      _isLoading = false;
+    });
   }
 
   Future<void> _selectDate() async {
@@ -174,8 +236,12 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   }
 
   Future<void> _saveProfile() async {
+    if (!_canSave) return;
     if (!_formKey.currentState!.validate()) return;
     _formKey.currentState!.save();
+
+    final loadedPreferences = _preferences;
+    if (loadedPreferences == null || !_healthLoaded) return;
 
     showDialog(
       context: context,
@@ -193,14 +259,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       );
 
       // 2. Save user preferences
-      final updatedPrefs = UserPreferences(
+      final updatedPrefs = loadedPreferences.copyWith(
         preferredSports: _selectedSports,
         intensity: _selectedIntensity,
         goal: _selectedGoal,
         level: _selectedLevel,
-        openToGroups: _preferences?.openToGroups ?? true,
-        openToNewSports: _preferences?.openToNewSports ?? false,
-        maxDistanceKm: _preferences?.maxDistanceKm ?? 25.0,
       );
       await _userService.updatePreferences(updatedPrefs);
 
@@ -284,9 +347,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               'Edit Profile',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
-            _isLoading
-                ? const SizedBox(width: 48)
-                : TextButton(
+            _canSave
+                ? TextButton(
                     onPressed: _saveProfile,
                     child: const Text(
                       'Save',
@@ -296,7 +358,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                         fontSize: 16,
                       ),
                     ),
-                  ),
+                  )
+                : const SizedBox(width: 48),
           ],
         ),
         const SizedBox(height: 30),
@@ -308,6 +371,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               child: CircularProgressIndicator(color: AppColors.primary),
             ),
           )
+        else if (_loadError != null)
+          ErrorState(message: _loadError!, onRetry: _loadProfileData)
         else ...[
           // Avatar
           Center(
@@ -451,7 +516,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
                 // 3. Physical Data (Private)
                 const Text(
-                  'Physical Data (Private & Encrypted)',
+                  'Physical Data (Private)',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,

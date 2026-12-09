@@ -14,6 +14,7 @@ This document is the technical source of truth: tech stack, layers, repository l
 | Backend | Campus Motion REST API, `https://api.campusmotion.ch` | Self-hosted and GDPR-compliant. **No Firebase.** |
 | Other packages | `intl` (dates), `share_plus` (data export), `flutter_secure_storage` (token storage), `file_selector` (user-selected FIT files), `url_launcher` (opening map copyright links) | Add a package only with team agreement. |
 | Quality | `flutter_lints`, `dart format`, `flutter test`, coverage floor | Enforced in CI. |
+| Application ID | `ch.campusmotion.app` | Android `applicationId` and `namespace`, iOS and macOS bundle ID (test targets add `.RunnerTests`). The stores tie the app to it, so it never changes after the first upload. |
 
 ## 2. History and key decisions
 
@@ -23,6 +24,7 @@ These decisions explain constraints that look arbitrary without context. Do not 
 - **Own backend instead of Firebase.** The v1 app stored activity and health data in Firebase. That made GDPR compliance hard and locked student health data into a third-party cloud. Firebase was removed entirely and replaced by a dedicated REST API. Never reintroduce a Firebase package, config file or SDK.
 - **A phone-width shell on every platform.** The app is designed for phones. On wide screens it renders in a centred 450 px column (`MasterContainer`) instead of stretching.
 - **Mock backend in the app.** Contributors often have no backend access. `MockDataService` lets every screen run offline, and lets tests exercise services without a network.
+- **Route suggestions are generated on the backend, not on the phone.** A small internal route-planner service next to the API builds loops from a prebuilt campus path graph. The app never computes routes and never sends coordinates to a third party. Reasons and the contract are in [Route suggestions](#route-suggestions) (spike #75).
 
 ## 3. Layers
 
@@ -114,6 +116,7 @@ Every screen is registered in `AppRoutes`:
 | `editProfile` | `/profile/edit` | `ProfileEditScreen` |
 | `settings` | `/profile/settings` | `ProfileSettingsScreen` |
 | `changePassword` | `/profile/password` | `ChangePasswordScreen` |
+| `feed` | `/feed` | `FeedIndexScreen` (upcoming Campus Motion and partner club events feed) |
 | `eventDetails` | `/events/details` | `EventDetailsScreen` |
 | `activityDetails` | `/activities/details` | `ActivityDetailsScreen` |
 | `heatmaps` | `/heatmaps` | `HeatmapScreen` (My Heatmaps & Statistics, opened from Profile) |
@@ -122,6 +125,42 @@ Every screen is registered in `AppRoutes`:
 | `admin` | `/admin` | `AdminIndexScreen` (admins only; anyone else gets "not authorized") |
 
 To add a screen: add a constant, add a `case` in `generateRoute`, navigate with `Navigator.pushNamed(context, AppRoutes.<name>)`. Pass arguments through `RouteSettings.arguments`, not by constructing `MaterialPageRoute` inline in a screen. This table must be updated in the same PR.
+
+### Route suggestions
+
+Decision record for spike #75. The Route selection card asks the backend for up to three loops of a target distance and difficulty.
+
+```mermaid
+sequenceDiagram
+  participant A as App (LoopRouteService)
+  participant B as REST API (POST /routes/generate)
+  participant P as Route planner (private network)
+  A->>B: distance_km, difficulty, optional start
+  B->>P: same body, never logged
+  P-->>B: up to three routes
+  B-->>A: { data: [route] }
+```
+
+**1. On the phone or on the backend?** The backend.
+
+| | On the phone (Dart) | On the backend (chosen) |
+|---|---|---|
+| Offline | Works | Needs a connection. Mock mode returns fixed routes. |
+| Latency | No round trip, but a graph search on the phone | One request. The search stops after 8 s and the API gives up after 30 s. |
+| Data size | The graph file (about 31 MB as JSON) ships with every app release | The graph stays on the server and changes without an app release |
+| Effort | The search would be rewritten in Dart | Built and tested in `Back_End_App/route_planner` |
+| Location data | The start point never leaves the phone | The start point goes to our own API only |
+
+Offline support and keeping the start point on the phone are real advantages of the on-device option. They were outweighed by the graph size, the update path and the work needed to port the search. Revisit if offline routes become a requirement.
+
+**2. Data source.** OpenStreetMap paths and the swisstopo height service, used only when the graph is built (`build_campus_graph.py`), with fixed map coordinates. No user coordinate is sent to either service. At run time the start point travels from the app to `api.campusmotion.ch` and on to the planner over the private Docker network. The planner publishes no port and does not log request bodies. Before the graph is published, check the OpenStreetMap (ODbL) attribution and the swisstopo terms of use for the height service.
+
+**3. Contract.**
+
+- Request: `distance_km` (1 to 12), `difficulty` (`easy`, `moderate`, `hard`), optional `start` (`latitude`, `longitude`). Without `start` the loop begins inside EPFL.
+- Response: `{ "data": [route] }`. A route has `id`, `length_km`, `gain_m`, `loss_m`, `mean_difficulty`, `max_grade_pct`, `path` (list of `[latitude, longitude]`) and `difficulty` (one value per step). The app model is `PlannedRoute`.
+- A planned route is a plan, not a recording. It is not stored. A recorded workout uses `POST /activities/:id/waypoints`, whose points are `latitude`, `longitude`, optional `altitude_m`, `recorded_at` and `sequence_order`. The planned `path` can later be shown as a guide next to the recorded points, but the two are never mixed.
+- Location use is optional: the app may omit `start`, and the route then starts inside EPFL.
 
 ### Bottom navigation
 
@@ -149,13 +188,13 @@ Health metrics are special-category data under GDPR Article 9. These mechanisms 
 
 | Promise | Mechanism |
 |---|---|
-| Explicit consent (Art. 9) | `ProfileEditScreen` shows a consent checkbox. Health data is only sent with `consent_given_at` set; unchecking deletes it (`UserService.deleteHealth`). |
-| Encapsulation | `HealthData.toJson` wraps `weight_kg` and `height_cm` in a `sensitive_data` JSON string with `client_key_version`. |
-| Private by default | The log-activity form starts with `isPublic = false`. |
-| Erasure (Art. 17) | Settings: delete health data (`DELETE /health`) and delete account (`DELETE /users/me`). |
-| Portability (Art. 20) | Settings: export profile, preferences, health and activities as JSON through `share_plus` (`_exportData`). |
-| Storage limitation (Art. 5) | Health records carry `retain_until`. |
-| No third parties | The only network host is the Campus Motion API. No analytics or crash SDKs. |
+| Explicit consent (Art. 9) | `ProfileEditScreen` shows a consent checkbox. Health data is only sent with `consent_given_at` set; unchecking and saving requests deletion (`UserService.deleteHealth`). |
+| Transport and payload | Health data is sent over HTTPS (TLS) to `https://api.campusmotion.ch`. `HealthData.toJson` JSON-encodes `weight_kg` and `height_cm` inside `sensitive_data` with `client_key_version`; no client-side encryption is implemented yet (tracked in #111). |
+| Private by default | The log-activity form (`ActivityIndexScreen`), live recording (`ActivityRecordScreen`) and FIT imports default to `isPublic = false`. |
+| Erasure (Art. 17) | Settings: request health data deletion (`DELETE /health`) and account deletion (`DELETE /users/me`, followed by `AuthService.logout`). Backend purge behaviour is tracked in #112. |
+| Portability (Art. 20) | Settings: export profile (`GET /users/me`), preferences (`GET /users/me/preferences`), health data if stored (`GET /health`, `null` only on 404), activities (`GET /activities/export`), local workout drafts, followers (`GET /users/{id}/followers`), following (`GET /users/{id}/following`), followed organizations (`GET /users/me/organizations`) and organization proposals (`GET /users/me/organization-proposals`) as a `.json` file (`campus-motion-export-<date>.json`, falling back to text where file sharing is unsupported) through `share_plus` (`_exportData`). If any section fails to load, the export stops and reports which section(s) failed instead of substituting defaults. |
+| Storage limitation (Art. 5) | New health records set `retain_until` to 2 years after `consent_given_at` (`HealthData.computeRetainUntil`) and keep it unchanged on updates. Backend purge enforcement is tracked in #112. |
+| No third-party cloud | Personal and health data are sent only to the Campus Motion API (`https://api.campusmotion.ch`), with no Firebase, analytics or crash SDKs. Route and heatmap screens (`RouteMap`) load background map tiles from OpenStreetMap (`tile.openstreetmap.org`) and Esri ArcGIS (`server.arcgisonline.com`) without sending GPS tracks to them. |
 
 ```mermaid
 sequenceDiagram
@@ -201,6 +240,6 @@ CI (`.github/workflows/ci.yml`) runs on every push to `main` and every pull requ
 1. `dart format --output=none --set-exit-if-changed .`
 2. `flutter analyze --fatal-infos`
 3. `flutter test --coverage`
-4. `dart run tool/check_coverage.dart` (line coverage floor, 15% today; raise it, never lower it)
+4. `dart run tool/check_coverage.dart` (line coverage floor, 90% today; raise it, never lower it)
 
 A test file must end in `_test.dart` or `flutter test` will not run it.
