@@ -96,6 +96,12 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       'Save the path you take using your phone location';
   static const String _recordingRouteSubtitle = 'Recording your route';
   static const String _notRecordingRouteSubtitle = 'Not recording this workout';
+  static const String _waitingForGpsSubtitle =
+      'Waiting for GPS, distance estimated';
+
+  /// Seconds without a usable fix after which a recorded stretch falls back
+  /// to the estimated distance.
+  static const int _gpsGraceSeconds = 30;
   static const String _locationDeniedMessage =
       'Location is disabled for Campus Motion in your phone settings.';
 
@@ -120,6 +126,19 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   /// True while GPS points drive the distance of the current workout. Turns
   /// false if location is lost, and the distance is then estimated.
   bool _isTrackingRoute = false;
+
+  /// Whether a usable fix arrived since the workout started or resumed, and
+  /// the recorded seconds without one. Until the first fix, the distance
+  /// falls back to the estimate after [_gpsGraceSeconds], so a workout
+  /// without usable fixes (indoors, a laptop) is not saved at 0 km. After a
+  /// fix, gaps are standing still: GPS only reports movement over 5 m.
+  bool _hasFixSinceResume = false;
+  int _secondsWithoutFix = 0;
+
+  bool get _isEstimatingWithoutFix =>
+      _isTrackingRoute &&
+      !_hasFixSinceResume &&
+      _secondsWithoutFix >= _gpsGraceSeconds;
   StreamSubscription<Waypoint>? _positionSubscription;
 
   /// Points of the current workout in recording order (drawn live by #167).
@@ -430,6 +449,8 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     _stopRouteTracking();
     if (!_isTrackingRoute) return;
     _lastSegmentPoint = null;
+    _hasFixSinceResume = false;
+    _secondsWithoutFix = 0;
     _positionSubscription = _locationService.positionStream().listen(
       _addRoutePoint,
       onError: (Object e) {
@@ -472,6 +493,10 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
         _distanceKm += Waypoint.trackDistanceKm([previous, point]);
       }
       _lastSegmentPoint = point;
+      // The first fix starts the GPS distance; any estimate so far covered
+      // the time before it, so nothing is counted twice.
+      _hasFixSinceResume = true;
+      _secondsWithoutFix = 0;
     });
   }
 
@@ -512,9 +537,18 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       }
       setState(() {
         _elapsed += const Duration(seconds: 1);
+        final estimatedKmPerSecond =
+            ActivityCard.getActivitySpeedKmh(_selectedSport) / 3600.0;
         if (!_isTrackingRoute) {
-          _distanceKm +=
-              ActivityCard.getActivitySpeedKmh(_selectedSport) / 3600.0;
+          _distanceKm += estimatedKmPerSecond;
+        } else if (!_hasFixSinceResume) {
+          _secondsWithoutFix++;
+          if (_secondsWithoutFix == _gpsGraceSeconds) {
+            // Still no usable fix: count the wait with the estimate too.
+            _distanceKm += estimatedKmPerSecond * _gpsGraceSeconds;
+          } else if (_secondsWithoutFix > _gpsGraceSeconds) {
+            _distanceKm += estimatedKmPerSecond;
+          }
         }
       });
       if (_elapsed.inSeconds % 5 == 0) {
@@ -1078,7 +1112,9 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
                 title: 'Record my route',
                 subtitle: _status == WorkoutStatus.idle
                     ? (_locationMessage ?? _recordRouteSubtitle)
-                    : (_isTrackingRoute
+                    : (_isEstimatingWithoutFix
+                          ? _waitingForGpsSubtitle
+                          : _isTrackingRoute
                           ? _recordingRouteSubtitle
                           : _notRecordingRouteSubtitle),
                 value: _status == WorkoutStatus.idle

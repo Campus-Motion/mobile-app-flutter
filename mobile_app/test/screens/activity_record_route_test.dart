@@ -283,6 +283,53 @@ void main() {
       },
     );
 
+    testWidgets(
+      'without a usable fix the distance falls back to the estimate',
+      (tester) async {
+        final location = _FakeLocationService();
+        final activities = _FakeActivityService();
+        await pumpScreen(tester, location, activities);
+        await turnOnRoute(tester);
+        await tapText(tester, 'Start activity');
+
+        await tester.pump(const Duration(seconds: 29));
+        expect(find.text('Recording your route'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 11));
+        expect(
+          find.text('Waiting for GPS, distance estimated'),
+          findsOneWidget,
+        );
+
+        await finishAndSave(tester);
+
+        // 40 s at the default running speed (10 km/h), no route points.
+        expect(activities.created.single.distanceKm, closeTo(40 / 360, 0.003));
+        expect(activities.routeCalls, isEmpty);
+      },
+    );
+
+    testWidgets('after a fix, a pause in fixes counts as standing still', (
+      tester,
+    ) async {
+      final location = _FakeLocationService();
+      final activities = _FakeActivityService();
+      await pumpScreen(tester, location, activities);
+      await turnOnRoute(tester);
+      await tapText(tester, 'Start activity');
+
+      location.controller.add(_fix(46.519));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 60));
+      expect(find.text('Recording your route'), findsOneWidget);
+      location.controller.add(_fix(46.520));
+      await tester.pump();
+
+      await finishAndSave(tester);
+
+      // Only the GPS distance between the two fixes, about 0.11 km.
+      expect(activities.created.single.distanceKm, closeTo(0.111, 0.002));
+    });
+
     testWidgets('cancels the position subscription on discard', (tester) async {
       final location = _FakeLocationService();
       await pumpScreen(tester, location, _FakeActivityService());
