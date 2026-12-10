@@ -59,7 +59,9 @@ void main() {
       expect(allText.toLowerCase(), isNot(contains('encrypt')));
       expect(allText, contains('HTTPS (TLS)'));
       expect(allText, contains('2 years'));
-      expect(allText, contains('OpenStreetMap and Esri ArcGIS'));
+      expect(allText, contains('Campus Motion servers'));
+      expect(allText, contains('swisstopo'));
+      expect(allText, isNot(contains('Esri')));
       expect(allText, contains('privacy@campusmotion.ch'));
 
       await tester.tap(find.text('Dismiss'));

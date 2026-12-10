@@ -66,7 +66,7 @@ flutter analyze --fatal-infos
 # 3. Tests, with coverage written to coverage/lcov.info
 flutter test --coverage
 
-# 4. Coverage floor (15% line coverage today)
+# 4. Coverage floor (90% line coverage today)
 dart run tool/check_coverage.dart
 
 # 5. Platform builds (run in CI; run locally when verifying web or Android builds)

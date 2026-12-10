@@ -1,4 +1,3 @@
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
@@ -17,18 +16,57 @@ import 'package:mobile_app/widgets/route_map.dart';
 import 'package:mobile_app/widgets/section_header.dart';
 import 'package:mobile_app/widgets/stat_item.dart';
 import 'package:mobile_app/widgets/user_list_tile.dart';
+import 'package:share_plus/share_plus.dart';
 
 class EventDetailsScreen extends StatefulWidget {
   final int? eventId;
   final TileProvider? tileProvider;
   final Future<XFile?> Function()? pickFitFile;
+  final Future<void> Function(ShareParams params)? shareData;
 
   const EventDetailsScreen({
     super.key,
     required this.eventId,
     this.tileProvider,
     this.pickFitFile,
+    this.shareData,
   });
+
+  static String _formatDateTime(DateTime start, DateTime end) {
+    final dateFormat = DateFormat('EEEE, MMM d, yyyy');
+    final timeFormat = DateFormat('HH:mm');
+
+    final dateStr = dateFormat.format(start);
+    final startTimeStr = timeFormat.format(start);
+    final endTimeStr = timeFormat.format(end);
+
+    if (start.year == end.year &&
+        start.month == end.month &&
+        start.day == end.day) {
+      return '$dateStr • $startTimeStr – $endTimeStr';
+    }
+
+    final endFormat = DateFormat('MMM d, HH:mm');
+    return '$dateStr $startTimeStr – ${endFormat.format(end)}';
+  }
+
+  /// Formats a concise plain-text message for sharing [event].
+  static String formatShareText(Event event) {
+    final lines = <String>[
+      event.title.trim(),
+      'When: ${_formatDateTime(event.startTime, event.endTime)}',
+    ];
+    final location = event.location?.trim();
+    if (location != null && location.isNotEmpty) {
+      lines.add('Where: $location');
+    }
+    final description = event.body.trim();
+    if (description.isNotEmpty) {
+      lines.add('');
+      lines.add(description);
+    }
+    return lines.join('\n');
+  }
 
   @override
   State<EventDetailsScreen> createState() => _EventDetailsScreenState();
@@ -250,22 +288,24 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     }
   }
 
-  String _formatDateTime(DateTime start, DateTime end) {
-    final dateFormat = DateFormat('EEEE, MMM d, yyyy');
-    final timeFormat = DateFormat('HH:mm');
-
-    final dateStr = dateFormat.format(start);
-    final startTimeStr = timeFormat.format(start);
-    final endTimeStr = timeFormat.format(end);
-
-    if (start.year == end.year &&
-        start.month == end.month &&
-        start.day == end.day) {
-      return '$dateStr • $startTimeStr – $endTimeStr';
+  Future<void> _shareEvent() async {
+    final event = _event;
+    if (event == null) return;
+    final params = ShareParams(text: EventDetailsScreen.formatShareText(event));
+    final share = widget.shareData ?? SharePlus.instance.share;
+    try {
+      await share(params);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(e, action: 'Could not share the event'),
+          ),
+        ),
+      );
     }
-
-    final endFormat = DateFormat('MMM d, HH:mm');
-    return '$dateStr $startTimeStr – ${endFormat.format(end)}';
   }
 
   (int, int)? _calculateElevationGainLoss() {
@@ -465,13 +505,22 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               tooltip: 'Back',
             ),
             const SizedBox(width: 4),
-            const Text(
-              'Event Details',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
+            const Expanded(
+              child: Text(
+                'Event Details',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+                overflow: TextOverflow.ellipsis,
               ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.ios_share),
+              tooltip: 'Share event',
+              color: AppColors.primary,
+              onPressed: _shareEvent,
             ),
           ],
         ),
@@ -500,7 +549,10 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      _formatDateTime(event.startTime, event.endTime),
+                      EventDetailsScreen._formatDateTime(
+                        event.startTime,
+                        event.endTime,
+                      ),
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,

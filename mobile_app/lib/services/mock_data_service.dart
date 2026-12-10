@@ -104,6 +104,12 @@ class MockDataService {
   }
 
   Map<String, dynamic>? _mockHealth = _buildInitialHealth();
+  Map<String, dynamic>? _lastRegistrationRequest;
+
+  Map<String, dynamic>? get lastRegistrationRequest =>
+      _lastRegistrationRequest == null
+      ? null
+      : Map<String, dynamic>.unmodifiable(_lastRegistrationRequest!);
 
   // Mock Campus News
   final List<Map<String, dynamic>> _mockNews = [
@@ -111,7 +117,7 @@ class MockDataService {
       'id': 1,
       'title': 'Welcome to Campus Motion 2026!',
       'body':
-          'Explore the fitness trails connecting EPFL and UNIL, participate in community sports events, and track your workouts safely with end-to-end privacy.',
+          'Explore the fitness trails connecting EPFL and UNIL, participate in community sports events, and track your workouts safely with end-to-end privacy. This semester brings weekly lakeside runs, new loop suggestions tailored to your target distance, and partner club sessions right on the Events feed.\n\nWhether you are training for a half marathon or just stepping out for a brisk walk between lectures, check the Home tab each week for fresh routes and open group workouts.',
       'photo_url': null,
       'author_id': 1,
       'is_published': true,
@@ -1221,8 +1227,32 @@ class MockDataService {
     }
 
     if (cleanPath == '/auth/register') {
+      Map<String, dynamic> data = {};
+      if (body is Map<String, dynamic>) {
+        data = Map<String, dynamic>.from(body);
+      } else if (body is String && body.isNotEmpty) {
+        data = Map<String, dynamic>.from(json.decode(body) as Map);
+      }
+      final termsAcceptedAt = data['terms_accepted_at'] as String?;
+      final termsVersion = data['terms_version'] as String?;
+      if (termsAcceptedAt == null ||
+          termsAcceptedAt.isEmpty ||
+          DateTime.tryParse(termsAcceptedAt) == null ||
+          termsVersion == null ||
+          termsVersion.isEmpty) {
+        return http.Response(
+          json.encode({'message': 'Terms of Service acceptance is required'}),
+          400,
+          headers: _jsonHeaders,
+        );
+      }
+      _lastRegistrationRequest = data;
       return http.Response(
-        json.encode({'message': 'Registration successful'}),
+        json.encode({
+          'message': 'Registration successful',
+          'terms_accepted_at': termsAcceptedAt,
+          'terms_version': termsVersion,
+        }),
         201,
         headers: _jsonHeaders,
       );
@@ -1799,6 +1829,10 @@ class MockDataService {
     _mockHealth = health != null
         ? Map<String, dynamic>.from(health)
         : _buildInitialHealth();
+  }
+
+  void resetMockRegistration() {
+    _lastRegistrationRequest = null;
   }
 
   static DateTime _activityEffectiveDateUtc(Map<String, dynamic> activity) {

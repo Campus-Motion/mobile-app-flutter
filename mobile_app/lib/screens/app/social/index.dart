@@ -11,6 +11,7 @@ import 'package:mobile_app/widgets/bottom_bar.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/models/user.dart';
 import 'package:mobile_app/widgets/user_list_tile.dart';
 
@@ -28,6 +29,18 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
   List<User> _followers = [];
   List<User> _following = [];
   bool _isLoading = true;
+  String? _loadError;
+  int _loadGeneration = 0;
+  Future<void>? _activeLoad;
+  final Set<int> _pendingFollowUserIds = {};
+
+  // Local filter state for Following and Followers tabs
+  final TextEditingController _followingFilterController =
+      TextEditingController();
+  final TextEditingController _followersFilterController =
+      TextEditingController();
+  String _followingFilterQuery = '';
+  String _followersFilterQuery = '';
 
   // Find people state
   static const int _minSearchLength = 2;
@@ -44,36 +57,65 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
     _loadSocialData();
   }
 
-  Future<void> _loadSocialData() async {
-    setState(() {
-      _isLoading = true;
-    });
+  Future<void> _loadSocialData({bool showLoading = true}) async {
+    final generation = ++_loadGeneration;
+    if (showLoading) {
+      setState(() {
+        _isLoading = true;
+        _loadError = null;
+      });
+    }
 
+    final loadFuture = _fetchSocialData(generation);
+    _activeLoad = loadFuture;
+    await loadFuture;
+    while (mounted && _activeLoad != null && _activeLoad != loadFuture) {
+      final next = _activeLoad!;
+      await next;
+      if (next == _activeLoad) break;
+    }
+  }
+
+  Future<void> _fetchSocialData(int generation) async {
     try {
       final currentUserId = _authService.currentUser?.id;
       if (currentUserId != null) {
-        final followers = await _userService.getFollowers(currentUserId);
-        final following = await _userService.getFollowing(currentUserId);
+        final results = await Future.wait([
+          _userService.getFollowers(currentUserId),
+          _userService.getFollowing(currentUserId),
+        ]);
 
-        if (!mounted) return;
+        if (!mounted || generation != _loadGeneration) return;
         setState(() {
-          _followers = followers;
-          _following = following;
+          _followers = results[0];
+          _following = results[1];
+          if (_followers.isEmpty && _followersFilterQuery.isNotEmpty) {
+            _followersFilterController.clear();
+            _followersFilterQuery = '';
+          }
+          if (_following.isEmpty && _followingFilterQuery.isNotEmpty) {
+            _followingFilterController.clear();
+            _followingFilterQuery = '';
+          }
+          _loadError = null;
           _isLoading = false;
         });
       } else {
+        if (!mounted || generation != _loadGeneration) return;
         setState(() {
+          _loadError = null;
           _isLoading = false;
         });
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _isLoading = false;
+        _loadError = friendlyErrorMessage(
+          e,
+          action: 'Could not load social connections',
+        );
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load social connections: $e')),
-      );
     }
   }
 
@@ -121,13 +163,10 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
   }
 
   Future<void> _toggleFollowUser(User user, bool isFollowing) async {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      ),
-    );
+    if (_pendingFollowUserIds.contains(user.id)) return;
+    setState(() {
+      _pendingFollowUserIds.add(user.id);
+    });
 
     try {
       if (isFollowing) {
@@ -137,7 +176,6 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
       }
 
       if (!mounted) return;
-      Navigator.pop(context); // Dismiss loading dialog
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -147,13 +185,29 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
           ),
         ),
       );
-      _loadSocialData(); // Refresh followers/following lists
+      await _loadSocialData(
+        showLoading: false,
+      ); // Refresh followers/following lists
     } catch (e) {
       if (!mounted) return;
-      Navigator.pop(context); // Dismiss loading dialog
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Action failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              e,
+              action: isFollowing
+                  ? 'Could not unfollow ${user.username}'
+                  : 'Could not follow ${user.username}',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _pendingFollowUserIds.remove(user.id);
+        });
+      }
     }
   }
 
@@ -161,11 +215,15 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.dispose();
+    _followingFilterController.dispose();
+    _followersFilterController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+
     return DefaultTabController(
       length: 4,
       child: MasterContainer(
@@ -174,25 +232,27 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
         bottomNavigationBar: const CampusMotionBottomBar(currentIndex: 2),
         onRefresh: _loadSocialData,
         children: [
-          const SizedBox(height: 50),
+          if (!isKeyboardOpen) ...[
+            const SizedBox(height: 50),
 
-          // Header
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24.0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Social Feed',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -1,
+            // Header
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24.0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Social Feed',
+                  style: TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -1,
+                  ),
                 ),
               ),
             ),
-          ),
 
-          const SizedBox(height: 20),
+            const SizedBox(height: 20),
+          ],
 
           // TabBar
           const TabBar(
@@ -214,20 +274,8 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
             child: TabBarView(
               children: [
                 const EventsFeedView(),
-                _isLoading
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.primary,
-                        ),
-                      )
-                    : _buildUserList(_following, isFollowingTab: true),
-                _isLoading
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.primary,
-                        ),
-                      )
-                    : _buildUserList(_followers, isFollowingTab: false),
+                _buildUserList(_following, isFollowingTab: true),
+                _buildUserList(_followers, isFollowingTab: false),
                 _buildSearchTab(),
               ],
             ),
@@ -248,56 +296,198 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
     }
   }
 
-  Widget _buildUserList(List<User> users, {required bool isFollowingTab}) {
-    if (users.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.people_outline, size: 64, color: Colors.grey.shade400),
-            const SizedBox(height: 16),
-            Text(
-              isFollowingTab
-                  ? 'You are not following anyone yet.'
-                  : 'You do not have any followers yet.',
-              style: TextStyle(color: Colors.grey.shade500, fontSize: 16),
-            ),
-          ],
+  InputDecoration _buildSearchInputDecoration({
+    required String hintText,
+    Widget? suffixIcon,
+    EdgeInsetsGeometry contentPadding = const EdgeInsets.symmetric(
+      horizontal: 16,
+      vertical: 14,
+    ),
+  }) {
+    return InputDecoration(
+      hintText: hintText,
+      prefixIcon: const Icon(Icons.search, color: AppColors.textSecondary),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: AppColors.surfaceLight,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+      ),
+      contentPadding: contentPadding,
+    );
+  }
+
+  Widget _buildScrollablePlaceholder(Widget child) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: constraints.maxWidth,
+            minHeight: constraints.maxHeight,
+          ),
+          child: child,
         ),
+      ),
+    );
+  }
+
+  Widget _buildUserList(List<User> users, {required bool isFollowingTab}) {
+    if (_isLoading) {
+      return const LoadingState();
+    }
+
+    if (_loadError != null) {
+      return ErrorState(message: _loadError!, onRetry: _loadSocialData);
+    }
+
+    if (users.isEmpty) {
+      return EmptyState(
+        icon: Icons.people_outline,
+        title: isFollowingTab
+            ? 'You are not following anyone yet.'
+            : 'You do not have any followers yet.',
       );
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 24),
-      itemCount: users.length,
-      itemBuilder: (context, index) {
-        final user = users[index];
-        return UserListTile(
-          user: user,
-          onTap: () => _openUserProfile(user),
-          trailing: _buildFollowButton(user),
-        );
-      },
+    final controller = isFollowingTab
+        ? _followingFilterController
+        : _followersFilterController;
+    final rawQuery = isFollowingTab
+        ? _followingFilterQuery
+        : _followersFilterQuery;
+    final normalizedQuery = rawQuery.trim().toLowerCase();
+    final filteredUsers = normalizedQuery.isEmpty
+        ? users
+        : users
+              .where(
+                (user) => user.username.toLowerCase().contains(normalizedQuery),
+              )
+              .toList();
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+          child: TextField(
+            controller: controller,
+            autocorrect: false,
+            textInputAction: TextInputAction.search,
+            onChanged: (value) {
+              setState(() {
+                if (isFollowingTab) {
+                  _followingFilterQuery = value;
+                } else {
+                  _followersFilterQuery = value;
+                }
+              });
+            },
+            decoration: _buildSearchInputDecoration(
+              hintText: 'Filter by username',
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
+              ),
+              suffixIcon: rawQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(
+                        Icons.clear,
+                        color: AppColors.textSecondary,
+                      ),
+                      tooltip: 'Clear search',
+                      onPressed: () {
+                        controller.clear();
+                        setState(() {
+                          if (isFollowingTab) {
+                            _followingFilterQuery = '';
+                          } else {
+                            _followersFilterQuery = '';
+                          }
+                        });
+                      },
+                    )
+                  : null,
+            ),
+          ),
+        ),
+        Expanded(
+          child: filteredUsers.isEmpty
+              ? _buildScrollablePlaceholder(
+                  const EmptyState(
+                    icon: Icons.search_off_outlined,
+                    title: 'No matching users',
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+                  itemCount: filteredUsers.length,
+                  itemBuilder: (context, index) {
+                    final user = filteredUsers[index];
+                    return UserListTile(
+                      user: user,
+                      onTap: () => _openUserProfile(user),
+                      trailing: _buildFollowButton(user),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 
   Widget _buildFollowButton(User user) {
     final isFollowing = _following.any((u) => u.id == user.id);
+    final isPending = _pendingFollowUserIds.contains(user.id);
+    final backgroundColor = isFollowing
+        ? AppColors.surfaceLight
+        : AppColors.primaryDark;
+    final foregroundColor = isFollowing
+        ? AppColors.textPrimary
+        : AppColors.background;
 
-    return ElevatedButton(
-      onPressed: () => _toggleFollowUser(user, isFollowing),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: isFollowing
-            ? Colors.grey.shade200
-            : AppColors.primaryDark,
-        foregroundColor: isFollowing ? Colors.black87 : AppColors.background,
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      ),
-      child: Text(
-        isFollowing ? 'Unfollow' : 'Follow',
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: isPending ? () {} : null,
+      child: ElevatedButton(
+        onPressed: isPending
+            ? null
+            : () => _toggleFollowUser(user, isFollowing),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: backgroundColor,
+          foregroundColor: foregroundColor,
+          disabledBackgroundColor: backgroundColor.withValues(alpha: 0.6),
+          disabledForegroundColor: foregroundColor,
+          elevation: 0,
+          minimumSize: const Size(84, 40),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        ),
+        child: isPending
+            ? SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: foregroundColor,
+                  semanticsLabel: isFollowing
+                      ? 'Unfollowing ${user.username}'
+                      : 'Following ${user.username}',
+                ),
+              )
+            : Text(
+                isFollowing ? 'Unfollow' : 'Follow',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
       ),
     );
   }
@@ -312,26 +502,8 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
             onChanged: _onSearchChanged,
             autocorrect: false,
             textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
+            decoration: _buildSearchInputDecoration(
               hintText: 'Search by username',
-              prefixIcon: const Icon(Icons.search),
-              filled: true,
-              fillColor: AppColors.surfaceLight,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(
-                  color: AppColors.primary,
-                  width: 1.5,
-                ),
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 14,
-              ),
             ),
           ),
           Expanded(child: _buildSearchResults()),

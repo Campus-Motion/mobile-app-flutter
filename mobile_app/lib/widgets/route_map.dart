@@ -745,56 +745,113 @@ class _PngEncoder {
   }
 }
 
-const String _kDefaultMapTilerApiKey = String.fromEnvironment(
-  'MAPTILER_API_KEY',
+const String _kDefaultTilesBaseUrl = String.fromEnvironment(
+  'TILES_BASE_URL',
+  defaultValue: 'https://tiles.campusmotion.ch',
 );
-const String _kMapTilerCopyrightUrl = 'https://www.maptiler.com/copyright/';
 const String _kOsmCopyrightUrl = 'https://www.openstreetmap.org/copyright';
+const String _kSwisstopoTermsUrl =
+    'https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices';
+
+String _normalizeTilesBaseUrl(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) {
+    return 'https://tiles.campusmotion.ch';
+  }
+  return trimmed.endsWith('/')
+      ? trimmed.substring(0, trimmed.length - 1)
+      : trimmed;
+}
 
 enum _MapBaseStyle {
   dark(
     label: 'Dark',
-    urlTemplate:
-        'https://api.maptiler.com/maps/streets-v2-dark/256/{z}/{x}/{y}.png?key={apiKey}',
+    relativePath: '/styles/dark/{z}/{x}/{y}.png',
     maxNativeZoom: 19,
-    attribution: '© MapTiler © OpenStreetMap contributors',
+    attribution: '© OpenStreetMap contributors',
     usesOsmData: true,
     icon: Icons.dark_mode_outlined,
+    minLat: 42.69,
+    maxLat: 48.41,
+    minLng: 4.84,
+    maxLng: 16.77,
+    outOfCoverageMessage: 'Detailed map covers Switzerland and the Alps',
+    outOfCoverageTooltip:
+        'Detailed Dark and Standard map tiles cover Switzerland and neighboring Alpine regions.',
   ),
   standard(
     label: 'Standard',
-    urlTemplate:
-        'https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key={apiKey}',
+    relativePath: '/styles/standard/{z}/{x}/{y}.png',
     maxNativeZoom: 19,
-    attribution: '© MapTiler © OpenStreetMap contributors',
+    attribution: '© OpenStreetMap contributors',
     usesOsmData: true,
     icon: Icons.map_outlined,
+    minLat: 42.69,
+    maxLat: 48.41,
+    minLng: 4.84,
+    maxLng: 16.77,
+    outOfCoverageMessage: 'Detailed map covers Switzerland and the Alps',
+    outOfCoverageTooltip:
+        'Detailed Dark and Standard map tiles cover Switzerland and neighboring Alpine regions.',
   ),
   satellite(
-    label: 'Satellite',
-    urlTemplate:
-        'https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg?key={apiKey}',
-    maxNativeZoom: 19,
-    attribution: '© MapTiler',
+    label: 'Satellite (CH)',
+    absoluteUrlTemplate:
+        'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',
+    maxNativeZoom: 18,
+    attribution: '© swisstopo',
     usesOsmData: false,
     icon: Icons.satellite_alt_outlined,
+    minLat: 45.81,
+    maxLat: 47.81,
+    minLng: 5.95,
+    maxLng: 10.50,
+    outOfCoverageMessage: 'Satellite imagery covers Switzerland only',
+    outOfCoverageTooltip:
+        'swisstopo satellite imagery covers Switzerland only. Switch to Dark or Standard for the Alps.',
   );
 
   final String label;
-  final String urlTemplate;
+  final String? relativePath;
+  final String? absoluteUrlTemplate;
   final int maxNativeZoom;
   final String attribution;
   final bool usesOsmData;
   final IconData icon;
+  final double minLat;
+  final double maxLat;
+  final double minLng;
+  final double maxLng;
+  final String outOfCoverageMessage;
+  final String outOfCoverageTooltip;
 
   const _MapBaseStyle({
     required this.label,
-    required this.urlTemplate,
+    this.relativePath,
+    this.absoluteUrlTemplate,
     required this.maxNativeZoom,
     required this.attribution,
     required this.usesOsmData,
     required this.icon,
+    required this.minLat,
+    required this.maxLat,
+    required this.minLng,
+    required this.maxLng,
+    required this.outOfCoverageMessage,
+    required this.outOfCoverageTooltip,
   });
+
+  String resolveUrlTemplate(String tilesBaseUrl) {
+    final absolute = absoluteUrlTemplate;
+    if (absolute != null) return absolute;
+    return '$tilesBaseUrl$relativePath';
+  }
+
+  bool containsPoint(LatLng point) =>
+      point.latitude >= minLat &&
+      point.latitude <= maxLat &&
+      point.longitude >= minLng &&
+      point.longitude <= maxLng;
 }
 
 /// Reusable map widget displaying either:
@@ -804,9 +861,11 @@ enum _MapBaseStyle {
 ///   Campus Motion styled Pace Scale card).
 /// - A multi-activity Strava-style raster heatmap in the style of
 ///   `Trail/heatmap_v2.py` (Gaussian-blurred continuous raster overlay colored
-///   by discipline `routeColor` on top of selectable MapTiler Cloud base map
-///   tiles — Dark by default, Standard, or Satellite — with a Campus Motion
-///   styled summary card showing workouts, min intensity, and max intensity).
+///   by discipline `routeColor` on top of selectable base map tiles — Campus
+///   Motion self-hosted Dark by default or Standard for Switzerland and the
+///   Alps, or optional swisstopo Satellite for Switzerland — with a Campus
+///   Motion styled summary card showing workouts, min intensity, and max
+///   intensity).
 /// - A planned route ([plannedPath]) as one primary-coloured line with
 ///   start/finish markers and no pace scale.
 class RouteMap extends StatefulWidget {
@@ -822,7 +881,7 @@ class RouteMap extends StatefulWidget {
   final String? activityType;
   final bool interactive;
   final TileProvider? tileProvider;
-  final String? mapTilerApiKey;
+  final String? tilesBaseUrl;
   final Future<bool> Function(Uri uri)? onOpenAttributionUrl;
 
   const RouteMap({
@@ -835,31 +894,9 @@ class RouteMap extends StatefulWidget {
     this.activityType,
     this.interactive = true,
     this.tileProvider,
-    this.mapTilerApiKey,
+    this.tilesBaseUrl,
     this.onOpenAttributionUrl,
   });
-
-  /// Strips the volatile `key` query parameter before hashing a tile URL into
-  /// a cache key so the API key is not stored in cache keys and cached tiles
-  /// stay reusable across key rotations.
-  static String tileCacheKey(String url) {
-    final uri = Uri.tryParse(url);
-    if (uri == null || !uri.queryParameters.containsKey('key')) {
-      return BuiltInMapCachingProvider.uuidTileKeyGenerator(url);
-    }
-    final filteredParams = Map<String, String>.from(uri.queryParameters)
-      ..remove('key');
-    final sanitized = Uri(
-      scheme: uri.scheme,
-      userInfo: uri.userInfo,
-      host: uri.host,
-      port: uri.hasPort ? uri.port : null,
-      path: uri.path,
-      queryParameters: filteredParams.isEmpty ? null : filteredParams,
-      fragment: uri.hasFragment ? uri.fragment : null,
-    ).toString();
-    return BuiltInMapCachingProvider.uuidTileKeyGenerator(sanitized);
-  }
 
   @override
   State<RouteMap> createState() => _RouteMapState();
@@ -869,7 +906,7 @@ class RouteMap extends StatefulWidget {
 /// fullscreen cleanup never dispose a provider still used by another map.
 class _MapTileLayer extends StatefulWidget {
   final _MapBaseStyle style;
-  final String apiKey;
+  final String urlTemplate;
   final TileProvider? externalTileProvider;
   final bool useTestTiles;
   final ErrorTileCallBack? errorTileCallback;
@@ -878,7 +915,7 @@ class _MapTileLayer extends StatefulWidget {
   const _MapTileLayer({
     super.key,
     required this.style,
-    required this.apiKey,
+    required this.urlTemplate,
     required this.externalTileProvider,
     required this.useTestTiles,
     required this.errorTileCallback,
@@ -901,11 +938,7 @@ class _MapTileLayerState extends State<_MapTileLayer> {
     }
     return _ownedProvider ??= widget.useTestTiles
         ? _TestTileProvider()
-        : NetworkTileProvider(
-            cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
-              tileKeyGenerator: RouteMap.tileCacheKey,
-            ),
-          );
+        : NetworkTileProvider();
   }
 
   @override
@@ -925,8 +958,7 @@ class _MapTileLayerState extends State<_MapTileLayer> {
   @override
   Widget build(BuildContext context) {
     return TileLayer(
-      urlTemplate: widget.style.urlTemplate,
-      additionalOptions: {'apiKey': widget.apiKey},
+      urlTemplate: widget.urlTemplate,
       maxNativeZoom: widget.style.maxNativeZoom,
       userAgentPackageName: 'ch.campusmotion.app',
       tileProvider: _resolveProvider(),
@@ -994,9 +1026,9 @@ class _RouteMapState extends State<RouteMap> {
   @override
   void didUpdateWidget(covariant RouteMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final apiKeyChanged = oldWidget.mapTilerApiKey != widget.mapTilerApiKey;
+    final tilesBaseUrlChanged = oldWidget.tilesBaseUrl != widget.tilesBaseUrl;
     final tileProviderChanged = oldWidget.tileProvider != widget.tileProvider;
-    if (apiKeyChanged || tileProviderChanged) {
+    if (tilesBaseUrlChanged || tileProviderChanged) {
       _resetTileFailureState();
     }
     final mapDataChanged =
@@ -1008,7 +1040,7 @@ class _RouteMapState extends State<RouteMap> {
     if (mapDataChanged) {
       _recomputeMapData();
     }
-    if (mapDataChanged || apiKeyChanged || tileProviderChanged) {
+    if (mapDataChanged || tilesBaseUrlChanged || tileProviderChanged) {
       _notifyFullscreenDialog();
     }
   }
@@ -1026,17 +1058,16 @@ class _RouteMapState extends State<RouteMap> {
       .toString()
       .contains('TestWidgetsFlutterBinding');
 
-  String get _resolvedApiKey =>
-      (widget.mapTilerApiKey ?? _kDefaultMapTilerApiKey).trim();
+  String get _resolvedTilesBaseUrl =>
+      _normalizeTilesBaseUrl(widget.tilesBaseUrl ?? _kDefaultTilesBaseUrl);
 
-  bool get _shouldLoadTiles {
-    final useImplicitTestTiles =
-        _isTestBinding &&
-        widget.tileProvider == null &&
-        widget.mapTilerApiKey == null;
-    return widget.tileProvider != null ||
-        _resolvedApiKey.isNotEmpty ||
-        useImplicitTestTiles;
+  bool _isOutsideCoverage(_MapBaseStyle style) {
+    if (_allPoints.isEmpty) return false;
+    final center = _allPoints.length == 1
+        ? _allPoints.first
+        : (_heatmapRaster?.bounds ?? LatLngBounds.fromPoints(_allPoints))
+              .center;
+    return !style.containsPoint(center);
   }
 
   CameraFit _currentCameraFit() {
@@ -1367,8 +1398,7 @@ class _RouteMapState extends State<RouteMap> {
   Widget _buildFlutterMap({
     required CameraFit cameraFit,
     required TileProvider? externalTileProvider,
-    required bool showTileLayer,
-    required String apiKey,
+    required String tilesBaseUrl,
     required _MapBaseStyle style,
     required bool interactive,
     required bool isFullscreen,
@@ -1377,6 +1407,7 @@ class _RouteMapState extends State<RouteMap> {
     required List<Marker> markers,
   }) {
     final generation = _tileConfigGeneration;
+    final urlTemplate = style.resolveUrlTemplate(tilesBaseUrl);
     return FlutterMap(
       options: MapOptions(
         initialCameraFit: cameraFit,
@@ -1388,21 +1419,20 @@ class _RouteMapState extends State<RouteMap> {
         ),
       ),
       children: [
-        if (showTileLayer)
-          _MapTileLayer(
-            key: ValueKey(style),
-            style: style,
-            apiKey: apiKey,
-            externalTileProvider: externalTileProvider,
-            useTestTiles: _isTestBinding,
-            errorTileCallback: (_, _, _) =>
-                _handleTileLoadError(generation, isFullscreen: isFullscreen),
-            onTileLoadSuccess: (finishedAt) => _handleTileLoadSuccess(
-              generation,
-              finishedAt,
-              isFullscreen: isFullscreen,
-            ),
+        _MapTileLayer(
+          key: ValueKey(style),
+          style: style,
+          urlTemplate: urlTemplate,
+          externalTileProvider: externalTileProvider,
+          useTestTiles: _isTestBinding,
+          errorTileCallback: (_, _, _) =>
+              _handleTileLoadError(generation, isFullscreen: isFullscreen),
+          onTileLoadSuccess: (finishedAt) => _handleTileLoadSuccess(
+            generation,
+            finishedAt,
+            isFullscreen: isFullscreen,
           ),
+        ),
         if (heatmapRaster != null)
           OverlayImageLayer(
             overlayImages: [
@@ -1589,31 +1619,47 @@ class _RouteMapState extends State<RouteMap> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Map tiles © MapTiler',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              _buildCopyrightLinkRow(
-                dialogContext,
-                label: 'MapTiler',
-                url: _kMapTilerCopyrightUrl,
-                launcher: launcher,
-              ),
               if (style.usesOsmData) ...[
-                const SizedBox(height: 8),
                 const Text(
-                  'Map data © OpenStreetMap contributors, available under the '
-                  'Open Database License (ODbL).',
+                  'Map data © OpenStreetMap contributors',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Dark and Standard tiles are self-hosted by Campus Motion '
+                  '(Switzerland and Alps coverage). Map data is available '
+                  'under the Open Database License (ODbL).',
                   style: TextStyle(fontSize: 14, color: AppColors.textPrimary),
                 ),
                 _buildCopyrightLinkRow(
                   dialogContext,
                   label: 'OpenStreetMap',
                   url: _kOsmCopyrightUrl,
+                  launcher: launcher,
+                ),
+              ] else ...[
+                const Text(
+                  'Satellite imagery © swisstopo',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Optional aerial imagery provided by the Federal Office of '
+                  'Topography swisstopo (Switzerland coverage).',
+                  style: TextStyle(fontSize: 14, color: AppColors.textPrimary),
+                ),
+                _buildCopyrightLinkRow(
+                  dialogContext,
+                  label: 'swisstopo',
+                  url: _kSwisstopoTermsUrl,
                   launcher: launcher,
                 ),
               ],
@@ -1671,17 +1717,9 @@ class _RouteMapState extends State<RouteMap> {
   Widget _buildAttributionBadge(
     BuildContext context,
     _MapBaseStyle style, {
-    required bool showTileLayer,
     required bool tileLoadFailed,
+    required bool isOutsideCoverage,
   }) {
-    if (!showTileLayer) {
-      return _buildStatusPill(
-        icon: Icons.layers_clear_outlined,
-        message: 'Map tiles unavailable',
-        tooltip: 'Background map tiles are currently unavailable.',
-      );
-    }
-
     final attributionButton = Semantics(
       button: true,
       label: 'Map attribution: ${style.attribution}',
@@ -1736,7 +1774,7 @@ class _RouteMapState extends State<RouteMap> {
       ),
     );
 
-    if (!tileLoadFailed) {
+    if (!tileLoadFailed && !isOutsideCoverage) {
       return attributionButton;
     }
 
@@ -1744,12 +1782,22 @@ class _RouteMapState extends State<RouteMap> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        _buildStatusPill(
-          icon: Icons.cloud_off_outlined,
-          message: 'Map tiles could not be loaded',
-          tooltip: 'Check your internet connection and try again.',
-        ),
-        const SizedBox(height: 4),
+        if (tileLoadFailed) ...[
+          _buildStatusPill(
+            icon: Icons.cloud_off_outlined,
+            message: 'Map tiles could not be loaded',
+            tooltip: 'Check your internet connection and try again.',
+          ),
+          const SizedBox(height: 4),
+        ],
+        if (isOutsideCoverage) ...[
+          _buildStatusPill(
+            icon: Icons.public_off_outlined,
+            message: style.outOfCoverageMessage,
+            tooltip: style.outOfCoverageTooltip,
+          ),
+          const SizedBox(height: 4),
+        ],
         attributionButton,
       ],
     );
@@ -1786,9 +1834,10 @@ class _RouteMapState extends State<RouteMap> {
               }
             };
             final hasMapData = mounted && _allPoints.isNotEmpty;
-            final showTileLayer = hasMapData && _shouldLoadTiles;
             final singleAnalysis = _singleAnalysis;
             final heatmapRaster = _heatmapRaster;
+            final isOutsideCoverage =
+                hasMapData && _isOutsideCoverage(_selectedStyle);
             return MasterContainer(
               scrollable: false,
               padding: EdgeInsets.zero,
@@ -1801,8 +1850,7 @@ class _RouteMapState extends State<RouteMap> {
                             ? _buildFlutterMap(
                                 cameraFit: _currentCameraFit(),
                                 externalTileProvider: widget.tileProvider,
-                                showTileLayer: showTileLayer,
-                                apiKey: _resolvedApiKey,
+                                tilesBaseUrl: _resolvedTilesBaseUrl,
                                 style: _selectedStyle,
                                 interactive: true,
                                 isFullscreen: true,
@@ -1861,8 +1909,8 @@ class _RouteMapState extends State<RouteMap> {
                               _buildAttributionBadge(
                                 dialogContext,
                                 _selectedStyle,
-                                showTileLayer: showTileLayer,
                                 tileLoadFailed: _fullscreenTileLoadFailed,
+                                isOutsideCoverage: isOutsideCoverage,
                               ),
                               if (singleAnalysis != null &&
                                   singleAnalysis.records.length > 1)
@@ -1898,7 +1946,7 @@ class _RouteMapState extends State<RouteMap> {
     final heatmapRaster = _heatmapRaster;
     final polylines = _polylines;
     final markers = _markers;
-    final showTileLayer = _shouldLoadTiles;
+    final isOutsideCoverage = _isOutsideCoverage(_selectedStyle);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1924,8 +1972,7 @@ class _RouteMapState extends State<RouteMap> {
                 _buildFlutterMap(
                   cameraFit: _currentCameraFit(),
                   externalTileProvider: widget.tileProvider,
-                  showTileLayer: showTileLayer,
-                  apiKey: _resolvedApiKey,
+                  tilesBaseUrl: _resolvedTilesBaseUrl,
                   style: _selectedStyle,
                   interactive: widget.interactive,
                   isFullscreen: false,
@@ -1974,8 +2021,8 @@ class _RouteMapState extends State<RouteMap> {
                     child: _buildAttributionBadge(
                       context,
                       _selectedStyle,
-                      showTileLayer: showTileLayer,
                       tileLoadFailed: _inlineTileLoadFailed,
+                      isOutsideCoverage: isOutsideCoverage,
                     ),
                   ),
                 ),

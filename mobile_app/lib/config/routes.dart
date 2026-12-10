@@ -99,7 +99,53 @@ class AppRoutes {
     }
   }
 
+  static int? _tabIndex(String? routeName) {
+    switch (routeName) {
+      case dashboard:
+        return 0;
+      case trail:
+        return 1;
+      case social:
+        return 2;
+      case profile:
+        return 3;
+      default:
+        return null;
+    }
+  }
+
+  static int _tabSlideDirection = 0;
+
+  static Route<dynamic> _buildTabRoute(
+    Widget page,
+    RouteSettings routeSettings,
+  ) {
+    final fromIndex = routeSettings.arguments is int
+        ? routeSettings.arguments as int
+        : null;
+    final toIndex = _tabIndex(routeSettings.name);
+
+    if (fromIndex == null ||
+        fromIndex < 0 ||
+        fromIndex > 3 ||
+        toIndex == null ||
+        fromIndex == toIndex) {
+      _tabSlideDirection = 0;
+      return _TabPageRoute(builder: (_) => page, settings: routeSettings);
+    }
+
+    final direction = toIndex > fromIndex ? 1 : -1;
+    _tabSlideDirection = direction;
+
+    return _TabPageRoute(
+      builder: (_) => page,
+      settings: routeSettings,
+      beginOffset: Offset(direction.toDouble(), 0.0),
+    );
+  }
+
   static Route<dynamic> generateRoute(RouteSettings routeSettings) {
+    _tabSlideDirection = 0;
     final routeName = routeSettings.name;
     if (isUserProfileRoute(routeName)) {
       final isSignedIn =
@@ -145,17 +191,17 @@ class AppRoutes {
           settings: routeSettings,
         );
       case dashboard:
-        return MaterialPageRoute(builder: (_) => const HomeIndexScreen());
+        return _buildTabRoute(const HomeIndexScreen(), routeSettings);
       case trail:
-        return MaterialPageRoute(builder: (_) => const ActivityIndexScreen());
+        return _buildTabRoute(const ActivityIndexScreen(), routeSettings);
       case heatmap:
         return MaterialPageRoute(builder: (_) => const HeatmapScreen());
       case recordActivity:
         return MaterialPageRoute(builder: (_) => const ActivityRecordScreen());
       case social:
-        return MaterialPageRoute(builder: (_) => const SocialIndexScreen());
+        return _buildTabRoute(const SocialIndexScreen(), routeSettings);
       case profile:
-        return MaterialPageRoute(builder: (_) => const ProfileIndexScreen());
+        return _buildTabRoute(const ProfileIndexScreen(), routeSettings);
       case editProfile:
         return MaterialPageRoute(builder: (_) => const ProfileEditScreen());
       case settings:
@@ -217,6 +263,77 @@ class AppRoutes {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _TabPageRoute extends MaterialPageRoute<dynamic> {
+  final Offset? beginOffset;
+
+  _TabPageRoute({
+    required super.builder,
+    required super.settings,
+    this.beginOffset,
+  });
+
+  SlideTransition _buildSlide({
+    required Animation<double> animation,
+    required Offset begin,
+    required Offset end,
+    required Widget child,
+  }) {
+    return SlideTransition(
+      position: animation.drive(
+        Tween<Offset>(
+          begin: begin,
+          end: end,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
+      ),
+      child: child,
+    );
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    var result = child;
+    var hasCustomTransition = false;
+
+    final incomingOffset = beginOffset;
+    if (incomingOffset != null && !animation.isCompleted) {
+      result = _buildSlide(
+        animation: animation,
+        begin: incomingOffset,
+        end: Offset.zero,
+        child: result,
+      );
+      hasCustomTransition = true;
+    }
+
+    final exitDirection = AppRoutes._tabSlideDirection;
+    if (exitDirection != 0 && !secondaryAnimation.isDismissed) {
+      result = _buildSlide(
+        animation: secondaryAnimation,
+        begin: Offset.zero,
+        end: Offset(-exitDirection.toDouble(), 0.0),
+        child: result,
+      );
+      hasCustomTransition = true;
+    }
+
+    if (hasCustomTransition) {
+      return result;
+    }
+
+    return super.buildTransitions(
+      context,
+      animation,
+      secondaryAnimation,
+      child,
     );
   }
 }

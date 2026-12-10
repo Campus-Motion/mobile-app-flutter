@@ -59,16 +59,20 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `AppButton` | `app_button.dart` | Every button. Variants `primary`, `secondary`, `outline`, `danger`; `isLoading` shows a spinner and blocks taps; optional `icon`. |
 | `StatItem` | `stat_item.dart` | A figure with unit and label ("12.4 km, Distance"). |
 | `ActivityCard` | `activity_card.dart` | One logged activity: sport icon and colour, title, date, duration, public or private badge. Delegates sport icon and colour lookup to `ActivityType`. |
-| `EventPreviewCard` | `event_preview_card.dart` | An upcoming-event preview: compact square tile for horizontal carousels by default, or a full-width feed card (`fullWidth: true`) with organization logo and name, pin icon, location and `SourceBadge`. |
+| `EventPreviewCard` | `event_preview_card.dart` | An upcoming-event preview: compact square tile for horizontal carousels by default (showing `EventCountdownBadge` for events within 7 days), or a full-width feed card (`fullWidth: true`) with organization logo and name, pin icon, location and `SourceBadge`. |
+| `EventCountdownBadge` | `event_countdown_badge.dart` | Compact pill badge pairing `Icons.schedule` with a relative countdown label (`Today`, `Tomorrow`, `In N days`) using `AppColors.primaryDark` on `AppColors.cardBackground`. |
 | `SourceBadge` | `source_badge.dart` | Small "via Strava" chip shown on relayed partner club events and clubs. |
-| `NewsCard` | `news_card.dart` | One news item with optional cover photo, date, title and body. |
-| `PrivacyPolicyDialog` | `privacy_policy_dialog.dart` | The privacy policy, opened with `PrivacyPolicyDialog.show(context)`. |
+| `NewsCard` | `news_card.dart` | One news item with optional cover photo, date, title, body, and optional line truncation with a `Read more` cue. |
+| `NewsArticleSheet` | `news_article_sheet.dart` | Scrollable modal bottom-sheet view of a full news item with optional cover photo, date, title, complete body and a close button. |
+| `LegalDocumentDialog` | `legal_document_dialog.dart` | Shared modal dialog for legal documents (`title`, optional `version`, scrollable `LegalDocumentSection` list, close and dismiss actions). |
+| `PrivacyPolicyDialog` | `privacy_policy_dialog.dart` | The privacy policy built on `LegalDocumentDialog`, opened with `PrivacyPolicyDialog.show(context)`. |
+| `TermsDialog` | `terms_dialog.dart` | The Terms of Service built on `LegalDocumentDialog` with its version constant (`TermsDialog.version`), opened with `TermsDialog.show(context)`. |
 | `ThemedText` | `themed_text.dart` | Text bound to the app text theme. |
 | `HeatmapView` | `heatmap_view.dart` | Personal raster with pinch zoom, geographic bounds and no external map provider. |
 | `LoadingState` | `loading_state.dart` | Centred brand-coloured spinner with optional fixed `height`. |
 | `ErrorState` | `error_state.dart` | Error icon, message and optional `onRetry` `AppButton`. |
 | `EmptyState` | `empty_state.dart` | Icon, title and optional subtitle when a section or list has no items. |
-| `RouteMap` | `route_map.dart` | MapTiler Cloud route preview for activities and discipline heatmaps (Dark, Standard, Satellite styles via `--dart-define=MAPTILER_API_KEY`) with polyline tracks, raster heatmaps, a planned route (`plannedPath`) drawn in one `AppColors.primary` line without the pace scale, and tappable MapTiler / OpenStreetMap attribution dialog. |
+| `RouteMap` | `route_map.dart` | Route preview for activities and discipline heatmaps using Campus Motion's self-hosted Dark (default) and Standard OpenStreetMap tiles (`--dart-define=TILES_BASE_URL`, defaulting to `https://tiles.campusmotion.ch`, Switzerland and Alps coverage) and optional swisstopo Satellite (`wmts.geo.admin.ch`, Switzerland coverage), with polyline tracks, raster heatmaps, a planned route (`plannedPath`) drawn in one `AppColors.primary` line without the pace scale, an out-of-coverage notice pill, and a tappable OpenStreetMap / swisstopo attribution dialog. |
 | `SportTypeSelector` | `sport_type_selector.dart` | Horizontal selectable sport pills driven by `ActivityType.values` (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`) using each type's icon and colour. |
 | `WorkoutMetricsPanel` | `workout_metrics_panel.dart` | Live workout telemetry card showing status badge (`Ready`, `Recording`, `Paused`), elapsed time, distance, average pace and optional target loop progress. |
 | `WorkoutControlBar` | `workout_control_bar.dart` | Workout recording controls (`Start activity`, `Pause`, `Resume`, `Finish`, `Discard`) built with `AppButton` variants. |
@@ -77,8 +81,10 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `PlannedRouteOptions` | `planned_route_options.dart` | Sits inside `LoopRouteCard` for running and walking: difficulty chips (`Easy`, `Moderate`, `Hard`), a `Find routes` action and the planner's suggested loops as a tappable list; picking one shows only that route, its path on a `RouteMap` and a `Choose another route` action. In route selection, `Start activity` stays disabled until a route is picked, and the picked route's map stays above the timer while recording or paused. |
 | `DisciplineStatsCard` | `discipline_stats_card.dart` | Per-discipline summary split into two cards with external headings: `Total` (activity count, total distance, total time in `min`, optional total elevation gain/loss) and `Best` (longest distance, longest duration in `min`, optional `Best elevation` with an info popup explaining absolute elevation `D+ + |D-|` — elevation hidden for swimming), count-only mode for `Other`, and a GPS `.fit` coverage note when some activities lack GPS tracks. |
 | `PersonalMilestonesCard` | `personal_milestones_card.dart` | Profile summary card displaying cross-sport highlights computed locally from logged activities: `Number of activities` and `Week Streak` (consecutive active ISO weeks). Hidden when there are no activities. |
+| `WeeklySummaryCard` | `weekly_summary_card.dart` | Current-week (Monday 00:00 local time through now) activity summary built with `AppCard` and three `StatItem` tiles (sessions, total distance in `km`, total active time). |
 | `ActivityTypeFilterBar` | `activity_type_filter_bar.dart` | Horizontal bar of harmonized activity-type filter chips driven by `ActivityType.values` (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`) supporting single-select or multi-select filtering. |
 | `ActivityTypeFilterDropdown` | `activity_type_filter_dropdown.dart` | Discreet dropdown button opening a vertical multi-select column of `ActivityType.values` (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`) for filtering the Activity Hub list. |
+| `ActivitySortDropdown` | `activity_sort_dropdown.dart` | Discreet dropdown button opening a menu of `ActivitySortOption` values (`Newest`, `Longest distance`, `Longest duration`) for ordering the Activity Hub list, with a minimum 48x48 tap target. |
 | `PasswordField` | `password_field.dart` | Filled password input with lock prefix icon, error border styling, and an accessible show/hide visibility toggle. |
 
 ### Building from a Figma screenshot

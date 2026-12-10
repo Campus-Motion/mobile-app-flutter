@@ -7,9 +7,9 @@ import 'dart:io';
 ///
 /// Example:
 ///   dart run tool/check_coverage.dart
-///   dart run tool/check_coverage.dart 15.0
+///   dart run tool/check_coverage.dart 90.0
 void main(List<String> args) {
-  const double defaultFloor = 15.0;
+  const double defaultFloor = 90.0;
   final double minCoverage = args.isNotEmpty
       ? double.parse(args[0])
       : defaultFloor;

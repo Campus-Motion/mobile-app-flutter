@@ -230,7 +230,13 @@ void main() {
           () => AuthService().login('robin@epfl.ch', 'secret'),
         );
         await expectNoRawDetails(
-          () => AuthService().register('robin', 'robin@epfl.ch', 'secret'),
+          () => AuthService().register(
+            'robin',
+            'robin@epfl.ch',
+            'secret',
+            termsAcceptedAt: DateTime.utc(2026, 4, 1),
+            termsVersion: '1.0',
+          ),
         );
       },
     );

@@ -91,6 +91,12 @@ void main() {
   }
 
   Future<void> tapCreateAccountButton(WidgetTester tester) async {
+    final checkbox = find.byType(Checkbox);
+    if (tester.widget<Checkbox>(checkbox).value != true) {
+      await tester.ensureVisible(checkbox);
+      await tester.tap(checkbox);
+      await tester.pumpAndSettle();
+    }
     final button = find.widgetWithText(ElevatedButton, 'Create Account');
     await tester.ensureVisible(button);
     await tester.tap(button);

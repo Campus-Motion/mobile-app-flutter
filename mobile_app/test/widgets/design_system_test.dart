@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/widgets/app_card.dart';
@@ -25,6 +26,38 @@ void main() {
       await tester.tap(find.text('Test Content'));
       expect(tapped, isTrue);
     });
+
+    testWidgets(
+      'AppCard with onTap is focusable with Tab and activates with Enter and Space',
+      (tester) async {
+        var tapCount = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: AppCard(
+                onTap: () => tapCount++,
+                child: const Text('Keyboard Card'),
+              ),
+            ),
+          ),
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(tapCount, 0);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(tapCount, 1);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(tapCount, 2);
+      },
+    );
 
     testWidgets('AppButton renders text and triggers callback', (tester) async {
       bool pressed = false;

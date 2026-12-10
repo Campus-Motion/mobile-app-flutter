@@ -6,6 +6,7 @@ import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/loading_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
+import 'package:mobile_app/widgets/news_article_sheet.dart';
 import 'package:mobile_app/widgets/news_card.dart';
 import 'package:mobile_app/widgets/section_header.dart';
 import 'package:mobile_app/widgets/top_bar.dart';
@@ -61,6 +62,23 @@ class _HomeIndexScreenState extends State<HomeIndexScreen> {
       _eventsFuture = _loadUpcomingEvents();
     });
     await Future.wait([_newsFuture, _eventsFuture]);
+  }
+
+  void _openNewsArticle(NewsItem item) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.background,
+      constraints: const BoxConstraints(maxWidth: MasterContainer.maxWidth),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => NewsArticleSheet(
+        item: item,
+        onClose: () => Navigator.of(sheetContext).pop(),
+      ),
+    );
   }
 
   Widget _buildUpcomingEventsSlider() {
@@ -177,7 +195,13 @@ class _HomeIndexScreenState extends State<HomeIndexScreen> {
                   final newsItems = snapshot.data!;
                   return Column(
                     children: newsItems
-                        .map((item) => NewsCard(item: item))
+                        .map(
+                          (item) => NewsCard(
+                            item: item,
+                            maxBodyLines: 4,
+                            onTap: () => _openNewsArticle(item),
+                          ),
+                        )
                         .toList(),
                   );
                 },
