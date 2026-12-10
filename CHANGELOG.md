@@ -19,19 +19,3 @@ Maintainers write the entries when they cut a release, from the titles of the pu
 ## [Unreleased]
 
 No release has been published yet. The first tag will be `v1.0.0`.
-
-### Changed
-
-- Android no longer backs up or transfers the app's local data (#139).
-- Demo mode now ends cleanly: logging out, signing in or signing up after a demo session reaches the real service, and the demo token is never stored (#137).
-
-### Fixed
-
-- `setState` is no longer called after a screen is closed in Settings, Edit Profile and Social (#141).
-- Demo mode is shown only in debug builds and in builds launched with `MOCK_API=true` (#134).
-
-### Removed
-
-- Controls that did nothing: "Continue with Google", "Forgot Password?", "Connect Devices" and "Change Email/Password" (#138).
-- The invented statistics and the placeholder start button on the Connected Trail tab (#142).
-- Unused template images and the unused `flutter_signin_button` package (#140).
