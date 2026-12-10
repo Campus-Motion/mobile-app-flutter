@@ -21,6 +21,12 @@ abstract final class AuthRules {
     FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9._]')),
   ];
 
+  /// Blocks whitespace, which an email cannot contain, before the length cap
+  /// applies, so a pasted address with a stray space is not cut short.
+  static final List<TextInputFormatter> emailInputFormatters = [
+    FilteringTextInputFormatter.deny(RegExp(r'\s')),
+  ];
+
   /// The sign-up username rule, or null when [username] follows it.
   static String? usernameError(String username) =>
       _usernamePattern.hasMatch(username)

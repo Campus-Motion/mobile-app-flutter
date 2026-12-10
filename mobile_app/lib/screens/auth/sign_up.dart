@@ -197,11 +197,15 @@ class _SignUpScreenState extends State<SignUpScreen> {
         const SizedBox(height: 40),
 
         AutofillGroup(
+          // Save credentials only after success (finishAutofillContext), not
+          // when the user leaves after a failed attempt.
+          onDisposeAction: AutofillContextAction.cancel,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TextField(
                 controller: _usernameController,
+                enabled: !_isSubmitting,
                 textInputAction: TextInputAction.next,
                 autofillHints: const [AutofillHints.newUsername],
                 autocorrect: false,
@@ -216,12 +220,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
               const SizedBox(height: 16),
               TextField(
                 controller: _emailController,
+                enabled: !_isSubmitting,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
                 autofillHints: const [AutofillHints.email],
                 autocorrect: false,
                 enableSuggestions: false,
                 maxLength: AuthRules.emailMaxLength,
+                inputFormatters: AuthRules.emailInputFormatters,
                 decoration: _customInputDecoration(
                   'Email',
                   Icons.email_outlined,
@@ -230,6 +236,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
               const SizedBox(height: 16),
               PasswordField(
                 controller: _passwordController,
+                enabled: !_isSubmitting,
                 hintText: 'Password',
                 textInputAction: TextInputAction.next,
                 autofillHints: const [AutofillHints.newPassword],
@@ -237,6 +244,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
               const SizedBox(height: 16),
               PasswordField(
                 controller: _confirmPasswordController,
+                enabled: !_isSubmitting,
                 hintText: 'Confirm Password',
                 textInputAction: TextInputAction.done,
                 autofillHints: const [AutofillHints.newPassword],

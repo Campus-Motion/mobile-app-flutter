@@ -58,6 +58,15 @@ void main() {
     });
   });
 
+  test('the email input formatter drops whitespace', () {
+    final formatter = AuthRules.emailInputFormatters.single;
+    final result = formatter.formatEditUpdate(
+      TextEditingValue.empty,
+      const TextEditingValue(text: ' camille.b@epfl.ch\t '),
+    );
+    expect(result.text, 'camille.b@epfl.ch');
+  });
+
   group('AuthRules.newPasswordError', () {
     test('accepts 8 and 128 characters, including spaces', () {
       for (final password in ['12345678', ' padded ', 'p' * 128]) {

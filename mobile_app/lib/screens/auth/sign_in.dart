@@ -135,6 +135,9 @@ class _SignInScreenState extends State<SignInScreen> {
         const SizedBox(height: 40),
 
         AutofillGroup(
+          // Save credentials only after success (finishAutofillContext), not
+          // when the user leaves after a failed attempt.
+          onDisposeAction: AutofillContextAction.cancel,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -146,6 +149,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 autocorrect: false,
                 enableSuggestions: false,
                 maxLength: AuthRules.emailMaxLength,
+                inputFormatters: AuthRules.emailInputFormatters,
                 decoration: InputDecoration(
                   hintText: 'Email',
                   counterText: '',

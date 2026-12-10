@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -312,9 +313,62 @@ void main() {
           expect(field.enableSuggestions, isFalse);
           expect(field.autofillHints, isNotEmpty);
         }
-        expect(find.byType(AutofillGroup), findsOneWidget);
+        expect(
+          tester
+              .widget<AutofillGroup>(find.byType(AutofillGroup))
+              .onDisposeAction,
+          AutofillContextAction.cancel,
+        );
+
+        await tester.enterText(fields.at(1), ' camille.b@epfl.ch ');
+        expect(
+          tester.widget<TextField>(fields.at(1)).controller!.text,
+          'camille.b@epfl.ch',
+        );
       },
     );
+
+    testWidgets('locks the fields while the account is being created', (
+      tester,
+    ) async {
+      ApiService.mockMode = false;
+      final response = Completer<http.Response>();
+
+      await openSignUpOnStack(tester);
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'Camille.B');
+      await tester.enterText(fields.at(1), 'camille.b@epfl.ch');
+      await tester.enterText(fields.at(2), 'CampusRun2026!');
+      await tester.enterText(fields.at(3), 'CampusRun2026!');
+
+      await http.runWithClient(() async {
+        final checkbox = find.byType(Checkbox);
+        await tester.ensureVisible(checkbox);
+        await tester.tap(checkbox);
+        await tester.pumpAndSettle();
+        final button = find.widgetWithText(ElevatedButton, 'Create Account');
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pump();
+
+        for (final field in tester.widgetList<TextField>(fields)) {
+          expect(field.enabled, isFalse);
+        }
+
+        response.complete(
+          http.Response(
+            json.encode({'message': 'Email is already registered.'}),
+            409,
+            headers: {'content-type': 'application/json'},
+          ),
+        );
+        await tester.pumpAndSettle();
+      }, () => MockClient((_) => response.future));
+
+      for (final field in tester.widgetList<TextField>(fields)) {
+        expect(field.enabled, isTrue);
+      }
+    });
 
     testWidgets('sends the email trimmed and the password exactly as typed', (
       tester,

@@ -290,7 +290,12 @@ void main() {
           expect(field.autocorrect, isFalse);
           expect(field.enableSuggestions, isFalse);
         }
-        expect(find.byType(AutofillGroup), findsOneWidget);
+        expect(
+          tester
+              .widget<AutofillGroup>(find.byType(AutofillGroup))
+              .onDisposeAction,
+          AutofillContextAction.cancel,
+        );
       },
     );
 
