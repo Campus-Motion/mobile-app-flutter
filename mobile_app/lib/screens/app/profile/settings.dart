@@ -246,6 +246,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         'activities': activitiesResult.value!,
         'workout_draft': localWorkoutData['workout_draft'],
         'pending_activities': localWorkoutData['pending_activities'],
+        'record_route': localWorkoutData['record_route'],
         'followers': [
           for (final follower in followersResult.value!)
             _publicUserExportJson(follower),

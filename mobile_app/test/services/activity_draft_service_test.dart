@@ -834,4 +834,63 @@ void main() {
       },
     );
   });
+
+  group('Remembered Record my route position', () {
+    test('drops a write from a session that has since ended', () async {
+      final generation = draftService.sessionGeneration;
+      await draftService.clearAll();
+
+      expect(
+        await draftService.saveRecordRoute(
+          userId: 1,
+          enabled: true,
+          sessionGeneration: generation,
+        ),
+        isFalse,
+      );
+      expect(await draftService.loadRecordRoute(userId: 1), isNull);
+
+      expect(
+        await draftService.saveRecordRoute(
+          userId: 1,
+          enabled: true,
+          sessionGeneration: draftService.sessionGeneration,
+        ),
+        isTrue,
+      );
+      expect(await draftService.loadRecordRoute(userId: 1), isTrue);
+    });
+
+    test(
+      'is stored per user, exported and erased with the workout data',
+      () async {
+        expect(await draftService.loadRecordRoute(userId: 1), isNull);
+
+        expect(
+          await draftService.saveRecordRoute(userId: 1, enabled: true),
+          isTrue,
+        );
+        expect(await draftService.loadRecordRoute(userId: 1), isTrue);
+        expect(await draftService.loadRecordRoute(userId: 2), isNull);
+        expect(
+          (await draftService.exportLocalData(userId: 1))['record_route'],
+          isTrue,
+        );
+
+        // Clearing the draft keeps the choice.
+        await draftService.clearDraft();
+        expect(await draftService.loadRecordRoute(userId: 1), isTrue);
+
+        // Another account signing in on this device drops it.
+        await draftService.clearOtherUsersData(2);
+        expect(await draftService.loadRecordRoute(userId: 1), isNull);
+
+        // Logout and account deletion erase it.
+        await draftService.saveRecordRoute(userId: 2, enabled: false);
+        expect(await draftService.loadRecordRoute(userId: 2), isFalse);
+        await draftService.clearAll();
+        expect(await draftService.loadRecordRoute(userId: 2), isNull);
+      },
+    );
+  });
 }

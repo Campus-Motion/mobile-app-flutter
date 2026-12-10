@@ -20,19 +20,30 @@ class _LocalWorkoutState {
   WorkoutDraft? draft;
   final List<Map<String, dynamic>> pending;
 
-  _LocalWorkoutState({required this.draft, required this.pending});
+  /// The owner's last "Record my route" switch position, as
+  /// `{'user_id': int?, 'enabled': bool}`. Absent until the user first turns
+  /// the switch on and sees the route recording notice.
+  Map<String, dynamic>? recordRoute;
 
-  bool get isEmpty => draft == null && pending.isEmpty;
+  _LocalWorkoutState({
+    required this.draft,
+    required this.pending,
+    this.recordRoute,
+  });
+
+  bool get isEmpty => draft == null && pending.isEmpty && recordRoute == null;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'draft': ?draft?.toJson(),
     'pending_activities': pending,
+    'record_route': ?recordRoute,
   };
 }
 
-/// Persists the active workout draft and offline upload queue atomically under
-/// a single platform secure storage key, scoped per user and cleared on logout,
-/// HTTP 401 or account deletion.
+/// Persists the active workout draft, offline upload queue and remembered
+/// "Record my route" switch position atomically under a single platform secure
+/// storage key, scoped per user and cleared on logout, HTTP 401 or account
+/// deletion.
 class ActivityDraftService {
   static final ActivityDraftService _instance =
       ActivityDraftService._internal();
@@ -311,7 +322,18 @@ class ActivityDraftService {
       }
     }
 
-    return _LocalWorkoutState(draft: draft, pending: pending);
+    final rawRecordRoute = decoded['record_route'];
+    if (rawRecordRoute != null &&
+        (rawRecordRoute is! Map<String, dynamic> ||
+            rawRecordRoute['enabled'] is! bool)) {
+      throw const FormatException('Malformed stored route recording choice.');
+    }
+
+    return _LocalWorkoutState(
+      draft: draft,
+      pending: pending,
+      recordRoute: rawRecordRoute as Map<String, dynamic>?,
+    );
   }
 
   Future<bool> _writeState(_LocalWorkoutState state) {
@@ -370,6 +392,54 @@ class ActivityDraftService {
       }
       if (state.draft == null) return true;
       state.draft = null;
+      return _writeState(state);
+    });
+  }
+
+  /// Returns the remembered "Record my route" switch position for [userId],
+  /// or `null` when this user has never turned it on, and so has not seen the
+  /// route recording notice yet.
+  Future<bool?> loadRecordRoute({int? userId}) {
+    return _withQueueLock(() async {
+      if (!await _reconcilePendingErasure()) return null;
+      try {
+        final choice = (await _readStateStrict()).recordRoute;
+        if (choice == null || !_matchesOwner(choice, userId)) return null;
+        return choice['enabled'] as bool;
+      } catch (e) {
+        debugPrint('[ActivityDraftService] Could not load route choice: $e');
+        return null;
+      }
+    });
+  }
+
+  /// Remembers the "Record my route" switch position for [userId]. A stored
+  /// position also records that the route recording notice was shown.
+  ///
+  /// Pass the [sessionGeneration] read when the user made the choice: if the
+  /// session ended since (logout, expiry or account deletion), the write is
+  /// dropped so it cannot recreate data that erasure just removed.
+  Future<bool> saveRecordRoute({
+    int? userId,
+    required bool enabled,
+    int? sessionGeneration,
+  }) {
+    return _withQueueLock(() async {
+      if (sessionGeneration != null && sessionGeneration != _generation) {
+        return false;
+      }
+      if (!await _reconcilePendingErasure()) return false;
+      final _LocalWorkoutState state;
+      try {
+        state = await _readStateStrict();
+      } catch (e) {
+        debugPrint('[ActivityDraftService] Could not save route choice: $e');
+        return false;
+      }
+      state.recordRoute = <String, dynamic>{
+        'user_id': userId,
+        'enabled': enabled,
+      };
       return _writeState(state);
     });
   }
@@ -539,6 +609,11 @@ class ActivityDraftService {
         state.draft = null;
         changed = true;
       }
+      if (state.recordRoute != null &&
+          state.recordRoute!['user_id'] != currentUserId) {
+        state.recordRoute = null;
+        changed = true;
+      }
       final beforeCount = state.pending.length;
       state.pending.removeWhere((entry) => entry['user_id'] != currentUserId);
       if (state.pending.length != beforeCount) {
@@ -600,9 +675,14 @@ class ActivityDraftService {
           })
           .toList();
 
+      final routeChoice = state.recordRoute;
       return <String, dynamic>{
         'workout_draft': ownedDraft?.toJson(),
         'pending_activities': ownedPending,
+        'record_route':
+            routeChoice != null && _matchesOwner(routeChoice, userId)
+            ? routeChoice['enabled']
+            : null,
       };
     });
   }

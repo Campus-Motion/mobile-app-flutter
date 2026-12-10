@@ -6,6 +6,8 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Campus Motion uses your location only while you record a workout with Record my route turned on.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Campus Motion</string>
 	<key>CFBundleExecutable</key>

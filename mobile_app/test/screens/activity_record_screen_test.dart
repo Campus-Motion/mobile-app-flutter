@@ -184,6 +184,7 @@ void main() {
           isTrue,
         );
 
+        await tester.ensureVisible(find.text('Start activity'));
         await tester.tap(find.text('Start activity'));
         await tester.pump();
 
@@ -227,6 +228,7 @@ void main() {
           find.byKey(const ValueKey<String>('sport_pill_cycle')),
         );
         await tester.pump();
+        await tester.ensureVisible(find.text('Start activity'));
         await tester.tap(find.text('Start activity'));
         await tester.pump();
 
@@ -263,6 +265,13 @@ void main() {
     testWidgets(
       'back navigation during active or paused workout shows confirmation dialog',
       (tester) async {
+        // Tall enough for the back button and the workout controls together.
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
         await tester.pumpWidget(
           MaterialApp(
             onGenerateRoute: AppRoutes.generateRoute,
@@ -333,6 +342,7 @@ void main() {
           const MaterialApp(home: ActivityRecordScreen()),
         );
 
+        await tester.ensureVisible(find.text('Start activity'));
         await tester.tap(find.text('Start activity'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 2));
@@ -395,6 +405,13 @@ void main() {
     testWidgets(
       'paused Discard button resets session to Ready and Finish opens post-workout summary',
       (tester) async {
+        // Tall enough for the paused controls, whose Discard row sits below.
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
         await tester.pumpWidget(
           MaterialApp(
             onGenerateRoute: AppRoutes.generateRoute,
@@ -416,6 +433,7 @@ void main() {
         await tester.tap(find.text('Open Record'));
         await tester.pumpAndSettle();
 
+        await tester.ensureVisible(find.text('Start activity'));
         await tester.tap(find.text('Start activity'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 3));
@@ -436,6 +454,7 @@ void main() {
           isTrue,
         );
 
+        await tester.ensureVisible(find.text('Start activity'));
         await tester.tap(find.text('Start activity'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 2));
@@ -520,6 +539,7 @@ void main() {
         );
         await tester.pump();
 
+        await tester.ensureVisible(find.text('Start activity'));
         await tester.tap(find.text('Start activity'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 9));
@@ -600,6 +620,7 @@ void main() {
         await tester.tap(find.text('Open Record'));
         await tester.pumpAndSettle();
 
+        await tester.ensureVisible(find.text('Start activity'));
         await tester.tap(find.text('Start activity'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 90));
@@ -642,6 +663,7 @@ void main() {
           MaterialApp(home: ActivityRecordScreen(activityService: fakeService)),
         );
 
+        await tester.ensureVisible(find.text('Start activity'));
         await tester.tap(find.text('Start activity'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 5));
@@ -739,6 +761,7 @@ void main() {
         await tester.tap(find.text('Open Record'));
         await tester.pumpAndSettle();
 
+        await tester.ensureVisible(find.text('Start activity'));
         await tester.tap(find.text('Start activity'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 4));
@@ -789,6 +812,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
 
+      await tester.ensureVisible(find.text('Start activity'));
       await tester.tap(find.text('Start activity'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 3));
