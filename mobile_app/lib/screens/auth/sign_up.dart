@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:mobile_app/config/routes.dart';
+import 'package:mobile_app/constants/auth_rules.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/master_container.dart';
+import 'package:mobile_app/widgets/password_field.dart';
 import 'package:mobile_app/widgets/privacy_policy_dialog.dart';
 import 'package:mobile_app/widgets/terms_dialog.dart';
 import 'package:mobile_app/services/auth_service.dart';
@@ -25,11 +28,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final TextEditingController _confirmPasswordController =
       TextEditingController();
 
-  final FocusNode _passwordFocusNode = FocusNode();
-  final FocusNode _confirmPasswordFocusNode = FocusNode();
-
-  bool _isPasswordVisible = false;
-  bool _isConfirmPasswordVisible = false;
   bool _acceptedTerms = false;
   bool _isSubmitting = false;
 
@@ -45,29 +43,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
       ..onTap = () => PrivacyPolicyDialog.show(context);
   }
 
-  void _togglePasswordVisibility() {
-    setState(() {
-      _isPasswordVisible = !_isPasswordVisible;
-    });
-    if (_passwordFocusNode.hasFocus) {
-      _passwordFocusNode.requestFocus();
-    }
-  }
-
-  void _toggleConfirmPasswordVisibility() {
-    setState(() {
-      _isConfirmPasswordVisible = !_isConfirmPasswordVisible;
-    });
-    if (_confirmPasswordFocusNode.hasFocus) {
-      _confirmPasswordFocusNode.requestFocus();
-    }
-  }
-
   Future<void> _handleSignUp() async {
     if (!_acceptedTerms) return;
 
     final username = _usernameController.text;
-    final email = _emailController.text;
+    // The email is trimmed; the password is sent exactly as typed.
+    final email = _emailController.text.trim();
     final password = _passwordController.text;
     final confirmPassword = _confirmPasswordController.text;
 
@@ -78,6 +59,17 @@ class _SignUpScreenState extends State<SignUpScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Please fill in all fields.")),
       );
+      return;
+    }
+
+    final ruleError =
+        AuthRules.usernameError(username) ??
+        AuthRules.emailError(email) ??
+        AuthRules.newPasswordError(password);
+    if (ruleError != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(ruleError)));
       return;
     }
 
@@ -103,6 +95,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       // Auto-login after successful registration
       await AuthService().login(email, password);
       if (!mounted) return;
+      TextInput.finishAutofillContext();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Welcome to Campus Motion!')),
       );
@@ -140,14 +133,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
-    _passwordFocusNode.dispose();
-    _confirmPasswordFocusNode.dispose();
     super.dispose();
   }
 
   InputDecoration _customInputDecoration(String hint, IconData icon) {
     return InputDecoration(
       hintText: hint,
+      counterText: '',
       prefixIcon: Icon(icon, color: AppColors.textSecondary),
       filled: true,
       fillColor: AppColors.surfaceLight,
@@ -204,93 +196,52 @@ class _SignUpScreenState extends State<SignUpScreen> {
         ),
         const SizedBox(height: 40),
 
-        TextField(
-          controller: _usernameController,
-          decoration: _customInputDecoration('Username', Icons.person_outline),
-        ),
-        const SizedBox(height: 16),
-
-        TextField(
-          controller: _emailController,
-          keyboardType: TextInputType.emailAddress,
-          decoration: _customInputDecoration('Email', Icons.email_outlined),
-        ),
-        const SizedBox(height: 16),
-
-        TextField(
-          controller: _passwordController,
-          focusNode: _passwordFocusNode,
-          obscureText: !_isPasswordVisible,
-          decoration: InputDecoration(
-            hintText: 'Password',
-            prefixIcon: const Icon(
-              Icons.lock_outline,
-              color: AppColors.textSecondary,
-            ),
-            suffixIcon: IconButton(
-              icon: Icon(
-                _isPasswordVisible ? Icons.visibility_off : Icons.visibility,
-                color: AppColors.textSecondary,
+        AutofillGroup(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _usernameController,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.newUsername],
+                autocorrect: false,
+                enableSuggestions: false,
+                maxLength: AuthRules.usernameMaxLength,
+                inputFormatters: AuthRules.usernameInputFormatters,
+                decoration: _customInputDecoration(
+                  'Username',
+                  Icons.person_outline,
+                ),
               ),
-              onPressed: _togglePasswordVisibility,
-            ),
-            filled: true,
-            fillColor: AppColors.surfaceLight,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide.none,
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: const BorderSide(
-                color: AppColors.primary,
-                width: 1.5,
+              const SizedBox(height: 16),
+              TextField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.email],
+                autocorrect: false,
+                enableSuggestions: false,
+                maxLength: AuthRules.emailMaxLength,
+                decoration: _customInputDecoration(
+                  'Email',
+                  Icons.email_outlined,
+                ),
               ),
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 16,
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        TextField(
-          controller: _confirmPasswordController,
-          focusNode: _confirmPasswordFocusNode,
-          obscureText: !_isConfirmPasswordVisible,
-          decoration: InputDecoration(
-            hintText: 'Confirm Password',
-            prefixIcon: const Icon(
-              Icons.lock_outline,
-              color: AppColors.textSecondary,
-            ),
-            suffixIcon: IconButton(
-              icon: Icon(
-                _isConfirmPasswordVisible
-                    ? Icons.visibility_off
-                    : Icons.visibility,
-                color: AppColors.textSecondary,
+              const SizedBox(height: 16),
+              PasswordField(
+                controller: _passwordController,
+                hintText: 'Password',
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.newPassword],
               ),
-              onPressed: _toggleConfirmPasswordVisibility,
-            ),
-            filled: true,
-            fillColor: AppColors.surfaceLight,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide.none,
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: const BorderSide(
-                color: AppColors.primary,
-                width: 1.5,
+              const SizedBox(height: 16),
+              PasswordField(
+                controller: _confirmPasswordController,
+                hintText: 'Confirm Password',
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.newPassword],
               ),
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 16,
-            ),
+            ],
           ),
         ),
         const SizedBox(height: 16),

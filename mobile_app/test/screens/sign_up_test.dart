@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/screens/app/home/index.dart';
 import 'package:mobile_app/screens/auth/sign_up.dart';
@@ -232,5 +233,118 @@ void main() {
         expect(AuthService().currentUser, isNull);
       },
     );
+
+    testWidgets('a field that breaks a sign-up rule names it and sends nothing', (
+      tester,
+    ) async {
+      final recordedRequests = <String>[];
+      MockDataService().requestOverride = (method, path) {
+        recordedRequests.add('$method $path');
+        return null;
+      };
+
+      await openSignUpOnStack(tester);
+      final fields = find.byType(TextField);
+
+      for (final (username, email, password, message) in [
+        (
+          'ab',
+          'camille.b@epfl.ch',
+          'CampusRun2026!',
+          "Username must be 3 to 30 characters and use only letters, digits, '.' and '_'.",
+        ),
+        (
+          'Camille.B',
+          'camille.b@epfl',
+          'CampusRun2026!',
+          'Enter a valid email address.',
+        ),
+        (
+          'Camille.B',
+          'camille.b@epfl.ch',
+          '1234567',
+          'Password must be at least 8 characters.',
+        ),
+      ]) {
+        await tester.enterText(fields.at(0), username);
+        await tester.enterText(fields.at(1), email);
+        await tester.enterText(fields.at(2), password);
+        await tester.enterText(fields.at(3), password);
+        await tapCreateAccountButton(tester);
+
+        expect(find.text(message), findsOneWidget);
+        ScaffoldMessenger.of(
+          tester.element(find.byType(SignUpScreen)),
+        ).hideCurrentSnackBar();
+        await tester.pumpAndSettle();
+      }
+
+      expect(recordedRequests, isEmpty);
+      expect(find.byType(SignUpScreen), findsOneWidget);
+    });
+
+    testWidgets(
+      'credential fields stop at their limit, filter the username and keep input out of suggestions',
+      (tester) async {
+        await openSignUpOnStack(tester);
+        final fields = find.byType(TextField);
+
+        await tester.enterText(fields.at(0), 'jean d-2');
+        expect(
+          tester.widget<TextField>(fields.at(0)).controller!.text,
+          'jeand2',
+        );
+        await tester.enterText(fields.at(0), 'a' * 40);
+        expect(
+          tester.widget<TextField>(fields.at(0)).controller!.text,
+          'a' * 30,
+        );
+        await tester.enterText(fields.at(2), 'p' * 140);
+        expect(
+          tester.widget<TextField>(fields.at(2)).controller!.text,
+          'p' * 128,
+        );
+
+        final widgets = tester.widgetList<TextField>(fields).toList();
+        expect(widgets.map((f) => f.maxLength), [30, 254, 128, 128]);
+        for (final field in widgets) {
+          expect(field.autocorrect, isFalse);
+          expect(field.enableSuggestions, isFalse);
+          expect(field.autofillHints, isNotEmpty);
+        }
+        expect(find.byType(AutofillGroup), findsOneWidget);
+      },
+    );
+
+    testWidgets('sends the email trimmed and the password exactly as typed', (
+      tester,
+    ) async {
+      ApiService.mockMode = false;
+      final requests = <http.Request>[];
+
+      await openSignUpOnStack(tester);
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'Camille.B');
+      await tester.enterText(fields.at(1), '  camille.b@epfl.ch ');
+      await tester.enterText(fields.at(2), ' Campus Run 26 ');
+      await tester.enterText(fields.at(3), ' Campus Run 26 ');
+
+      await http.runWithClient(
+        () => tapCreateAccountButton(tester),
+        () => MockClient((request) async {
+          requests.add(request);
+          return http.Response(
+            json.encode({'message': 'Email is already registered.'}),
+            409,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+
+      expect(requests, hasLength(1));
+      final body = json.decode(requests.single.body) as Map<String, dynamic>;
+      expect(body['email'], 'camille.b@epfl.ch');
+      expect(body['password'], ' Campus Run 26 ');
+    });
   });
 }

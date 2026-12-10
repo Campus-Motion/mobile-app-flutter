@@ -266,6 +266,107 @@ void main() {
     );
   });
 
+  group('SignInScreen credential limits and cooldown', () {
+    http.Response rejected(http.Request _) => http.Response(
+      json.encode({'message': 'Invalid email or password.'}),
+      401,
+      headers: {'content-type': 'application/json'},
+    );
+
+    testWidgets(
+      'fields have limits and autofill hints and keep input out of suggestions',
+      (tester) async {
+        await openScreenOnStack(tester, const SignInScreen());
+
+        final widgets = tester
+            .widgetList<TextField>(find.byType(TextField))
+            .toList();
+        expect(widgets.map((f) => f.maxLength), [254, 128]);
+        expect(widgets.map((f) => f.autofillHints), [
+          [AutofillHints.email],
+          [AutofillHints.password],
+        ]);
+        for (final field in widgets) {
+          expect(field.autocorrect, isFalse);
+          expect(field.enableSuggestions, isFalse);
+        }
+        expect(find.byType(AutofillGroup), findsOneWidget);
+      },
+    );
+
+    testWidgets('sends the email trimmed and the password exactly as typed', (
+      tester,
+    ) async {
+      ApiService.mockMode = false;
+      final requests = <http.Request>[];
+
+      await openScreenOnStack(tester, const SignInScreen());
+      await tester.enterText(
+        find.byType(TextField).at(0),
+        ' robin.doe@epfl.ch  ',
+      );
+      await tester.enterText(find.byType(TextField).at(1), ' pass word ');
+
+      await http.runWithClient(
+        () async {
+          await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
+          await tester.pumpAndSettle();
+        },
+        () => MockClient((request) async {
+          requests.add(request);
+          return rejected(request);
+        }),
+      );
+
+      final body = json.decode(requests.single.body) as Map<String, dynamic>;
+      expect(body['email'], 'robin.doe@epfl.ch');
+      expect(body['password'], ' pass word ');
+    });
+
+    testWidgets(
+      'Sign In waits 2 seconds after a failure and 4 seconds after a second one',
+      (tester) async {
+        ApiService.mockMode = false;
+        var requestCount = 0;
+
+        await openScreenOnStack(tester, const SignInScreen());
+        await tester.enterText(
+          find.byType(TextField).at(0),
+          'robin.doe@epfl.ch',
+        );
+        await tester.enterText(find.byType(TextField).at(1), 'wrong-password');
+
+        ElevatedButton button() =>
+            tester.widget<ElevatedButton>(find.byType(ElevatedButton).first);
+
+        Future<void> signIn() => http.runWithClient(
+          () async {
+            await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
+            await tester.pumpAndSettle();
+          },
+          () => MockClient((request) async {
+            requestCount++;
+            return rejected(request);
+          }),
+        );
+
+        await signIn();
+        expect(find.text('Please wait...'), findsOneWidget);
+        expect(button().onPressed, isNull);
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text('Sign In'), findsOneWidget);
+        expect(button().onPressed, isNotNull);
+
+        await signIn();
+        await tester.pump(const Duration(seconds: 3));
+        expect(button().onPressed, isNull);
+        await tester.pump(const Duration(seconds: 1));
+        expect(button().onPressed, isNotNull);
+        expect(requestCount, 2);
+      },
+    );
+  });
+
   Future<void> pumpScreen(WidgetTester tester, Widget screen) async {
     configureViewport(tester);
     await tester.pumpWidget(

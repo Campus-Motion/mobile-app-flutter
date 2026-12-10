@@ -1,11 +1,17 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mobile_app/config/routes.dart';
+import 'package:mobile_app/constants/auth_rules.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/screens/auth/demo_mode_button.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
+import 'package:mobile_app/widgets/password_field.dart';
 
 class SignInScreen extends StatefulWidget {
   final String? postAuthRoute;
@@ -27,20 +33,29 @@ class SignInScreen extends StatefulWidget {
 class _SignInScreenState extends State<SignInScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  final FocusNode _passwordFocusNode = FocusNode();
-  bool _isPasswordVisible = false;
 
-  void _togglePasswordVisibility() {
+  // Failed sign-ins in a row and the timer that re-enables Sign In.
+  int _failedAttempts = 0;
+  Timer? _cooldownTimer;
+
+  /// Disables Sign In for 2 seconds after a failure, doubling after each
+  /// further failure up to 30 seconds.
+  void _startCooldown() {
+    _failedAttempts++;
+    final seconds = min(2 << min(_failedAttempts - 1, 4), 30);
+    _cooldownTimer?.cancel();
     setState(() {
-      _isPasswordVisible = !_isPasswordVisible;
+      _cooldownTimer = Timer(Duration(seconds: seconds), () {
+        if (mounted) setState(() => _cooldownTimer = null);
+      });
     });
-    if (_passwordFocusNode.hasFocus) {
-      _passwordFocusNode.requestFocus();
-    }
   }
 
   Future<void> _handleEmailLogin() async {
-    final email = _emailController.text;
+    // Trimmed so a stray space does not make a different email; the password
+    // is sent exactly as typed. Only presence and the maximums are checked,
+    // because older accounts may not follow the sign-up rules.
+    final email = _emailController.text.trim();
     final password = _passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
@@ -62,6 +77,7 @@ class _SignInScreenState extends State<SignInScreen> {
     try {
       await AuthService().login(email, password);
       if (mounted) {
+        TextInput.finishAutofillContext();
         Navigator.pop(context); // Dismiss loading dialog
         Navigator.pushNamedAndRemoveUntil(
           context,
@@ -72,6 +88,7 @@ class _SignInScreenState extends State<SignInScreen> {
     } catch (error) {
       if (mounted) {
         Navigator.pop(context); // Dismiss loading dialog
+        _startCooldown();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -87,7 +104,7 @@ class _SignInScreenState extends State<SignInScreen> {
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
-    _passwordFocusNode.dispose();
+    _cooldownTimer?.cancel();
     super.dispose();
   }
 
@@ -117,76 +134,61 @@ class _SignInScreenState extends State<SignInScreen> {
         ),
         const SizedBox(height: 40),
 
-        TextField(
-          controller: _emailController,
-          keyboardType: TextInputType.emailAddress,
-          decoration: InputDecoration(
-            hintText: 'Email',
-            prefixIcon: const Icon(
-              Icons.email_outlined,
-              color: AppColors.textSecondary,
-            ),
-            filled: true,
-            fillColor: AppColors.surfaceLight,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide.none,
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: const BorderSide(
-                color: AppColors.primary,
-                width: 1.5,
+        AutofillGroup(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.email],
+                autocorrect: false,
+                enableSuggestions: false,
+                maxLength: AuthRules.emailMaxLength,
+                decoration: InputDecoration(
+                  hintText: 'Email',
+                  counterText: '',
+                  prefixIcon: const Icon(
+                    Icons.email_outlined,
+                    color: AppColors.textSecondary,
+                  ),
+                  filled: true,
+                  fillColor: AppColors.surfaceLight,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12.0),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12.0),
+                    borderSide: const BorderSide(
+                      color: AppColors.primary,
+                      width: 1.5,
+                    ),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
+                  ),
+                ),
               ),
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 16,
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        TextField(
-          controller: _passwordController,
-          focusNode: _passwordFocusNode,
-          obscureText: !_isPasswordVisible,
-          decoration: InputDecoration(
-            hintText: 'Password',
-            prefixIcon: const Icon(
-              Icons.lock_outline,
-              color: AppColors.textSecondary,
-            ),
-            suffixIcon: IconButton(
-              icon: Icon(
-                _isPasswordVisible ? Icons.visibility_off : Icons.visibility,
-                color: AppColors.textSecondary,
+              const SizedBox(height: 16),
+              PasswordField(
+                controller: _passwordController,
+                hintText: 'Password',
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.password],
+                onSubmitted: (_) {
+                  if (_cooldownTimer == null) _handleEmailLogin();
+                },
               ),
-              onPressed: _togglePasswordVisibility,
-            ),
-            filled: true,
-            fillColor: AppColors.surfaceLight,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide.none,
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: const BorderSide(
-                color: AppColors.primary,
-                width: 1.5,
-              ),
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 16,
-            ),
+            ],
           ),
         ),
         const SizedBox(height: 32),
 
         ElevatedButton(
-          onPressed: _handleEmailLogin,
+          onPressed: _cooldownTimer == null ? _handleEmailLogin : null,
           style: ElevatedButton.styleFrom(
             minimumSize: const Size(double.infinity, 54),
             elevation: 0,
@@ -196,9 +198,9 @@ class _SignInScreenState extends State<SignInScreen> {
               borderRadius: BorderRadius.circular(12.0),
             ),
           ),
-          child: const Text(
-            'Sign In',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          child: Text(
+            _cooldownTimer == null ? 'Sign In' : 'Please wait...',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
         ),
         DemoModeButton(
