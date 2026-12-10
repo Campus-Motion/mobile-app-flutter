@@ -415,8 +415,19 @@ class ActivityDraftService {
 
   /// Remembers the "Record my route" switch position for [userId]. A stored
   /// position also records that the route recording notice was shown.
-  Future<bool> saveRecordRoute({int? userId, required bool enabled}) {
+  ///
+  /// Pass the [sessionGeneration] read when the user made the choice: if the
+  /// session ended since (logout, expiry or account deletion), the write is
+  /// dropped so it cannot recreate data that erasure just removed.
+  Future<bool> saveRecordRoute({
+    int? userId,
+    required bool enabled,
+    int? sessionGeneration,
+  }) {
     return _withQueueLock(() async {
+      if (sessionGeneration != null && sessionGeneration != _generation) {
+        return false;
+      }
       if (!await _reconcilePendingErasure()) return false;
       final _LocalWorkoutState state;
       try {

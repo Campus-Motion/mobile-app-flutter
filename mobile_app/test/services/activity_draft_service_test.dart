@@ -836,6 +836,31 @@ void main() {
   });
 
   group('Remembered Record my route position', () {
+    test('drops a write from a session that has since ended', () async {
+      final generation = draftService.sessionGeneration;
+      await draftService.clearAll();
+
+      expect(
+        await draftService.saveRecordRoute(
+          userId: 1,
+          enabled: true,
+          sessionGeneration: generation,
+        ),
+        isFalse,
+      );
+      expect(await draftService.loadRecordRoute(userId: 1), isNull);
+
+      expect(
+        await draftService.saveRecordRoute(
+          userId: 1,
+          enabled: true,
+          sessionGeneration: draftService.sessionGeneration,
+        ),
+        isTrue,
+      );
+      expect(await draftService.loadRecordRoute(userId: 1), isTrue);
+    });
+
     test(
       'is stored per user, exported and erased with the workout data',
       () async {

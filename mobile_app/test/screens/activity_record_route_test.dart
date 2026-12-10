@@ -20,6 +20,9 @@ class _FakeLocationService implements LocationService {
   Completer<bool>? permissionCompleter;
   int permissionCalls = 0;
   int checkCalls = 0;
+
+  /// When set, [hasPermission] waits for it, to simulate a slow check.
+  Completer<bool>? checkGate;
   int streamCalls = 0;
   final StreamController<Waypoint> controller =
       StreamController<Waypoint>.broadcast();
@@ -42,6 +45,7 @@ class _FakeLocationService implements LocationService {
   @override
   Future<bool> hasPermission() async {
     checkCalls++;
+    if (checkGate != null) return checkGate!.future;
     return available;
   }
 
@@ -59,6 +63,9 @@ class _FakeActivityService implements ActivityService {
   final bool failWaypoints;
   final List<Activity> created = [];
   final List<(int, List<Waypoint>)> routeCalls = [];
+
+  /// When set, [addRecordedRoute] waits for it, to simulate a slow upload.
+  Completer<void>? uploadGate;
 
   _FakeActivityService({this.failWaypoints = false});
 
@@ -80,6 +87,7 @@ class _FakeActivityService implements ActivityService {
   @override
   Future<void> addRecordedRoute(int activityId, List<Waypoint> route) async {
     routeCalls.add((activityId, List.of(route)));
+    if (uploadGate != null) await uploadGate!.future;
     if (failWaypoints) throw Exception('Failed to add waypoints');
   }
 
@@ -438,6 +446,70 @@ void main() {
   });
 
   group('ActivityRecordScreen remembered route choice', () {
+    testWidgets('Start waits for the remembered choice before recording', (
+      tester,
+    ) async {
+      await ActivityDraftService().saveRecordRoute(
+        userId: userId(),
+        enabled: true,
+      );
+      final gate = Completer<bool>();
+      final location = _FakeLocationService()..checkGate = gate;
+      await pumpScreen(tester, location, _FakeActivityService());
+
+      // Tapped while the remembered "on" is still being checked.
+      await tapText(tester, 'Start activity');
+      expect(location.streamCalls, 0);
+
+      gate.complete(true);
+      await tester.pump();
+      await tester.pump();
+
+      expect(location.streamCalls, 1);
+      expect(find.text('Recording your route'), findsOneWidget);
+      await tapText(tester, 'Pause');
+      await tapText(tester, 'Discard');
+    });
+
+    testWidgets('a save that outlasts its session keeps the new draft', (
+      tester,
+    ) async {
+      final location = _FakeLocationService();
+      final activities = _FakeActivityService()..uploadGate = Completer<void>();
+      await pumpScreen(tester, location, activities);
+      await turnOnRoute(tester);
+      await tapText(tester, 'Start activity');
+      location.controller.add(_fix(46.519));
+      await tester.pump();
+      await tapText(tester, 'Pause');
+      await tapText(tester, 'Finish');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save activity'));
+      await tester.tap(find.text('Save activity'));
+      await tester.pump();
+      expect(activities.routeCalls, hasLength(1));
+
+      // The session ends during the upload and another workout's draft is
+      // saved before the upload finishes.
+      final drafts = ActivityDraftService();
+      await drafts.clearAll();
+      final replacement = WorkoutDraft(
+        userId: userId(),
+        sportType: 'walk',
+        elapsedSeconds: 60,
+        distanceKm: 0.1,
+        isSummarizing: false,
+        title: '',
+        notes: '',
+        savedAt: DateTime.utc(2026, 12, 10, 16),
+      );
+      await drafts.saveDraft(replacement);
+      activities.uploadGate!.complete();
+      await tester.pumpAndSettle();
+
+      expect(await drafts.loadDraft(userId: userId()), isNotNull);
+    });
+
     testWidgets('swimming and Other offer no route recording', (tester) async {
       final location = _FakeLocationService();
       await pumpScreen(tester, location, _FakeActivityService());

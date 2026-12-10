@@ -109,6 +109,16 @@ void main() {
       expect(fakePlatform.requestCalls, 1);
     });
 
+    test('requestPermission asks when the browser cannot tell', () async {
+      fakePlatform.permission = LocationPermission.unableToDetermine;
+      fakePlatform.requestedPermission = LocationPermission.whileInUse;
+
+      expect(await service.hasPermission(), isFalse);
+      expect(fakePlatform.requestCalls, 0);
+      expect(await service.requestPermission(), isTrue);
+      expect(fakePlatform.requestCalls, 1);
+    });
+
     test('returns false when permission check throws', () async {
       fakePlatform.checkError = const PermissionDefinitionsNotFoundException(
         'Missing manifest permission',

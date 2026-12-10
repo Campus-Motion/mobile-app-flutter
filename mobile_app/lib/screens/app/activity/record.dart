@@ -113,6 +113,10 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   /// their choice.
   bool _hasChangedRecordRoute = false;
 
+  /// Completes once the remembered switch position is restored; Start waits
+  /// for it so the first workout of a visit uses the remembered choice.
+  late final Future<void> _recordRouteRestore;
+
   /// True while GPS points drive the distance of the current workout. Turns
   /// false if location is lost, and the distance is then estimated.
   bool _isTrackingRoute = false;
@@ -162,7 +166,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     _notesController.addListener(_scheduleSummaryDraftSave);
     _loadPreferredDistance();
     _loadSavedDraft();
-    _restoreRecordRoute();
+    _recordRouteRestore = _restoreRecordRoute();
   }
 
   void _scheduleSummaryDraftSave() {
@@ -299,13 +303,22 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   /// asking; otherwise the switch shows off and "off" is remembered.
   Future<void> _restoreRecordRoute() async {
     final userId = _authService.currentUser?.id;
+    final generation = _draftService.sessionGeneration;
     final remembered = await _draftService.loadRecordRoute(userId: userId);
     if (!mounted || _hasChangedRecordRoute || remembered == null) return;
     final available = remembered && await _locationService.hasPermission();
     if (!mounted || _hasChangedRecordRoute) return;
     if (remembered && !available) {
-      unawaited(_draftService.saveRecordRoute(userId: userId, enabled: false));
+      unawaited(
+        _draftService.saveRecordRoute(
+          userId: userId,
+          enabled: false,
+          sessionGeneration: generation,
+        ),
+      );
     }
+    // A workout started after a slow check keeps the switch it started with.
+    if (_status != WorkoutStatus.idle) return;
     setState(() {
       _hasSeenRouteNotice = true;
       _recordRoute = available;
@@ -315,12 +328,19 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
   Future<void> _handleRecordRouteChanged(bool enabled) async {
     _hasChangedRecordRoute = true;
     final userId = _authService.currentUser?.id;
+    final generation = _draftService.sessionGeneration;
     if (!enabled) {
       setState(() {
         _recordRoute = false;
         _locationMessage = null;
       });
-      unawaited(_draftService.saveRecordRoute(userId: userId, enabled: false));
+      unawaited(
+        _draftService.saveRecordRoute(
+          userId: userId,
+          enabled: false,
+          sessionGeneration: generation,
+        ),
+      );
       return;
     }
     setState(() {
@@ -343,7 +363,11 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
           _isRequestingLocation = false;
         });
         unawaited(
-          _draftService.saveRecordRoute(userId: userId, enabled: false),
+          _draftService.saveRecordRoute(
+            userId: userId,
+            enabled: false,
+            sessionGeneration: generation,
+          ),
         );
         return;
       }
@@ -355,7 +379,13 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
       _recordRoute = granted;
       _locationMessage = granted ? null : _locationDeniedMessage;
     });
-    unawaited(_draftService.saveRecordRoute(userId: userId, enabled: granted));
+    unawaited(
+      _draftService.saveRecordRoute(
+        userId: userId,
+        enabled: granted,
+        sessionGeneration: generation,
+      ),
+    );
   }
 
   /// Explains route recording before the phone's own permission request.
@@ -383,6 +413,17 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
         ],
       ),
     );
+  }
+
+  /// Starts the workout once the remembered "Record my route" position is
+  /// restored, so a quick tap cannot start a workout without its route.
+  Future<void> _handleStartPressed() async {
+    await _recordRouteRestore.timeout(
+      const Duration(seconds: 2),
+      onTimeout: () {},
+    );
+    if (!mounted || _status != WorkoutStatus.idle) return;
+    _startWorkout();
   }
 
   void _startRouteTracking() {
@@ -591,6 +632,15 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
     try {
       final created = await _activityService.createActivity(activity);
       final routeUploaded = await _uploadRoute(created.id);
+      // The route upload can outlast the session that saved the workout; a
+      // new session's draft must not be cleared by this save.
+      if (_draftService.sessionGeneration != startGeneration) {
+        if (!mounted) return;
+        setState(() {
+          _isSaving = false;
+        });
+        return;
+      }
       await _draftService.clearDraft();
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
@@ -1056,7 +1106,7 @@ class _ActivityRecordScreenState extends State<ActivityRecordScreen> {
               status: _status,
               onStart: _needsRoute || _isRequestingLocation
                   ? null
-                  : _startWorkout,
+                  : _handleStartPressed,
               onPause: _pauseWorkout,
               onResume: _resumeWorkout,
               onFinish: _finishWorkout,

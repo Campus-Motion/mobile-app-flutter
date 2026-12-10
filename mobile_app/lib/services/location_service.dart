@@ -31,7 +31,11 @@ class LocationService {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return false;
       var permission = await Geolocator.checkPermission();
-      if (ask && permission == LocationPermission.denied) {
+      // Browsers without the Permissions API report unableToDetermine, but
+      // can still show their own prompt.
+      if (ask &&
+          (permission == LocationPermission.denied ||
+              permission == LocationPermission.unableToDetermine)) {
         permission = await Geolocator.requestPermission();
       }
       return permission == LocationPermission.whileInUse ||

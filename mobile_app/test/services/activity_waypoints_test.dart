@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/models/waypoint.dart';
 import 'package:mobile_app/services/activity_service.dart';
 import 'package:mobile_app/services/api_service.dart';
+import 'package:mobile_app/services/mock_data_service.dart';
 
 void main() {
   setUp(() async {
@@ -12,6 +13,7 @@ void main() {
   });
 
   tearDown(() async {
+    MockDataService().requestOverride = null;
     await ApiService().clearToken();
     ApiService.mockMode = false;
   });
@@ -59,9 +61,17 @@ void main() {
             },
         ];
 
+        var waypointPosts = 0;
+        MockDataService().requestOverride = (method, path) {
+          if (method == 'POST' && path.endsWith('/waypoints')) waypointPosts++;
+          return null;
+        };
+
         await service.addWaypoints(activityId, points);
         final saved = await service.getWaypoints(activityId);
 
+        // 1200 points at 500 per batch: three requests.
+        expect(waypointPosts, 3);
         expect(saved, hasLength(count));
         expect(saved.first.sequenceOrder, 1);
         expect(saved.last.sequenceOrder, count);
