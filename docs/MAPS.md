@@ -60,7 +60,7 @@ The current 9 px `© Esri` badge omits `"Powered by Esri"` and all data source c
 
 ### `userAgentPackageName: 'ch.campusmotion.app'`
 
-- **Android, iOS and desktop:** In `flutter_map` `8.4.0` (`TileLayer`), `userAgentPackageName: 'ch.campusmotion.app'` sets `User-Agent: flutter_map (ch.campusmotion.app)` when `!kIsWeb`. That is unique and avoids blocked placeholder IDs such as `com.example.*`, so it satisfies the native `User-Agent` rule once issue #53 updates the Android `applicationId` (still `com.example.mobile_app` in `mobile_app/android/app/build.gradle.kts`) and iOS bundle ID to `ch.campusmotion.app`.
+- **Android, iOS and desktop:** In `flutter_map` `8.4.0` (`TileLayer`), `userAgentPackageName: 'ch.campusmotion.app'` sets `User-Agent: flutter_map (ch.campusmotion.app)` when `!kIsWeb`. That is unique and avoids blocked placeholder IDs such as `com.example.*`, and it matches the app's Android `applicationId` and iOS bundle ID, so it satisfies the native `User-Agent` rule.
 - **Web:** Browsers do not allow web code to override the `User-Agent` header (`flutter_map` skips setting it when `kIsWeb` is true). Instead, the [OSMF Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/) requires a valid HTTP `Referer` header from web clients, so the production web host (#123) must **not** set `Referrer-Policy: no-referrer`.
 
 ### Attribution badge (`© OpenStreetMap`)
