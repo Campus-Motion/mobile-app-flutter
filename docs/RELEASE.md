@@ -16,7 +16,8 @@ All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version p
 - [ ] CI is green on `main`, including the release builds once they exist (#128).
 - [ ] No open `priority: P0` issue is left in the release epic (#133).
 - [ ] Application ID and bundle ID are the final ones, not `com.example.*` (#53), and names, icons and web metadata are the Campus Motion ones (#119).
-- [ ] The privacy policy and the Terms of Service match what the app does (#110, #115) and the backend answers in #112 are recorded.
+- [ ] The privacy policy and the Terms of Service match what the app does (#110, #115, #171) and the backend mismatches in [PRIVACY_VERIFICATION.md](PRIVACY_VERIFICATION.md) (#112) are resolved or disclosed.
+- [ ] The Settings deletion dialogs (`Delete Account` and `Delete Health Data` in `mobile_app/lib/screens/app/profile/settings.dart`) do not claim immediate or permanent erasure unless the backend actually performs that erasure (#204; policy disclosure alone does not satisfy this requirement).
 - [ ] Owners confirm how third-party requests (map tiles, see section 6) are reconciled with `AGENTS.md` section 8 rule 7 ("No third parties. No data leaves the device except to the Campus Motion API."): either serve them through the Campus Motion API, or amend that rule to permit the disclosure and make the privacy policy and the store declarations match.
 - [ ] The privacy policy and the Terms of Service are published at public URLs that open without signing in; both stores ask for them.
 
@@ -47,7 +48,7 @@ All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version p
 
 ## 6. Privacy declarations
 
-Fill the store forms from what the app does today. Check each row against the backend answers in #112 before submitting.
+Fill the store forms from what the app does today. Check each row against [PRIVACY_VERIFICATION.md](PRIVACY_VERIFICATION.md) (#112) before submitting.
 
 | Topic | What the app does |
 |---|---|
