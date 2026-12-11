@@ -24,7 +24,7 @@ Source: `api_v1/src/users/users.service.ts` (`requestDeletion`), `api_v1/src/adm
 
 The Settings dialog (`lib/screens/app/profile/settings.dart`) says "All data will be immediately erased from our servers" and the confirmation snack bar says "permanently deleted". Neither is true today. The audit log also keeps the username, IP address and user agent, and the admin deletion writes the deleted user's email and username into `audit_log.old_value`.
 
-Follow-up needed: backend purge/anonymisation (plus blocking sign-in and cleaning uploaded files and audit PII); app Settings dialog rewording in #204; policy wording and audit-log retention decision in #171.
+Follow-up needed: backend purge/anonymisation (plus blocking sign-in and cleaning uploaded files and audit PII) in `Campus-Motion/Back_End_App#42`; app Settings dialog rewording in #204; policy wording in #171 and audit-log retention in `Campus-Motion/Back_End_App#44`.
 
 ## 2. Health data deletion and retention
 
@@ -37,7 +37,7 @@ Source: `api_v1/src/health/health.service.ts` (`findOwn`, `create`, `delete`), `
 - `retain_until` is a column the client writes: when a health record is created the app sets it to two years after the consent date (`HealthData.computeRetainUntil`) and keeps the stored value on later updates. Nothing in the backend reads it: no job deletes health rows after that date. The 2-year retention is not enforced server-side.
 - Deleting the account would remove the health row through `ON DELETE CASCADE`, but see section 1: the account is not deleted.
 
-Follow-up needed (backend): fix the `DELETE /health` query and `audit_action` enum with a database test, remove `console.log` calls on health payloads, and implement a scheduled purge on `retain_until` (or stop promising automatic 2-year retention in #171).
+Follow-up needed (backend): fix the `DELETE /health` query and `audit_action` enum with a database test (`Campus-Motion/Back_End_App#41`), remove `console.log` calls on health payloads (`Campus-Motion/Back_End_App#48`), and implement a scheduled purge on `retain_until` (`Campus-Motion/Back_End_App#43`, or stop promising automatic 2-year retention in #171).
 
 ## 3. Email of other members
 
@@ -78,7 +78,7 @@ Follow-up (app): #205 (paginate followers/following and include joined events in
 
 ## 6. privacy@campusmotion.ch
 
-Nothing in either repository configures or mentions a mailbox for `privacy@campusmotion.ch`. Project owner confirmation (2026-12-09): the mailbox created for the domain is **`support@campusmotion.ch`**, not `privacy@campusmotion.ch`, while `lib/widgets/privacy_policy_dialog.dart` (line 92) still directs users to `privacy@campusmotion.ch`. Who monitors `support@campusmotion.ch` still needs to be confirmed and recorded for #171.
+Nothing in either repository configures or mentions a mailbox for `privacy@campusmotion.ch`. Project owner confirmation (2026-12-09): the mailbox created for the domain is **`support@campusmotion.ch`**, not `privacy@campusmotion.ch`, while `lib/widgets/privacy_policy_dialog.dart` still directs users to `privacy@campusmotion.ch`. Who monitors `support@campusmotion.ch` still needs to be confirmed and recorded for #171.
 
 Follow-up: either create/alias `privacy@campusmotion.ch` to `support@campusmotion.ch` and verify delivery, or switch the in-app privacy policy and store declarations to `support@campusmotion.ch` (#171, #157).
 
@@ -93,16 +93,16 @@ Follow-up: either create/alias `privacy@campusmotion.ch` to `support@campusmotio
 
 ## Follow-ups
 
-#110 and #114 are closed and have been updated with these verification answers; the mismatches below are tracked in the open issues listed here (or backend issues to file in `Campus-Motion/Back_End_App`).
+#110 and #114 are closed and have been updated with these verification answers; the mismatches below are tracked in the open issues listed here.
 
 | Mismatch | Owner | Follow-up |
 |---|---|---|
-| `DELETE /users/me` only sets a flag; Settings dialog promises immediate erasure; login/profile stay active and uploads/audit keep PII | Backend + App | New backend issue (purge/anonymise, block login, clean uploads/audit PII); app Settings delete dialogs in #204; policy wording in #171 |
-| `DELETE /health` queries `healthdata`/`userid`, `audit_action` enum misses a comma, and `health.service.ts` logs health payloads | Backend | New backend P0 bug issue with database integration test |
-| `retain_until` (2-year health retention) is never enforced server-side | Backend | New backend issue (scheduled purge), or adjust retention claim in #171 |
-| Member lookups (`GET /users/{id}`, followers, following) have no active rate limit | Backend | Rate-limit once `Back_End_App#17` registers `ThrottlerModule` |
+| `DELETE /users/me` only sets a flag; Settings dialog promises immediate erasure; login/profile stay active and uploads/audit keep PII | Backend + App | `Campus-Motion/Back_End_App#42` (purge/anonymise, block login, clean uploads/audit PII); app Settings delete dialogs in #204; policy wording in #171 |
+| `DELETE /health` queries `healthdata`/`userid`, `audit_action` enum misses a comma, and `health.service.ts` logs health payloads | Backend | `Campus-Motion/Back_End_App#41` (`DELETE /health` and enum fix with DB test), `Campus-Motion/Back_End_App#48` (remove health payload `console.log`) |
+| `retain_until` (2-year health retention) is never enforced server-side | Backend | `Campus-Motion/Back_End_App#43` (scheduled purge), or adjust retention claim in #171 |
+| Member lookups (`GET /users/{id}`, followers, following) have no active rate limit | Backend | Rate-limit once `Campus-Motion/Back_End_App#17` registers `ThrottlerModule` |
 | Settings export cuts followers/following at 20 and omits joined events | App | #205 |
-| Audit log keeps username, IP address and user agent after deletion | Backend + Policy | Decide retention and anonymisation (#171) |
+| Audit log keeps username, IP address and user agent after deletion | Backend + Policy | `Campus-Motion/Back_End_App#44` and policy retention wording in #171 |
 | Privacy policy lists `privacy@campusmotion.ch`, but the created mailbox is `support@campusmotion.ch` (monitors unconfirmed) | Domain owner + App | Alias `privacy@` or switch policy and store answers to `support@campusmotion.ch` and confirm readers (#171, #157) |
 
-Issues for the backend rows live in `Campus-Motion/Back_End_App` and should be filed there, then linked from #133 and #112.
+Backend follow-up issues are tracked in `Campus-Motion/Back_End_App` and linked from #133 and #112.
