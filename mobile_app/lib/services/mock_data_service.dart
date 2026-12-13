@@ -746,7 +746,7 @@ class MockDataService {
   );
 
   // Mock Followers & Following
-  final List<Map<String, dynamic>> _mockFollowers = [
+  static List<Map<String, dynamic>> _buildInitialFollowers() => [
     {
       'id': 2,
       'username': 'Camille.B',
@@ -767,7 +767,7 @@ class MockDataService {
     },
   ];
 
-  final List<Map<String, dynamic>> _mockFollowing = [
+  static List<Map<String, dynamic>> _buildInitialFollowing() => [
     {
       'id': 4,
       'username': 'Sarah.L',
@@ -778,6 +778,12 @@ class MockDataService {
           .toIso8601String(),
     },
   ];
+
+  late final List<Map<String, dynamic>> _mockFollowers =
+      _buildInitialFollowers();
+
+  late final List<Map<String, dynamic>> _mockFollowing =
+      _buildInitialFollowing();
 
   // Initialized eagerly in the constructor so unfollowing a member before the
   // first GET /users/{id} call does not erase them from the directory.
@@ -937,6 +943,10 @@ class MockDataService {
         200,
         headers: _jsonHeaders,
       );
+    }
+
+    if (cleanPath == '/users/me/events') {
+      return _handleGetMyEvents(uri);
     }
 
     if (cleanPath == '/users/me/activities') {
@@ -1155,30 +1165,14 @@ class MockDataService {
       r'^/users/(\d+)/followers$',
     ).firstMatch(cleanPath);
     if (followersMatch != null) {
-      return http.Response(
-        json.encode({
-          'data': [
-            for (final user in _mockFollowers) Map.of(user)..remove('email'),
-          ],
-        }),
-        200,
-        headers: _jsonHeaders,
-      );
+      return _handleGetFollowList(_mockFollowers, uri);
     }
 
     final followingMatch = RegExp(
       r'^/users/(\d+)/following$',
     ).firstMatch(cleanPath);
     if (followingMatch != null) {
-      return http.Response(
-        json.encode({
-          'data': [
-            for (final user in _mockFollowing) Map.of(user)..remove('email'),
-          ],
-        }),
-        200,
-        headers: _jsonHeaders,
-      );
+      return _handleGetFollowList(_mockFollowing, uri);
     }
 
     final singleUserMatch = RegExp(r'^/users/(\d+)$').firstMatch(cleanPath);
@@ -2083,6 +2077,143 @@ class MockDataService {
 
     final payload = _computeStatsBucket(owned, sportFilter: filterType?.key);
     return http.Response(json.encode(payload), 200, headers: headers);
+  }
+
+  http.Response _handleGetFollowList(
+    List<Map<String, dynamic>> source,
+    Uri uri,
+  ) {
+    final limitParam = uri.queryParameters['limit'];
+    final parsedLimit = limitParam != null ? int.tryParse(limitParam) : null;
+    final limit = (parsedLimit != null && parsedLimit > 0) ? parsedLimit : 20;
+
+    final cursorParam = uri.queryParameters['cursor'];
+    final cursor = cursorParam != null ? int.tryParse(cursorParam) : null;
+
+    final filtered = cursor == null
+        ? source
+        : source.where((u) => (u['id'] as int? ?? 0) < cursor).toList();
+    final page = filtered.length > limit
+        ? filtered.sublist(0, limit)
+        : filtered;
+    final data = [for (final user in page) Map.of(user)..remove('email')];
+
+    return http.Response(
+      json.encode({
+        'data': data,
+        'meta': {
+          'total': source.length,
+          'limit': limit,
+          'has_more': page.length == limit,
+          'next_cursor': page.isNotEmpty ? page.last['id'] : null,
+        },
+      }),
+      200,
+      headers: _jsonHeaders,
+    );
+  }
+
+  http.Response _handleGetMyEvents(Uri uri) {
+    final limitParam = uri.queryParameters['limit'];
+    final parsedLimit = limitParam != null ? int.tryParse(limitParam) : null;
+    final limit = (parsedLimit != null && parsedLimit > 0 ? parsedLimit : 20)
+        .clamp(1, 100);
+
+    final offsetParam = uri.queryParameters['offset'];
+    final parsedOffset = offsetParam != null ? int.tryParse(offsetParam) : null;
+    final offset = (parsedOffset != null && parsedOffset > 0)
+        ? parsedOffset
+        : 0;
+
+    final afterParam = uri.queryParameters['after'];
+    final afterDate = afterParam != null ? DateTime.tryParse(afterParam) : null;
+    final beforeParam = uri.queryParameters['before'];
+    final beforeDate = beforeParam != null
+        ? DateTime.tryParse(beforeParam)
+        : null;
+
+    final currentUserId = _mockUser['id'];
+    final joined = <Map<String, dynamic>>[];
+    for (final event in _mockEvents) {
+      final eventId = event['id'] as int?;
+      if (eventId == null) continue;
+      final participants = _mockEventParticipants[eventId];
+      if (participants == null) continue;
+      final membership = participants
+          .where((u) => u['id'] == currentUserId)
+          .firstOrNull;
+      if (membership == null) continue;
+
+      final start = DateTime.tryParse(event['start_time'] as String? ?? '');
+      if (afterDate != null && (start == null || !start.isAfter(afterDate))) {
+        continue;
+      }
+      if (beforeDate != null &&
+          (start == null || !start.isBefore(beforeDate))) {
+        continue;
+      }
+
+      joined.add({
+        ...event,
+        'joined_at':
+            membership['joined_at'] ??
+            membership['created_at'] ??
+            event['created_at'],
+      });
+    }
+
+    joined.sort((a, b) {
+      final aStart = DateTime.tryParse(a['start_time'] as String? ?? '');
+      final bStart = DateTime.tryParse(b['start_time'] as String? ?? '');
+      if (aStart != null && bStart != null) {
+        final cmp = aStart.compareTo(bStart);
+        if (cmp != 0) return cmp;
+      }
+      return (a['id'] as int? ?? 0).compareTo(b['id'] as int? ?? 0);
+    });
+
+    final total = joined.length;
+    final page = offset >= total
+        ? const <Map<String, dynamic>>[]
+        : joined.sublist(
+            offset,
+            (offset + limit) > total ? total : offset + limit,
+          );
+
+    return http.Response(
+      json.encode({
+        'data': page,
+        'meta': {
+          'total': total,
+          'limit': limit,
+          'offset': offset,
+          'has_more': offset + page.length < total,
+        },
+      }),
+      200,
+      headers: _jsonHeaders,
+    );
+  }
+
+  void seedMockFollowers(List<Map<String, dynamic>> followers) {
+    _mockFollowers
+      ..clear()
+      ..addAll(followers.map((u) => Map<String, dynamic>.from(u)));
+  }
+
+  void seedMockFollowing(List<Map<String, dynamic>> following) {
+    _mockFollowing
+      ..clear()
+      ..addAll(following.map((u) => Map<String, dynamic>.from(u)));
+  }
+
+  void resetMockFollows() {
+    _mockFollowers
+      ..clear()
+      ..addAll(_buildInitialFollowers());
+    _mockFollowing
+      ..clear()
+      ..addAll(_buildInitialFollowing());
   }
 
   void seedMockActivities(List<Map<String, dynamic>> activities) {

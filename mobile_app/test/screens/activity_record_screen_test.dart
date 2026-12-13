@@ -76,13 +76,41 @@ class _FailingPreferencesUserService implements UserService {
   Future<void> followUser(int id) => throw UnimplementedError();
 
   @override
-  Future<List<User>> getFollowers(int id) => throw UnimplementedError();
+  Future<List<User>> getFollowers(int id, {int? limit, int? cursor}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<UserPage> getFollowersPage(
+    int id, {
+    int limit = UserService.defaultFollowPageLimit,
+    int? cursor,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<List<User>> getAllFollowers(
+    int id, {
+    int pageSize = UserService.defaultFollowPageLimit,
+  }) => throw UnimplementedError();
 
   @override
   Future<List<User>> searchUsers(String query) => throw UnimplementedError();
 
   @override
-  Future<List<User>> getFollowing(int id) => throw UnimplementedError();
+  Future<List<User>> getFollowing(int id, {int? limit, int? cursor}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<UserPage> getFollowingPage(
+    int id, {
+    int limit = UserService.defaultFollowPageLimit,
+    int? cursor,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<List<User>> getAllFollowing(
+    int id, {
+    int pageSize = UserService.defaultFollowPageLimit,
+  }) => throw UnimplementedError();
 
   @override
   Future<HealthData?> getHealth() => throw UnimplementedError();
