@@ -300,9 +300,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Health Data'),
+        title: const Text('Request health data deletion'),
         content: const Text(
-          'Are you sure you want to permanently delete your physical and health data (weight, height, age) from our servers? This action cannot be undone.',
+          'This sends a request to Campus Motion to delete your stored physical and health data (weight, height, and date of birth).',
         ),
         actions: [
           TextButton(
@@ -311,8 +311,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Delete'),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Request deletion'),
           ),
         ],
       ),
@@ -333,7 +333,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         if (!mounted) return;
         Navigator.pop(context); // Dismiss loading dialog
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Health data deleted successfully.')),
+          const SnackBar(
+            content: Text('Health data deletion request submitted.'),
+          ),
         );
       } catch (e) {
         if (!mounted) return;
@@ -343,7 +345,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             content: Text(
               friendlyErrorMessage(
                 e,
-                action: 'Could not delete your health data',
+                action: 'Could not request health data deletion',
               ),
             ),
           ),
@@ -357,11 +359,11 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text(
-          'Delete Account',
-          style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+          'Request account deletion',
+          style: TextStyle(color: AppColors.error, fontWeight: FontWeight.bold),
         ),
         content: const Text(
-          'WARNING: This will permanently delete your account, preferences, activities, and physical records. All data will be immediately erased from our servers in compliance with GDPR. This action is irreversible.',
+          'This submits an account deletion request to Campus Motion, clears local workout drafts from this device, and signs you out. Your account and data are not erased from our servers immediately.',
         ),
         actions: [
           TextButton(
@@ -371,10 +373,10 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             style: TextButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
+              backgroundColor: AppColors.error,
+              foregroundColor: AppColors.background,
             ),
-            child: const Text('Permanently Delete'),
+            child: const Text('Request deletion'),
           ),
         ],
       ),
@@ -411,7 +413,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
           messenger.showSnackBar(
             SnackBar(
               content: const Text(
-                'Your account was deleted, but local workout drafts could not be cleared from this device.',
+                'Account deletion request submitted, but local workout drafts could not be cleared from this device.',
               ),
               action: SnackBarAction(
                 label: 'Retry',
@@ -427,7 +429,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
           messenger.showSnackBar(
             const SnackBar(
               content: Text(
-                'Your account and all associated data have been permanently deleted.',
+                'Account deletion request submitted. Local workout drafts were cleared and you have been signed out.',
               ),
             ),
           );
@@ -438,7 +440,10 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              friendlyErrorMessage(e, action: 'Could not delete your account'),
+              friendlyErrorMessage(
+                e,
+                action: 'Could not request account deletion',
+              ),
             ),
           ),
         );
