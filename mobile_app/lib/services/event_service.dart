@@ -92,6 +92,7 @@ class EventService {
   }) async {
     final effectiveLimit = pageSize.clamp(1, 100);
     final events = <Map<String, dynamic>>[];
+    final seenIds = <Object>{};
     var offset = 0;
 
     while (true) {
@@ -125,7 +126,12 @@ class EventService {
           .whereType<Map>()
           .map((item) => Map<String, dynamic>.from(item))
           .toList();
-      events.addAll(pageItems);
+      for (final item in pageItems) {
+        final id = item['id'];
+        if (id == null || seenIds.add(id)) {
+          events.add(item);
+        }
+      }
 
       if (!hasMore) {
         break;

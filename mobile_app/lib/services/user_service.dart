@@ -256,6 +256,28 @@ class UserService {
     );
   }
 
+  /// Checks whether [id] follows [targetId] by walking following pages and
+  /// stopping as soon as [targetId] is found.
+  Future<bool> isFollowing(
+    int id,
+    int targetId, {
+    int pageSize = defaultFollowPageLimit,
+  }) async {
+    var found = false;
+    await _getAllFollowPages(
+      (cursor) => getFollowingPage(id, limit: pageSize, cursor: cursor),
+      errorMessage: 'Failed to load following',
+      stopWhen: (user) {
+        if (user.id == targetId) {
+          found = true;
+          return true;
+        }
+        return false;
+      },
+    );
+    return found;
+  }
+
   Future<UserPage> _getFollowPage(
     String path, {
     int? limit,
@@ -297,6 +319,7 @@ class UserService {
   Future<List<User>> _getAllFollowPages(
     Future<UserPage> Function(int? cursor) fetchPage, {
     required String errorMessage,
+    bool Function(User user)? stopWhen,
   }) async {
     final results = <User>[];
     final seenIds = <int>{};
@@ -310,6 +333,9 @@ class UserService {
         if (seenIds.add(user.id)) {
           results.add(user);
           added++;
+        }
+        if (stopWhen != null && stopWhen(user)) {
+          return results;
         }
       }
       if (!page.hasMore) {

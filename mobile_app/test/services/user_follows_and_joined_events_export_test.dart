@@ -185,6 +185,58 @@ void main() {
     );
 
     test(
+      'isFollowing stops as soon as targetId is found and exhausts pages before returning false',
+      () async {
+        ApiService.mockMode = false;
+        var requests = 0;
+        final client = MockClient((request) async {
+          requests++;
+          if (request.url.queryParameters['cursor'] == null) {
+            return http.Response(
+              json.encode({
+                'data': [
+                  {
+                    'id': 50,
+                    'username': 'Alice.M',
+                    'role': 'user',
+                    'created_at': '2026-01-01T00:00:00Z',
+                  },
+                ],
+                'meta': {
+                  'total': 2,
+                  'limit': 1,
+                  'has_more': true,
+                  'next_cursor': 50,
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          // Page 2 fails with HTTP 400.
+          return http.Response('{"message":"bad request"}', 400);
+        });
+
+        final foundOnPage1 = await http.runWithClient(
+          () => UserService().isFollowing(1, 50, pageSize: 1),
+          () => client,
+        );
+        expect(foundOnPage1, isTrue);
+        expect(requests, 1);
+
+        // Missing target must still throw when page 2 fails rather than return false.
+        await expectLater(
+          http.runWithClient(
+            () => UserService().isFollowing(1, 99, pageSize: 1),
+            () => client,
+          ),
+          throwsException,
+        );
+        expect(requests, 3);
+      },
+    );
+
+    test(
       'throws when server reports has_more true without a next_cursor',
       () async {
         ApiService.mockMode = false;
@@ -268,6 +320,59 @@ void main() {
       final pastData = (json.decode(past.body)['data'] as List)
           .cast<Map<String, dynamic>>();
       expect(pastData.map((e) => e['id']), [104]);
+    });
+
+    test('deduplicates overlapping event IDs across offset pages', () async {
+      var calls = 0;
+      MockDataService().requestOverride = (method, path) {
+        if (method == 'GET' && path == '/users/me/events') {
+          calls++;
+          if (calls == 1) {
+            return http.Response(
+              json.encode({
+                'data': [
+                  {
+                    'id': 301,
+                    'title': 'First',
+                    'joined_at': '2026-04-01T00:00:00Z',
+                  },
+                  {
+                    'id': 302,
+                    'title': 'Second',
+                    'joined_at': '2026-04-02T00:00:00Z',
+                  },
+                ],
+                'meta': {'total': 3, 'limit': 2, 'offset': 0, 'has_more': true},
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response(
+            json.encode({
+              'data': [
+                {
+                  'id': 302,
+                  'title': 'Second',
+                  'joined_at': '2026-04-02T00:00:00Z',
+                },
+                {
+                  'id': 303,
+                  'title': 'Third',
+                  'joined_at': '2026-04-03T00:00:00Z',
+                },
+              ],
+              'meta': {'total': 4, 'limit': 2, 'offset': 2, 'has_more': false},
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return null;
+      };
+
+      final events = await EventService().exportJoinedEvents(pageSize: 2);
+      expect(events.map((e) => e['id']), [301, 302, 303]);
     });
 
     test(

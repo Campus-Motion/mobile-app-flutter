@@ -113,6 +113,13 @@ class _FailingPreferencesUserService implements UserService {
   }) => throw UnimplementedError();
 
   @override
+  Future<bool> isFollowing(
+    int id,
+    int targetId, {
+    int pageSize = UserService.defaultFollowPageLimit,
+  }) => throw UnimplementedError();
+
+  @override
   Future<HealthData?> getHealth() => throw UnimplementedError();
 
   @override
