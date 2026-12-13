@@ -53,6 +53,11 @@ void main() {
       expect(firstPage.total, 25);
       expect(firstPage.limit, 20);
 
+      final singleFollowerPage = await UserService().getFollowers(1, limit: 5);
+      expect(singleFollowerPage, hasLength(5));
+      final singleFollowingPage = await UserService().getFollowing(1, limit: 5);
+      expect(singleFollowingPage, hasLength(5));
+
       final secondPage = await UserService().getFollowersPage(
         1,
         cursor: firstPage.nextCursor,

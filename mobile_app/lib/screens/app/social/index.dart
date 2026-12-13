@@ -81,8 +81,8 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
       final currentUserId = _authService.currentUser?.id;
       if (currentUserId != null) {
         final results = await Future.wait([
-          _userService.getFollowers(currentUserId),
-          _userService.getFollowing(currentUserId),
+          _userService.getAllFollowers(currentUserId),
+          _userService.getAllFollowing(currentUserId),
         ]);
 
         if (!mounted || generation != _loadGeneration) return;
