@@ -127,8 +127,11 @@ class EventService {
           .toList();
       events.addAll(pageItems);
 
-      if (!hasMore || pageItems.isEmpty) {
+      if (!hasMore) {
         break;
+      }
+      if (pageItems.isEmpty) {
+        throw Exception('Unable to export joined events');
       }
       offset += pageItems.length;
     }

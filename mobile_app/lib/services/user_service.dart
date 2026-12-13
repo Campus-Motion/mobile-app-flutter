@@ -219,6 +219,7 @@ class UserService {
   }) {
     return _getAllFollowPages(
       (cursor) => getFollowersPage(id, limit: pageSize, cursor: cursor),
+      errorMessage: 'Failed to load followers',
     );
   }
 
@@ -251,6 +252,7 @@ class UserService {
   }) {
     return _getAllFollowPages(
       (cursor) => getFollowingPage(id, limit: pageSize, cursor: cursor),
+      errorMessage: 'Failed to load following',
     );
   }
 
@@ -279,7 +281,7 @@ class UserService {
         ? Map<String, dynamic>.from(decoded['meta'] as Map)
         : const <String, dynamic>{};
     final nextCursor = _parseInt(meta['next_cursor']);
-    final hasMore = meta['has_more'] == true && nextCursor != null;
+    final hasMore = meta['has_more'] == true;
     final metaLimit = _parseInt(meta['limit']) ?? limit ?? items.length;
     final total = _parseInt(meta['total']);
 
@@ -293,10 +295,12 @@ class UserService {
   }
 
   Future<List<User>> _getAllFollowPages(
-    Future<UserPage> Function(int? cursor) fetchPage,
-  ) async {
+    Future<UserPage> Function(int? cursor) fetchPage, {
+    required String errorMessage,
+  }) async {
     final results = <User>[];
     final seenIds = <int>{};
+    final seenCursors = <int>{};
     int? cursor;
 
     while (true) {
@@ -308,13 +312,15 @@ class UserService {
           added++;
         }
       }
+      if (!page.hasMore) {
+        break;
+      }
       final nextCursor = page.nextCursor;
-      if (!page.hasMore ||
-          page.items.isEmpty ||
+      if (page.items.isEmpty ||
           added == 0 ||
           nextCursor == null ||
-          nextCursor == cursor) {
-        break;
+          !seenCursors.add(nextCursor)) {
+        throw Exception(errorMessage);
       }
       cursor = nextCursor;
     }

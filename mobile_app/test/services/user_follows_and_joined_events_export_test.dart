@@ -74,7 +74,36 @@ void main() {
     });
 
     test(
-      'sends limit and cursor query parameters and guards against repeated cursors',
+      'sorts unsorted and ascending mock follow records by descending ID before cursor slicing',
+      () async {
+        // Default mock followers are stored in ascending ID order [2, 3].
+        final defaultFollowers = await UserService().getAllFollowers(
+          1,
+          pageSize: 1,
+        );
+        expect(defaultFollowers.map((u) => u.id), [3, 2]);
+
+        MockDataService().seedMockFollowers([
+          for (final id in [10, 30, 20, 5, 25])
+            {
+              'id': id,
+              'username': 'Runner.$id',
+              'email': 'runner$id@epfl.ch',
+              'role': 'student',
+              'created_at': '2026-01-01T00:00:00Z',
+            },
+        ]);
+
+        final allFollowers = await UserService().getAllFollowers(
+          1,
+          pageSize: 2,
+        );
+        expect(allFollowers.map((u) => u.id), [30, 25, 20, 10, 5]);
+      },
+    );
+
+    test(
+      'sends limit and cursor query parameters and throws when pagination stalls',
       () async {
         ApiService.mockMode = false;
         final requestedUris = <Uri>[];
@@ -98,7 +127,7 @@ void main() {
                   },
                 ],
                 'meta': {
-                  'total': 3,
+                  'total': 4,
                   'limit': 2,
                   'has_more': true,
                   'next_cursor': 49,
@@ -120,7 +149,7 @@ void main() {
                 },
               ],
               'meta': {
-                'total': 3,
+                'total': 4,
                 'limit': 2,
                 'has_more': true,
                 'next_cursor': 49,
@@ -131,9 +160,12 @@ void main() {
           );
         });
 
-        final followers = await http.runWithClient(
-          () => UserService().getAllFollowers(7, pageSize: 2),
-          () => client,
+        await expectLater(
+          http.runWithClient(
+            () => UserService().getAllFollowers(7, pageSize: 2),
+            () => client,
+          ),
+          throwsException,
         );
 
         expect(requestedUris, hasLength(2));
@@ -144,7 +176,43 @@ void main() {
           'limit': '2',
           'cursor': '49',
         });
-        expect(followers.map((u) => u.id), [50, 49, 48]);
+      },
+    );
+
+    test(
+      'throws when server reports has_more true without a next_cursor',
+      () async {
+        ApiService.mockMode = false;
+        final client = MockClient((_) async {
+          return http.Response(
+            json.encode({
+              'data': [
+                {
+                  'id': 50,
+                  'username': 'Alice.M',
+                  'role': 'user',
+                  'created_at': '2026-01-01T00:00:00Z',
+                },
+              ],
+              'meta': {
+                'total': 2,
+                'limit': 1,
+                'has_more': true,
+                'next_cursor': null,
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+
+        await expectLater(
+          http.runWithClient(
+            () => UserService().getAllFollowing(7, pageSize: 1),
+            () => client,
+          ),
+          throwsException,
+        );
       },
     );
   });
@@ -156,6 +224,29 @@ void main() {
         final events = await EventService().exportJoinedEvents(pageSize: 1);
         expect(events.map((e) => e['id']), [104, 101]);
         expect(events.every((e) => e['joined_at'] != null), isTrue);
+      },
+    );
+
+    test(
+      'records join-time joined_at instead of account creation time when joining an event',
+      () async {
+        final beforeJoin = DateTime.now().toUtc().subtract(
+          const Duration(seconds: 2),
+        );
+        await EventService().joinEvent(102);
+        addTearDown(() async {
+          ApiService.mockMode = true;
+          await EventService().leaveEvent(102);
+        });
+        final afterJoin = DateTime.now().toUtc().add(
+          const Duration(seconds: 2),
+        );
+
+        final events = await EventService().exportJoinedEvents();
+        final joined102 = events.firstWhere((e) => e['id'] == 102);
+        final joinedAt = DateTime.parse(joined102['joined_at'] as String);
+        expect(joinedAt.isAfter(beforeJoin), isTrue);
+        expect(joinedAt.isBefore(afterJoin), isTrue);
       },
     );
 
@@ -173,6 +264,32 @@ void main() {
           .cast<Map<String, dynamic>>();
       expect(pastData.map((e) => e['id']), [104]);
     });
+
+    test(
+      'throws when server reports has_more true with an empty data page',
+      () async {
+        MockDataService().requestOverride = (method, path) {
+          if (method == 'GET' && path == '/users/me/events') {
+            return http.Response(
+              json.encode({
+                'data': const <Map<String, dynamic>>[],
+                'meta': {
+                  'total': 1,
+                  'limit': 100,
+                  'offset': 0,
+                  'has_more': true,
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return null;
+        };
+
+        await expectLater(EventService().exportJoinedEvents(), throwsException);
+      },
+    );
 
     test(
       'throws on HTTP 404 or 500 instead of silently returning empty',

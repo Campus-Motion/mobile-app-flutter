@@ -796,14 +796,26 @@ class MockDataService {
         'username': 'Robin.Doe',
         'email': 'robin.doe@epfl.ch',
         'role': 'student',
-        'created_at': DateTime.now().toIso8601String(),
+        'created_at': DateTime.now()
+            .subtract(const Duration(days: 30))
+            .toIso8601String(),
+        'joined_at': DateTime.now()
+            .subtract(const Duration(days: 2))
+            .toUtc()
+            .toIso8601String(),
       },
       {
         'id': 2,
         'username': 'Camille.B',
         'email': 'camille.b@epfl.ch',
         'role': 'student',
-        'created_at': DateTime.now().toIso8601String(),
+        'created_at': DateTime.now()
+            .subtract(const Duration(days: 20))
+            .toIso8601String(),
+        'joined_at': DateTime.now()
+            .subtract(const Duration(days: 1))
+            .toUtc()
+            .toIso8601String(),
       },
     ],
     102: [
@@ -812,7 +824,13 @@ class MockDataService {
         'username': 'Camille.B',
         'email': 'camille.b@epfl.ch',
         'role': 'student',
-        'created_at': DateTime.now().toIso8601String(),
+        'created_at': DateTime.now()
+            .subtract(const Duration(days: 20))
+            .toIso8601String(),
+        'joined_at': DateTime.now()
+            .subtract(const Duration(days: 1))
+            .toUtc()
+            .toIso8601String(),
       },
     ],
     103: [
@@ -821,7 +839,13 @@ class MockDataService {
         'username': 'Marc.V',
         'email': 'marc.v@unil.ch',
         'role': 'student',
-        'created_at': DateTime.now().toIso8601String(),
+        'created_at': DateTime.now()
+            .subtract(const Duration(days: 18))
+            .toIso8601String(),
+        'joined_at': DateTime.now()
+            .subtract(const Duration(hours: 12))
+            .toUtc()
+            .toIso8601String(),
       },
     ],
     104: [
@@ -830,14 +854,26 @@ class MockDataService {
         'username': 'Robin.Doe',
         'email': 'robin.doe@epfl.ch',
         'role': 'student',
-        'created_at': DateTime.now().toIso8601String(),
+        'created_at': DateTime.now()
+            .subtract(const Duration(days: 30))
+            .toIso8601String(),
+        'joined_at': DateTime.now()
+            .subtract(const Duration(days: 4))
+            .toUtc()
+            .toIso8601String(),
       },
       {
         'id': 2,
         'username': 'Camille.B',
         'email': 'camille.b@epfl.ch',
         'role': 'student',
-        'created_at': DateTime.now().toIso8601String(),
+        'created_at': DateTime.now()
+            .subtract(const Duration(days: 20))
+            .toIso8601String(),
+        'joined_at': DateTime.now()
+            .subtract(const Duration(days: 3))
+            .toUtc()
+            .toIso8601String(),
       },
     ],
     105: [
@@ -846,7 +882,13 @@ class MockDataService {
         'username': 'Marc.V',
         'email': 'marc.v@unil.ch',
         'role': 'student',
-        'created_at': DateTime.now().toIso8601String(),
+        'created_at': DateTime.now()
+            .subtract(const Duration(days: 18))
+            .toIso8601String(),
+        'joined_at': DateTime.now()
+            .subtract(const Duration(days: 5))
+            .toUtc()
+            .toIso8601String(),
       },
     ],
   };
@@ -1335,7 +1377,10 @@ class MockDataService {
       final list = _mockEventParticipants.putIfAbsent(eventId, () => []);
       final currentId = _mockUser['id'];
       if (!list.any((u) => u['id'] == currentId)) {
-        list.add(Map<String, dynamic>.from(_mockUser));
+        list.add({
+          ..._mockUser,
+          'joined_at': DateTime.now().toUtc().toIso8601String(),
+        });
         final ev = _mockEvents.firstWhere(
           (e) => e['id'] == eventId,
           orElse: () => {},
@@ -2090,9 +2135,11 @@ class MockDataService {
     final cursorParam = uri.queryParameters['cursor'];
     final cursor = cursorParam != null ? int.tryParse(cursorParam) : null;
 
+    final sorted = List<Map<String, dynamic>>.from(source)
+      ..sort((a, b) => (b['id'] as int? ?? 0).compareTo(a['id'] as int? ?? 0));
     final filtered = cursor == null
-        ? source
-        : source.where((u) => (u['id'] as int? ?? 0) < cursor).toList();
+        ? sorted
+        : sorted.where((u) => (u['id'] as int? ?? 0) < cursor).toList();
     final page = filtered.length > limit
         ? filtered.sublist(0, limit)
         : filtered;
@@ -2153,13 +2200,7 @@ class MockDataService {
         continue;
       }
 
-      joined.add({
-        ...event,
-        'joined_at':
-            membership['joined_at'] ??
-            membership['created_at'] ??
-            event['created_at'],
-      });
+      joined.add({...event, 'joined_at': membership['joined_at']});
     }
 
     joined.sort((a, b) {

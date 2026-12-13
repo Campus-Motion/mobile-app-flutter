@@ -157,7 +157,7 @@ void main() {
 
       final followers = (decoded['followers'] as List<dynamic>)
           .cast<Map<String, dynamic>>();
-      expect(followers.map((u) => u['username']), ['Camille.B', 'Marc.V']);
+      expect(followers.map((u) => u['username']), ['Marc.V', 'Camille.B']);
       for (final follower in followers) {
         expect(follower.containsKey('email'), isFalse);
       }
@@ -535,6 +535,50 @@ void main() {
       '2026-04-22T09:15:00Z',
     ]);
   });
+
+  testWidgets(
+    'stops export and names followers when pagination stalls with has_more true',
+    (tester) async {
+      final sharedCalls = <ShareParams>[];
+      await pumpSettings(tester, shareData: (p) async => sharedCalls.add(p));
+
+      MockDataService().requestOverride = (method, path) {
+        if (method == 'GET' && path == '/users/1/followers') {
+          return http.Response(
+            json.encode({
+              'data': [
+                {
+                  'id': 50,
+                  'username': 'Alice.M',
+                  'role': 'student',
+                  'created_at': '2026-01-01T00:00:00Z',
+                },
+              ],
+              'meta': {
+                'total': 2,
+                'limit': 1,
+                'has_more': true,
+                'next_cursor': null,
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return null;
+      };
+
+      await tapExport(tester);
+
+      expect(sharedCalls, isEmpty);
+      expect(
+        find.text(
+          'Could not load followers for your data export. Please try again.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets(
     'stops export and names joined events when GET /users/me/events fails',
