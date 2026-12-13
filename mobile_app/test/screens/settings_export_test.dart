@@ -29,6 +29,7 @@ void main() {
     MockDataService().setMockUserProfile(userId: 1);
     MockDataService().resetMockHealth();
     MockDataService().resetMockActivities();
+    MockDataService().resetMockFollows();
     MockDataService().resetMockOrganizations();
   });
 
@@ -37,6 +38,7 @@ void main() {
     MockDataService().setMockUserProfile(userId: 1);
     MockDataService().resetMockHealth();
     MockDataService().resetMockActivities();
+    MockDataService().resetMockFollows();
     MockDataService().resetMockOrganizations();
 
     await ActivityDraftService().clearAll();
@@ -110,6 +112,7 @@ void main() {
           'GET /activities/export',
           'GET /users/1/followers',
           'GET /users/1/following',
+          'GET /users/me/events',
           'GET /users/me/organizations',
           'GET /users/me/organization-proposals',
         ]),
@@ -154,7 +157,7 @@ void main() {
 
       final followers = (decoded['followers'] as List<dynamic>)
           .cast<Map<String, dynamic>>();
-      expect(followers.map((u) => u['username']), ['Camille.B', 'Marc.V']);
+      expect(followers.map((u) => u['username']), ['Marc.V', 'Camille.B']);
       for (final follower in followers) {
         expect(follower.containsKey('email'), isFalse);
       }
@@ -164,6 +167,17 @@ void main() {
       expect(following.map((u) => u['username']), ['Sarah.L']);
       for (final followed in following) {
         expect(followed.containsKey('email'), isFalse);
+      }
+
+      final joinedEvents = (decoded['joined_events'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      expect(joinedEvents.map((e) => e['id']), [104, 101]);
+      expect(joinedEvents.map((e) => e['title']), [
+        'Past Campus Welcome Run',
+        'Sunset Lake Trail Run',
+      ]);
+      for (final event in joinedEvents) {
+        expect(event['joined_at'], isNotNull);
       }
 
       expect(decoded.containsKey('workout_draft'), isTrue);
@@ -307,6 +321,289 @@ void main() {
       expect(decoded['app'], 'Campus Motion');
       expect(decoded['followers'], isA<List<dynamic>>());
       expect(decoded['following'], isA<List<dynamic>>());
+      expect(decoded['joined_events'], isA<List<dynamic>>());
+    },
+  );
+
+  testWidgets(
+    'exports every page of followers and following when a user has more than 20',
+    (tester) async {
+      final seededFollowers = [
+        for (var i = 0; i < 25; i++)
+          {
+            'id': 125 - i,
+            'username': 'Follower.${125 - i}',
+            'email': 'follower${125 - i}@epfl.ch',
+            'role': 'student',
+            'created_at': DateTime.utc(2026, 1, 1).toIso8601String(),
+          },
+      ];
+      final seededFollowing = [
+        for (var i = 0; i < 23; i++)
+          {
+            'id': 223 - i,
+            'username': 'Following.${223 - i}',
+            'email': 'following${223 - i}@unil.ch',
+            'role': 'student',
+            'created_at': DateTime.utc(2026, 1, 2).toIso8601String(),
+          },
+      ];
+      MockDataService().seedMockFollowers(seededFollowers);
+      MockDataService().seedMockFollowing(seededFollowing);
+
+      final sharedCalls = <ShareParams>[];
+      await pumpSettings(tester, shareData: (p) async => sharedCalls.add(p));
+
+      var followerRequests = 0;
+      var followingRequests = 0;
+      MockDataService().requestOverride = (method, path) {
+        if (method == 'GET' && path == '/users/1/followers') {
+          followerRequests++;
+        } else if (method == 'GET' && path == '/users/1/following') {
+          followingRequests++;
+        }
+        return null;
+      };
+
+      await tapExport(tester);
+
+      expect(followerRequests, 2);
+      expect(followingRequests, 2);
+      expect(sharedCalls, hasLength(1));
+
+      final decoded = await decodeSharedJsonFile(sharedCalls.single);
+      final followers = (decoded['followers'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      expect(followers, hasLength(25));
+      expect(followers.first['username'], 'Follower.125');
+      expect(followers.last['username'], 'Follower.101');
+      for (final follower in followers) {
+        expect(follower.containsKey('email'), isFalse);
+      }
+
+      final following = (decoded['following'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      expect(following, hasLength(23));
+      expect(following.first['username'], 'Following.223');
+      expect(following.last['username'], 'Following.201');
+      for (final followed in following) {
+        expect(followed.containsKey('email'), isFalse);
+      }
+    },
+  );
+
+  testWidgets(
+    'exports exact multiples of the follow page size without truncating or duplicating',
+    (tester) async {
+      MockDataService().seedMockFollowers([
+        for (var i = 0; i < 20; i++)
+          {
+            'id': 120 - i,
+            'username': 'Runner.${120 - i}',
+            'email': 'runner${120 - i}@epfl.ch',
+            'role': 'student',
+            'created_at': DateTime.utc(2026, 1, 1).toIso8601String(),
+          },
+      ]);
+
+      final sharedCalls = <ShareParams>[];
+      await pumpSettings(tester, shareData: (p) async => sharedCalls.add(p));
+
+      var followerRequests = 0;
+      MockDataService().requestOverride = (method, path) {
+        if (method == 'GET' && path == '/users/1/followers') {
+          followerRequests++;
+        }
+        return null;
+      };
+
+      await tapExport(tester);
+
+      expect(followerRequests, 2);
+      expect(sharedCalls, hasLength(1));
+      final decoded = await decodeSharedJsonFile(sharedCalls.single);
+      final followers = (decoded['followers'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      expect(followers, hasLength(20));
+      expect(followers.map((u) => u['id']).toSet(), hasLength(20));
+    },
+  );
+
+  testWidgets(
+    'stops export and names followers when a subsequent follower page fails',
+    (tester) async {
+      MockDataService().seedMockFollowers([
+        for (var i = 0; i < 25; i++)
+          {
+            'id': 125 - i,
+            'username': 'Follower.${125 - i}',
+            'role': 'student',
+            'created_at': DateTime.utc(2026, 1, 1).toIso8601String(),
+          },
+      ]);
+
+      final sharedCalls = <ShareParams>[];
+      await pumpSettings(tester, shareData: (p) async => sharedCalls.add(p));
+
+      var followerPageCalls = 0;
+      MockDataService().requestOverride = (method, path) {
+        if (method == 'GET' && path == '/users/1/followers') {
+          followerPageCalls++;
+          if (followerPageCalls == 2) {
+            return http.Response('{"detail":"server error"}', 500);
+          }
+        }
+        return null;
+      };
+
+      await tapExport(tester);
+
+      expect(followerPageCalls, 2);
+      expect(sharedCalls, isEmpty);
+      expect(
+        find.text(
+          'Could not load followers for your data export. Please try again.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('exports every page of joined events from GET /users/me/events', (
+    tester,
+  ) async {
+    final sharedCalls = <ShareParams>[];
+    await pumpSettings(tester, shareData: (p) async => sharedCalls.add(p));
+
+    var eventPageCalls = 0;
+    MockDataService().requestOverride = (method, path) {
+      if (method == 'GET' && path == '/users/me/events') {
+        eventPageCalls++;
+        if (eventPageCalls == 1) {
+          return http.Response(
+            json.encode({
+              'data': [
+                {
+                  'id': 301,
+                  'title': 'Lakefront Dawn Run',
+                  'start_time': '2026-05-01T07:00:00Z',
+                  'joined_at': '2026-04-20T10:00:00Z',
+                },
+                {
+                  'id': 302,
+                  'title': 'Campus Track Session',
+                  'start_time': '2026-05-03T18:00:00Z',
+                  'joined_at': '2026-04-21T11:30:00Z',
+                },
+              ],
+              'meta': {'total': 3, 'limit': 2, 'offset': 0, 'has_more': true},
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response(
+          json.encode({
+            'data': [
+              {
+                'id': 303,
+                'title': 'Dorigny Hill Tempo',
+                'start_time': '2026-05-08T17:30:00Z',
+                'joined_at': '2026-04-22T09:15:00Z',
+              },
+            ],
+            'meta': {'total': 3, 'limit': 2, 'offset': 2, 'has_more': false},
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      return null;
+    };
+
+    await tapExport(tester);
+
+    expect(eventPageCalls, 2);
+    expect(sharedCalls, hasLength(1));
+    final decoded = await decodeSharedJsonFile(sharedCalls.single);
+    final joinedEvents = (decoded['joined_events'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
+    expect(joinedEvents.map((e) => e['id']), [301, 302, 303]);
+    expect(joinedEvents.map((e) => e['joined_at']), [
+      '2026-04-20T10:00:00Z',
+      '2026-04-21T11:30:00Z',
+      '2026-04-22T09:15:00Z',
+    ]);
+  });
+
+  testWidgets(
+    'stops export and names followers when pagination stalls with has_more true',
+    (tester) async {
+      final sharedCalls = <ShareParams>[];
+      await pumpSettings(tester, shareData: (p) async => sharedCalls.add(p));
+
+      MockDataService().requestOverride = (method, path) {
+        if (method == 'GET' && path == '/users/1/followers') {
+          return http.Response(
+            json.encode({
+              'data': [
+                {
+                  'id': 50,
+                  'username': 'Alice.M',
+                  'role': 'student',
+                  'created_at': '2026-01-01T00:00:00Z',
+                },
+              ],
+              'meta': {
+                'total': 2,
+                'limit': 1,
+                'has_more': true,
+                'next_cursor': null,
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return null;
+      };
+
+      await tapExport(tester);
+
+      expect(sharedCalls, isEmpty);
+      expect(
+        find.text(
+          'Could not load followers for your data export. Please try again.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'stops export and names joined events when GET /users/me/events fails',
+    (tester) async {
+      final sharedCalls = <ShareParams>[];
+      await pumpSettings(tester, shareData: (p) async => sharedCalls.add(p));
+
+      MockDataService().requestOverride = (method, path) {
+        if (method == 'GET' && path == '/users/me/events') {
+          return http.Response('{"detail":"server error"}', 500);
+        }
+        return null;
+      };
+
+      await tapExport(tester);
+
+      expect(sharedCalls, isEmpty);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(
+        find.text(
+          'Could not load joined events for your data export. Please try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsOneWidget);
     },
   );
 }

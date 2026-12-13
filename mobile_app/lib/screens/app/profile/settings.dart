@@ -12,6 +12,7 @@ import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/services/activity_draft_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
 import 'package:mobile_app/services/api_service.dart';
+import 'package:mobile_app/services/event_service.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/privacy_policy_dialog.dart';
 import 'package:mobile_app/widgets/screen_header.dart';
@@ -212,12 +213,14 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         activitiesResult,
         followersResult,
         followingResult,
+        joinedEventsResult,
         followedOrgsResult,
         proposalsResult,
       ) = await (
         _fetchExportSection(() => ActivityService().exportActivities()),
-        _fetchExportSection(() => _userService.getFollowers(user.id)),
-        _fetchExportSection(() => _userService.getFollowing(user.id)),
+        _fetchExportSection(() => _userService.getAllFollowers(user.id)),
+        _fetchExportSection(() => _userService.getAllFollowing(user.id)),
+        _fetchExportSection(() => EventService().exportJoinedEvents()),
         _fetchExportSection(
           () => OrganizationService().getFollowedOrganizations(),
         ),
@@ -227,6 +230,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       recordFailure('activities', activitiesResult);
       recordFailure('followers', followersResult);
       recordFailure('following', followingResult);
+      recordFailure('joined events', joinedEventsResult);
       recordFailure('followed organizations', followedOrgsResult);
       recordFailure('organization proposals', proposalsResult);
 
@@ -254,6 +258,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
           for (final followed in followingResult.value!)
             _publicUserExportJson(followed),
         ],
+        'joined_events': joinedEventsResult.value!,
         'followed_organizations': [
           for (final organization in followedOrgsResult.value!)
             organization.toJson(),
