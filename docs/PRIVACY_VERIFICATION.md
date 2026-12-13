@@ -22,7 +22,7 @@ Source: `api_v1/src/users/users.service.ts` (`requestDeletion`), `api_v1/src/adm
 - When a user row is deleted, the foreign keys cascade for credentials, health data, activities and waypoints, follows, preferences, comments, likes and notifications. Events and news the user authored are kept with the author set to null. `audit_log.user_id` is set to null.
 - Until an admin acts, a member who requested deletion can still sign in (the login query does not check the flag), is still returned by `GET /users/{id}`, `GET /users/{id}/followers` and `GET /users/{id}/following`, and keeps their activities. Only member search hides them.
 
-The Settings dialog (`lib/screens/app/profile/settings.dart`) says "All data will be immediately erased from our servers". That is not true today. The audit log also keeps the username, IP address and user agent, and the admin deletion writes the deleted user's email and username into `audit_log.old_value`.
+The Settings dialog (`lib/screens/app/profile/settings.dart`) previously said "All data will be immediately erased from our servers" and was updated in #204 to describe submitting a deletion request. The audit log also keeps the username, IP address and user agent, and the admin deletion writes the deleted user's email and username into `audit_log.old_value`.
 
 Follow-up needed (backend): purge or anonymise on request, or reword the promise to match (#110, #171). Decide a retention period for the audit log (#171).
 
@@ -88,7 +88,7 @@ Nothing in the backend repository configures or mentions this address. Whether t
 
 | Mismatch | Follow-up |
 |---|---|
-| Deletion is a flag only, the dialog promises erasure | Backend: purge or anonymise; app: #110, #171 |
+| Deletion is a flag only, not immediate erasure | Backend: purge or anonymise (`Back_End_App#42`); app: dialog updated (#204), policy (#171) |
 | `DELETE /health` queries `healthdata` and `userid` | Backend bug with a test |
 | `retain_until` is never enforced | Backend: scheduled purge, or change the promise (#110) |
 | Settings export likely cuts followers and following at 20 | #114 |
