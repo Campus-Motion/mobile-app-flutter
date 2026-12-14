@@ -14,10 +14,28 @@ class UserNotFoundException implements Exception {
   String toString() => 'User not found';
 }
 
+class UserPage {
+  final List<User> items;
+  final int? nextCursor;
+  final bool hasMore;
+  final int limit;
+  final int? total;
+
+  const UserPage({
+    required this.items,
+    this.nextCursor,
+    required this.hasMore,
+    required this.limit,
+    this.total,
+  });
+}
+
 class UserService {
   static final UserService _instance = UserService._internal();
   factory UserService() => _instance;
   UserService._internal();
+
+  static const int defaultFollowPageLimit = 20;
 
   final ApiService _apiService = ApiService();
 
@@ -172,29 +190,183 @@ class UserService {
     }
   }
 
-  Future<List<User>> getFollowers(int id) async {
-    final response = await _apiService.get('/users/$id/followers');
-
-    if (response.statusCode == 200) {
-      return _parseUserList(response.body);
-    } else {
-      throw Exception('Failed to load followers');
-    }
+  Future<List<User>> getFollowers(int id, {int? limit, int? cursor}) async {
+    final page = await _getFollowPage(
+      '/users/$id/followers',
+      limit: limit,
+      cursor: cursor,
+      errorMessage: 'Failed to load followers',
+    );
+    return page.items;
   }
 
-  Future<List<User>> getFollowing(int id) async {
-    final response = await _apiService.get('/users/$id/following');
+  Future<UserPage> getFollowersPage(
+    int id, {
+    int limit = defaultFollowPageLimit,
+    int? cursor,
+  }) {
+    return _getFollowPage(
+      '/users/$id/followers',
+      limit: limit,
+      cursor: cursor,
+      errorMessage: 'Failed to load followers',
+    );
+  }
 
-    if (response.statusCode == 200) {
-      return _parseUserList(response.body);
-    } else {
-      throw Exception('Failed to load following');
+  Future<List<User>> getAllFollowers(
+    int id, {
+    int pageSize = defaultFollowPageLimit,
+  }) {
+    return _getAllFollowPages(
+      (cursor) => getFollowersPage(id, limit: pageSize, cursor: cursor),
+      errorMessage: 'Failed to load followers',
+    );
+  }
+
+  Future<List<User>> getFollowing(int id, {int? limit, int? cursor}) async {
+    final page = await _getFollowPage(
+      '/users/$id/following',
+      limit: limit,
+      cursor: cursor,
+      errorMessage: 'Failed to load following',
+    );
+    return page.items;
+  }
+
+  Future<UserPage> getFollowingPage(
+    int id, {
+    int limit = defaultFollowPageLimit,
+    int? cursor,
+  }) {
+    return _getFollowPage(
+      '/users/$id/following',
+      limit: limit,
+      cursor: cursor,
+      errorMessage: 'Failed to load following',
+    );
+  }
+
+  Future<List<User>> getAllFollowing(
+    int id, {
+    int pageSize = defaultFollowPageLimit,
+  }) {
+    return _getAllFollowPages(
+      (cursor) => getFollowingPage(id, limit: pageSize, cursor: cursor),
+      errorMessage: 'Failed to load following',
+    );
+  }
+
+  /// Checks whether [id] follows [targetId] by walking following pages and
+  /// stopping as soon as [targetId] is found.
+  Future<bool> isFollowing(
+    int id,
+    int targetId, {
+    int pageSize = defaultFollowPageLimit,
+  }) async {
+    var found = false;
+    await _getAllFollowPages(
+      (cursor) => getFollowingPage(id, limit: pageSize, cursor: cursor),
+      errorMessage: 'Failed to load following',
+      stopWhen: (user) {
+        if (user.id == targetId) {
+          found = true;
+          return true;
+        }
+        return false;
+      },
+    );
+    return found;
+  }
+
+  Future<UserPage> _getFollowPage(
+    String path, {
+    int? limit,
+    int? cursor,
+    required String errorMessage,
+  }) async {
+    final params = <String, String>{};
+    if (limit != null) params['limit'] = limit.toString();
+    if (cursor != null) params['cursor'] = cursor.toString();
+    final queryString = params.isEmpty
+        ? ''
+        : '?${Uri(queryParameters: params).query}';
+
+    final response = await _apiService.get('$path$queryString');
+
+    if (response.statusCode != 200) {
+      throw Exception(errorMessage);
     }
+
+    final decoded = json.decode(response.body);
+    final items = _parseUserListFromDecoded(decoded);
+    final meta = (decoded is Map && decoded['meta'] is Map)
+        ? Map<String, dynamic>.from(decoded['meta'] as Map)
+        : const <String, dynamic>{};
+    final nextCursor = _parseInt(meta['next_cursor']);
+    final hasMore = meta['has_more'] == true;
+    final metaLimit = _parseInt(meta['limit']) ?? limit ?? items.length;
+    final total = _parseInt(meta['total']);
+
+    return UserPage(
+      items: items,
+      nextCursor: hasMore ? nextCursor : null,
+      hasMore: hasMore,
+      limit: metaLimit,
+      total: total,
+    );
+  }
+
+  Future<List<User>> _getAllFollowPages(
+    Future<UserPage> Function(int? cursor) fetchPage, {
+    required String errorMessage,
+    bool Function(User user)? stopWhen,
+  }) async {
+    final results = <User>[];
+    final seenIds = <int>{};
+    final seenCursors = <int>{};
+    int? cursor;
+
+    while (true) {
+      final page = await fetchPage(cursor);
+      var added = 0;
+      for (final user in page.items) {
+        if (seenIds.add(user.id)) {
+          results.add(user);
+          added++;
+        }
+        if (stopWhen != null && stopWhen(user)) {
+          return results;
+        }
+      }
+      if (!page.hasMore) {
+        break;
+      }
+      final nextCursor = page.nextCursor;
+      if (page.items.isEmpty ||
+          added == 0 ||
+          nextCursor == null ||
+          !seenCursors.add(nextCursor)) {
+        throw Exception(errorMessage);
+      }
+      cursor = nextCursor;
+    }
+
+    return results;
+  }
+
+  static int? _parseInt(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value.toString());
   }
 
   /// Backend returns either a plain list or the `{ data, meta }` envelope.
   List<User> _parseUserList(String body) {
-    final data = json.decode(body);
+    return _parseUserListFromDecoded(json.decode(body));
+  }
+
+  List<User> _parseUserListFromDecoded(dynamic data) {
     final List<dynamic> list = (data is Map && data.containsKey('data'))
         ? data['data'] as List
         : (data as List? ?? []);

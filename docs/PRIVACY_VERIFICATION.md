@@ -10,7 +10,7 @@ Answers to the questions of issue #112. Every answer comes from reading the back
 | 2 | What does `DELETE /health` do, is there a purge after 2 years? | The query names a table and a column that do not exist, so it cannot work. No purge job exists. | **mismatch** |
 | 3 | Does `GET /users/{id}` return `email` for another member? | No. | ok |
 | 4 | Can members be listed by numeric id? | Yes, by any signed-in user. | risk |
-| 5 | Is the export complete (Article 20)? | The backend endpoint covers activities only. The Settings export covers most of the rest, but followers and following are probably cut at 20. | partial |
+| 5 | Is the export complete (Article 20)? | The backend endpoint covers activities only. The Settings export covers the remaining app-visible sections (including all pages of followers, following and joined events). | partial |
 | 6 | Does `privacy@campusmotion.ch` exist and who reads it? | Not answerable from code. | open |
 
 ## 1. Account deletion
@@ -22,7 +22,7 @@ Source: `api_v1/src/users/users.service.ts` (`requestDeletion`), `api_v1/src/adm
 - When a user row is deleted, the foreign keys cascade for credentials, health data, activities and waypoints, follows, preferences, comments, likes and notifications. Events and news the user authored are kept with the author set to null. `audit_log.user_id` is set to null.
 - Until an admin acts, a member who requested deletion can still sign in (the login query does not check the flag), is still returned by `GET /users/{id}`, `GET /users/{id}/followers` and `GET /users/{id}/following`, and keeps their activities. Only member search hides them.
 
-The Settings dialog (`lib/screens/app/profile/settings.dart`) says "All data will be immediately erased from our servers". That is not true today. The audit log also keeps the username, IP address and user agent, and the admin deletion writes the deleted user's email and username into `audit_log.old_value`.
+The Settings dialog (`lib/screens/app/profile/settings.dart`) previously said "All data will be immediately erased from our servers" and was updated in #204 to describe submitting a deletion request. The audit log also keeps the username, IP address and user agent, and the admin deletion writes the deleted user's email and username into `audit_log.old_value`.
 
 Follow-up needed (backend): purge or anonymise on request, or reword the promise to match (#110, #171). Decide a retention period for the audit log (#171).
 
@@ -62,15 +62,14 @@ Source: `fit-imports.service.ts` (`exportActivities`), `activities.controller.ts
 Two different things are called an export:
 
 - **The backend endpoint** `GET /activities/export` returns the caller's activities with their waypoints and nothing else.
-- **The Settings export in the app** builds one JSON file from several endpoints: profile, preferences, health data (including the consent timestamp when present), activities, local workout drafts and pending activities, followers, following, followed organizations and organization proposals. If any section fails to load, the export is refused and the user is told which one.
+- **The Settings export in the app** builds one JSON file from several endpoints: profile, preferences, health data (including the consent timestamp when present), activities, local workout drafts and pending activities, all pages of followers and following, all pages of joined events (`GET /users/me/events`), followed organizations and organization proposals. If any section fails to load, the export is refused and the user is told which one.
 
 So the export is largely complete for what the app holds. What is still missing or unverified:
 
-- **Followers and following may be cut at 20.** `UserService.getFollowers` and `getFollowing` call the endpoints without a limit, and the backend defaults to 20 per page with a cursor. The app does not page, so a member with more than 20 followers gets a partial list in the export. This needs a test and, if confirmed, a fix in the app (#114).
 - **Data held only by the backend** that the app never reads is not in the export, for example `last_login_at`, `xp` and the audit log entries about the member. Whether Article 20 covers those is a question for the owners (#171).
 - The export lives in the app, so there is no export for someone who has no access to the app (#156).
 
-Follow-up: #114 for the paging gap and the completeness check.
+Follow-up: #156 for web export and #171 for backend-only fields.
 
 ## 6. privacy@campusmotion.ch
 
@@ -88,10 +87,9 @@ Nothing in the backend repository configures or mentions this address. Whether t
 
 | Mismatch | Follow-up |
 |---|---|
-| Deletion is a flag only, the dialog promises erasure | Backend: purge or anonymise; app: #110, #171 |
+| Deletion is a flag only, not immediate erasure | Backend: purge or anonymise (`Back_End_App#42`); app: dialog updated (#204), policy (#171) |
 | `DELETE /health` queries `healthdata` and `userid` | Backend bug with a test |
 | `retain_until` is never enforced | Backend: scheduled purge, or change the promise (#110) |
-| Settings export likely cuts followers and following at 20 | #114 |
 | Audit log keeps IP address and user agent after deletion | Decide retention (#171) |
 | `privacy@campusmotion.ch` unverified | Owner of the domain (#171, #154) |
 

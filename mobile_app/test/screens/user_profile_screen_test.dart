@@ -15,6 +15,7 @@ import 'package:mobile_app/screens/app/social/user_profile.dart';
 import 'package:mobile_app/screens/auth/sign_in.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/services/mock_data_service.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 
@@ -28,6 +29,7 @@ void main() {
   });
 
   tearDown(() async {
+    MockDataService().resetMockFollows();
     await AuthService().logout();
     ApiService.mockMode = false;
   });
@@ -519,6 +521,52 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(UserProfileScreen), findsOneWidget);
         expect(find.text('Marc.V'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'recognizes followed members beyond the first 20 in UserProfileScreen and SocialIndexScreen',
+      (tester) async {
+        MockDataService().seedMockFollowing([
+          {
+            'id': 4,
+            'username': 'Sarah.L',
+            'email': 'sarah.l@epfl.ch',
+            'role': 'student',
+            'created_at': '2026-01-01T00:00:00Z',
+          },
+          for (var i = 100; i < 124; i++)
+            {
+              'id': i,
+              'username': 'Runner.$i',
+              'email': 'runner$i@epfl.ch',
+              'role': 'student',
+              'created_at': '2026-01-01T00:00:00Z',
+            },
+        ]);
+
+        // Sarah.L (id 4) falls on page 2 behind 24 higher-ID followed users.
+        await tester.pumpWidget(
+          const MaterialApp(home: UserProfileScreen(userId: 4)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Sarah.L'), findsOneWidget);
+        expect(find.text('Unfollow'), findsOneWidget);
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: SocialIndexScreen(),
+            onGenerateRoute: AppRoutes.generateRoute,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Following'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'Sarah');
+        await tester.pumpAndSettle();
+        expect(find.text('Sarah.L'), findsOneWidget);
       },
     );
   });
