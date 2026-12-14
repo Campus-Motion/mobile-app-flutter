@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:mobile_app/config/routes.dart';
+import 'package:mobile_app/screens/app/organizations/clubs_tab.dart';
+import 'package:mobile_app/widgets/follow_button.dart';
+import 'package:mobile_app/widgets/search_field.dart';
 import 'package:mobile_app/screens/app/feed/events_feed_view.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
@@ -225,7 +228,7 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
     final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: MasterContainer(
         scrollable: false,
         padding: EdgeInsets.zero,
@@ -255,8 +258,11 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
           ],
 
           // TabBar
+          // Five tabs do not fit a phone width, so the bar scrolls.
           const TabBar(
-            labelPadding: EdgeInsets.symmetric(horizontal: 6),
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            labelPadding: EdgeInsets.symmetric(horizontal: 12),
             indicatorColor: AppColors.primary,
             labelColor: AppColors.primaryDark,
             unselectedLabelColor: AppColors.textSecondary,
@@ -266,6 +272,7 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
               Tab(text: 'Following'),
               Tab(text: 'Followers'),
               Tab(text: 'Find people'),
+              Tab(text: 'Clubs'),
             ],
           ),
 
@@ -277,6 +284,7 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
                 _buildUserList(_following, isFollowingTab: true),
                 _buildUserList(_followers, isFollowingTab: false),
                 _buildSearchTab(),
+                const ClubsTab(),
               ],
             ),
           ),
@@ -442,53 +450,15 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
   Widget _buildFollowButton(User user) {
     final isFollowing = _following.any((u) => u.id == user.id);
     final isPending = _pendingFollowUserIds.contains(user.id);
-    final backgroundColor = isFollowing
-        ? AppColors.surfaceLight
-        : AppColors.primaryDark;
-    final foregroundColor = isFollowing
-        ? AppColors.textPrimary
-        : AppColors.background;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      excludeFromSemantics: true,
-      onTap: isPending ? () {} : null,
-      child: ElevatedButton(
-        onPressed: isPending
-            ? null
-            : () => _toggleFollowUser(user, isFollowing),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: backgroundColor,
-          foregroundColor: foregroundColor,
-          disabledBackgroundColor: backgroundColor.withValues(alpha: 0.6),
-          disabledForegroundColor: foregroundColor,
-          elevation: 0,
-          minimumSize: const Size(84, 40),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        ),
-        child: isPending
-            ? SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: foregroundColor,
-                  semanticsLabel: isFollowing
-                      ? 'Unfollowing ${user.username}'
-                      : 'Following ${user.username}',
-                ),
-              )
-            : Text(
-                isFollowing ? 'Unfollow' : 'Follow',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-      ),
+    return FollowButton(
+      isFollowing: isFollowing,
+      followingLabel: 'Unfollow',
+      isPending: isPending,
+      pendingSemanticsLabel: isFollowing
+          ? 'Unfollowing ${user.username}'
+          : 'Following ${user.username}',
+      onPressed: () => _toggleFollowUser(user, isFollowing),
     );
   }
 
@@ -497,14 +467,10 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
       child: Column(
         children: [
-          TextField(
+          SearchField(
             controller: _searchController,
             onChanged: _onSearchChanged,
-            autocorrect: false,
-            textInputAction: TextInputAction.search,
-            decoration: _buildSearchInputDecoration(
-              hintText: 'Search by username',
-            ),
+            hintText: 'Search by username',
           ),
           Expanded(child: _buildSearchResults()),
         ],

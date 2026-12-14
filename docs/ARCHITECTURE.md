@@ -120,6 +120,9 @@ Every screen is registered in `AppRoutes`:
 | `eventDetails` | `/events/details` | `EventDetailsScreen` |
 | `activityDetails` | `/activities/details` | `ActivityDetailsScreen` |
 | `heatmaps` | `/heatmaps` | `HeatmapScreen` (My Heatmaps & Statistics, opened from Profile) |
+| `organizationDetails` | `/organizations/details` | `OrganizationDetailsScreen` (a partner club's page; `int` id argument) |
+| `proposeOrganization` | `/organizations/propose` | `ProposeOrganizationScreen` ("Add your club", from Settings and the Clubs tab) |
+| `admin` | `/admin` | `AdminIndexScreen` (admins only; anyone else gets "not authorized") |
 
 To add a screen: add a constant, add a `case` in `generateRoute`, navigate with `Navigator.pushNamed(context, AppRoutes.<name>)`. Pass arguments through `RouteSettings.arguments`, not by constructing `MaterialPageRoute` inline in a screen. This table must be updated in the same PR.
 
