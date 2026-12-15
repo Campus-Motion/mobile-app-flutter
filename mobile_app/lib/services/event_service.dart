@@ -55,6 +55,7 @@ class EventService {
     int? limit,
     String? offset,
     String? after,
+    String? before,
     List<int>? organizationIds,
     bool followedOnly = false,
   }) async {
@@ -62,6 +63,7 @@ class EventService {
     if (limit != null) params['limit'] = limit.toString();
     if (offset != null) params['offset'] = offset;
     if (after != null) params['after'] = after;
+    if (before != null) params['before'] = before;
     if (organizationIds != null) {
       params['organization_ids'] = organizationIds.join(',');
     }

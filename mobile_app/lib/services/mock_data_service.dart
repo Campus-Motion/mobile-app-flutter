@@ -152,6 +152,24 @@ class MockDataService {
   // Mock Campus Events
   final List<Map<String, dynamic>> _mockEvents = [
     {
+      // Started but not ended: listed under "Happening now" in the feed.
+      'id': 106,
+      'title': 'Lunchtime Campus Loop',
+      'body':
+          'An easy 4km loop around the EPFL campus. Join on the way at the Esplanade.',
+      'start_time': DateTime.now()
+          .subtract(const Duration(minutes: 30))
+          .toIso8601String(),
+      'end_time': DateTime.now()
+          .add(const Duration(hours: 1))
+          .toIso8601String(),
+      'distance_m': 4000.0,
+      'participant_count': 0,
+      'created_at': DateTime.now()
+          .subtract(const Duration(days: 1))
+          .toIso8601String(),
+    },
+    {
       'id': 101,
       'title': 'Sunset Lake Trail Run',
       'body':
@@ -1048,6 +1066,13 @@ class MockDataService {
             return start != null && start.isAfter(afterDate);
           }).toList();
         }
+      }
+      final beforeDate = DateTime.tryParse(uri.queryParameters['before'] ?? '');
+      if (beforeDate != null) {
+        events = events.where((e) {
+          final start = DateTime.tryParse(e['start_time'] as String? ?? '');
+          return start != null && start.isBefore(beforeDate);
+        }).toList();
       }
       events.sort((a, b) {
         final aPinned = a['is_pinned'] == true;

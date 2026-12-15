@@ -40,6 +40,10 @@ class EventsFeedView extends StatefulWidget {
   static const int defaultPageSize = 20;
   static const int clubEventsLimit = 5;
   static const Duration clubEventsWindow = Duration(days: 14);
+
+  /// How far back "Happening now" looks for events that have not ended yet.
+  static const Duration ongoingEventsWindow = Duration(days: 7);
+  static const int ongoingEventsLimit = 100;
   static const double _loadMoreThresholdPx = 300;
 
   final int pageSize;
@@ -70,6 +74,7 @@ class _EventsFeedViewState extends State<EventsFeedView> {
   bool _followedOnly = false;
   bool _followsAnyClub = false;
   List<Event> _clubEvents = const [];
+  List<Event> _ongoingEvents = const [];
 
   DateTime _now() => (widget.nowProvider ?? DateTime.now)();
 
@@ -149,10 +154,29 @@ class _EventsFeedViewState extends State<EventsFeedView> {
                 followedOnly: true,
               )
               .catchError((Object _) => const <Event>[]),
+        // Events that started but have not ended, as the Sport tab used to
+        // list them; a failure only hides "Happening now".
+        if (followsAnyClub || !_followedOnly)
+          _eventService
+              .getEvents(
+                limit: EventsFeedView.ongoingEventsLimit,
+                after: now
+                    .subtract(EventsFeedView.ongoingEventsWindow)
+                    .toUtc()
+                    .toIso8601String(),
+                before: after,
+                followedOnly: _followedOnly,
+              )
+              .catchError((Object _) => const <Event>[])
+        else
+          Future.value(const <Event>[]),
       ]);
       if (!mounted || generation != _loadGeneration) return;
 
       final page = results[0];
+      final ongoing = results.last
+          .where((e) => !e.startTime.isAfter(now) && e.endTime.isAfter(now))
+          .toList();
       final windowEnd = now.add(EventsFeedView.clubEventsWindow);
       final clubEvents = !showsClubSection
           ? const <Event>[]
@@ -168,6 +192,7 @@ class _EventsFeedViewState extends State<EventsFeedView> {
       setState(() {
         _followsAnyClub = followsAnyClub;
         _clubEvents = clubEvents;
+        _ongoingEvents = ongoing;
         _afterThreshold = now;
         _events
           ..clear()
@@ -292,6 +317,16 @@ class _EventsFeedViewState extends State<EventsFeedView> {
 
     final clubEvents = _clubEvents.where((e) => e.startTime.isAfter(now));
     final clubEventIds = clubEvents.map((e) => e.id).toSet();
+    final ongoing =
+        _ongoingEvents
+            .where(
+              (e) =>
+                  !e.startTime.isAfter(now) &&
+                  e.endTime.isAfter(now) &&
+                  !clubEventIds.contains(e.id),
+            )
+            .toList()
+          ..sort(compareEvents);
     final upcoming = _events.where(
       (e) => e.startTime.isAfter(now) && !clubEventIds.contains(e.id),
     );
@@ -304,11 +339,15 @@ class _EventsFeedViewState extends State<EventsFeedView> {
     if (clubEventIds.isNotEmpty) {
       entries.add(const _FeedHeaderEntry('From your clubs', isSection: true));
       entries.addAll(clubEvents.map(_FeedEventEntry.new));
-      if (upcoming.isNotEmpty) {
+      if (upcoming.isNotEmpty || ongoing.isNotEmpty) {
         entries.add(
           const _FeedHeaderEntry('All upcoming events', isSection: true),
         );
       }
+    }
+    if (ongoing.isNotEmpty) {
+      entries.add(const _FeedHeaderEntry('Happening now'));
+      entries.addAll(ongoing.map(_FeedEventEntry.new));
     }
     if (pinned.isNotEmpty) {
       entries.add(const _FeedHeaderEntry('Pinned', isPinned: true));

@@ -60,6 +60,22 @@ void main() {
   }
 
   testWidgets(
+    'an event that started but has not ended is listed and can be joined',
+    (tester) async {
+      useTallViewport(tester);
+      await pumpFeed(tester);
+
+      final headerTop = tester.getTopLeft(find.text('Happening now')).dy;
+      final ongoing = find.text('Lunchtime Campus Loop');
+      expect(tester.getTopLeft(ongoing).dy, greaterThan(headerTop));
+
+      await tester.tap(ongoing);
+      await tester.pumpAndSettle();
+      expect(find.text('Join Event'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'following a club shows its events first, without repeating them below',
     (tester) async {
       useTallViewport(tester);

@@ -283,17 +283,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Initial page loads 3 events with the pinned event already on page 1.
-        expect(find.byType(EventPreviewCard), findsNWidgets(3));
+        // Initial page loads 3 events with the pinned event already on page 1,
+        // below the ongoing "Lunchtime Campus Loop" under "Happening now".
+        expect(find.byType(EventPreviewCard), findsNWidgets(4));
+        expect(find.text('Happening now'), findsOneWidget);
         expect(find.text('Sunday Long Run'), findsOneWidget);
-        expect(
-          tester
-              .widgetList<EventPreviewCard>(find.byType(EventPreviewCard))
-              .first
-              .event
-              .isPinned,
-          isTrue,
-        );
+        final firstCards = tester
+            .widgetList<EventPreviewCard>(find.byType(EventPreviewCard))
+            .toList();
+        expect(firstCards.first.event.title, 'Lunchtime Campus Loop');
+        expect(firstCards[1].event.isPinned, isTrue);
 
         // Scroll to trigger next pages.
         await tester.drag(find.byType(ListView), const Offset(0, -600));
@@ -302,7 +301,7 @@ void main() {
         final loadedCardsBeforeDetails = tester
             .widgetList<EventPreviewCard>(find.byType(EventPreviewCard))
             .toList();
-        expect(loadedCardsBeforeDetails.length, greaterThan(3));
+        expect(loadedCardsBeforeDetails.length, greaterThan(4));
 
         // Opening an event from page 2 and returning preserves loaded pages.
         final secondPageTitle = loadedCardsBeforeDetails.last.event.title;
@@ -319,7 +318,7 @@ void main() {
           tester
               .widgetList<EventPreviewCard>(find.byType(EventPreviewCard))
               .length,
-          greaterThan(3),
+          greaterThan(4),
         );
 
         // Pull to refresh resets to the first page with no duplicates.
@@ -333,7 +332,7 @@ void main() {
             .widgetList<EventPreviewCard>(find.byType(EventPreviewCard))
             .toList();
         final ids = cardsAfterRefresh.map((c) => c.event.id).toList();
-        expect(ids.length, 3);
+        expect(ids.length, 4);
         expect(ids.toSet().length, ids.length);
       },
     );
