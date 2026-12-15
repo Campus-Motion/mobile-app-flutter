@@ -17,6 +17,7 @@ import 'package:mobile_app/screens/app/social/index.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
+import 'package:mobile_app/services/organization_service.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
 import 'package:mobile_app/widgets/loading_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
@@ -197,9 +198,13 @@ void main() {
           ],
         };
 
+        // The user follows no club here, so no "From your clubs" section.
         mock.requestOverride = (method, path) {
           if (method == 'GET' && path == '/events') {
             return http.Response(json.encode(payload), 200);
+          }
+          if (method == 'GET' && path == '/users/me/organizations') {
+            return http.Response(json.encode({'data': <dynamic>[]}), 200);
           }
           return null;
         };
@@ -267,6 +272,8 @@ void main() {
       'paginates near the end of the list and avoids duplicates on refresh',
       (tester) async {
         usePhoneViewport(tester);
+        // Without followed clubs, every card comes from the paginated list.
+        await OrganizationService().unfollow(1);
 
         await tester.pumpWidget(
           const MaterialApp(

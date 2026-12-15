@@ -487,7 +487,9 @@ void main() {
     ) async {
       configureViewport(tester);
       MockDataService().requestOverride = (method, path) =>
-          method == 'GET' && path == '/events' ? failingResponse : null;
+          method == 'GET' && path == '/users/me/events'
+          ? failingResponse
+          : null;
 
       await tester.pumpWidget(host(const ActivityIndexScreen()));
       await tester.pumpAndSettle();

@@ -5,6 +5,7 @@ import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/event_service.dart';
+import 'package:mobile_app/services/organization_service.dart';
 import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
@@ -26,19 +27,26 @@ String formatFeedDayLabel(DateTime date, DateTime now) {
 }
 
 /// Paginated, day-grouped upcoming events list reused by `FeedIndexScreen`
-/// and the Social screen's Feed tab.
+/// and the Social screen's Feed tab. Events of followed clubs come first,
+/// and a "Following only" chip narrows the list to them.
 class EventsFeedView extends StatefulWidget {
   const EventsFeedView({
     super.key,
     this.pageSize = defaultPageSize,
     this.nowProvider,
+    this.onBrowseClubs,
   });
 
   static const int defaultPageSize = 20;
+  static const int clubEventsLimit = 5;
+  static const Duration clubEventsWindow = Duration(days: 14);
   static const double _loadMoreThresholdPx = 300;
 
   final int pageSize;
   final DateTime Function()? nowProvider;
+
+  /// Opens the clubs directory from the "Following only" empty state.
+  final VoidCallback? onBrowseClubs;
 
   @override
   State<EventsFeedView> createState() => _EventsFeedViewState();
@@ -46,6 +54,7 @@ class EventsFeedView extends StatefulWidget {
 
 class _EventsFeedViewState extends State<EventsFeedView> {
   final EventService _eventService = EventService();
+  final OrganizationService _organizationService = OrganizationService();
   final ScrollController _scrollController = ScrollController();
 
   final List<Event> _events = [];
@@ -58,6 +67,9 @@ class _EventsFeedViewState extends State<EventsFeedView> {
   String? _errorMessage;
   String? _loadMoreError;
   int _loadGeneration = 0;
+  bool _followedOnly = false;
+  bool _followsAnyClub = false;
+  List<Event> _clubEvents = const [];
 
   DateTime _now() => (widget.nowProvider ?? DateTime.now)();
 
@@ -108,15 +120,41 @@ class _EventsFeedViewState extends State<EventsFeedView> {
     }
 
     try {
-      final page = await _eventService.getEvents(
-        limit: widget.pageSize,
-        offset: '0',
-        after: now.toUtc().toIso8601String(),
-      );
+      final after = now.toUtc().toIso8601String();
+      final results = await Future.wait<List<Object>>([
+        _eventService.getEvents(
+          limit: widget.pageSize,
+          offset: '0',
+          after: after,
+          followedOnly: _followedOnly,
+        ),
+        _organizationService.getFollowedOrganizations(),
+        if (!_followedOnly)
+          _eventService.getEvents(
+            limit: EventsFeedView.clubEventsLimit,
+            after: after,
+            followedOnly: true,
+          ),
+      ]);
       if (!mounted || generation != _loadGeneration) return;
 
+      final page = results[0] as List<Event>;
+      final followsAnyClub = results[1].isNotEmpty;
+      final windowEnd = now.add(EventsFeedView.clubEventsWindow);
+      final clubEvents = _followedOnly || !followsAnyClub
+          ? const <Event>[]
+          : (results[2] as List<Event>)
+                .where(
+                  (e) =>
+                      !e.isPinned &&
+                      e.startTime.isAfter(now) &&
+                      e.startTime.isBefore(windowEnd),
+                )
+                .toList();
       final fresh = _deduplicateUpcoming(page, now, existingIds: const {});
       setState(() {
+        _followsAnyClub = followsAnyClub;
+        _clubEvents = clubEvents;
         _afterThreshold = now;
         _events
           ..clear()
@@ -177,6 +215,7 @@ class _EventsFeedViewState extends State<EventsFeedView> {
         limit: widget.pageSize,
         offset: requestOffset.toString(),
         after: _afterThreshold.toUtc().toIso8601String(),
+        followedOnly: _followedOnly,
       );
       if (!mounted || generation != _loadGeneration) return;
 
@@ -221,6 +260,12 @@ class _EventsFeedViewState extends State<EventsFeedView> {
     return result;
   }
 
+  void _setFollowedOnly(bool value) {
+    if (value == _followedOnly) return;
+    setState(() => _followedOnly = value);
+    _fetchFirstPage(isRefresh: false);
+  }
+
   void _openEventDetails(Event event) {
     Navigator.pushNamed(context, AppRoutes.eventDetails, arguments: event.id);
   }
@@ -232,13 +277,26 @@ class _EventsFeedViewState extends State<EventsFeedView> {
       return byStart != 0 ? byStart : a.id.compareTo(b.id);
     }
 
-    final upcoming = _events.where((e) => e.startTime.isAfter(now));
+    final clubEvents = _clubEvents.where((e) => e.startTime.isAfter(now));
+    final clubEventIds = clubEvents.map((e) => e.id).toSet();
+    final upcoming = _events.where(
+      (e) => e.startTime.isAfter(now) && !clubEventIds.contains(e.id),
+    );
     final pinned = upcoming.where((e) => e.isPinned).toList()
       ..sort(compareEvents);
     final regular = upcoming.where((e) => !e.isPinned).toList()
       ..sort(compareEvents);
 
     final entries = <_FeedEntry>[];
+    if (clubEventIds.isNotEmpty) {
+      entries.add(const _FeedHeaderEntry('From your clubs', isSection: true));
+      entries.addAll(clubEvents.map(_FeedEventEntry.new));
+      if (upcoming.isNotEmpty) {
+        entries.add(
+          const _FeedHeaderEntry('All upcoming events', isSection: true),
+        );
+      }
+    }
     if (pinned.isNotEmpty) {
       entries.add(const _FeedHeaderEntry('Pinned', isPinned: true));
       entries.addAll(pinned.map(_FeedEventEntry.new));
@@ -262,6 +320,69 @@ class _EventsFeedViewState extends State<EventsFeedView> {
 
   @override
   Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FilterChip(
+              label: const Text('Following only'),
+              selected: _followedOnly,
+              onSelected: _setFollowedOnly,
+              selectedColor: AppColors.primaryLight,
+              checkmarkColor: AppColors.primaryDark,
+              labelStyle: TextStyle(
+                color: _followedOnly
+                    ? AppColors.primaryDark
+                    : AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+        Expanded(child: _buildContent()),
+      ],
+    );
+  }
+
+  Widget _buildEmptyState() {
+    if (!_followedOnly) {
+      return const EmptyState(
+        icon: Icons.event_busy_outlined,
+        title: 'No upcoming events',
+        subtitle:
+            'Pull to refresh or check back soon for campus and club events.',
+      );
+    }
+    if (_followsAnyClub) {
+      return const EmptyState(
+        icon: Icons.event_busy_outlined,
+        title: 'No upcoming events from your clubs',
+        subtitle: 'Pull to refresh or check back soon.',
+      );
+    }
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const EmptyState(
+          icon: Icons.groups_outlined,
+          title: 'You do not follow any club yet',
+          subtitle:
+              'Follow clubs from Social > Clubs to see their events here.',
+        ),
+        if (widget.onBrowseClubs != null)
+          AppButton(
+            text: 'Browse clubs',
+            variant: AppButtonVariant.outline,
+            onPressed: widget.onBrowseClubs,
+            width: 200,
+          ),
+      ],
+    );
+  }
+
+  Widget _buildContent() {
     if (_isInitialLoading) {
       return const LoadingState();
     }
@@ -291,12 +412,7 @@ class _EventsFeedViewState extends State<EventsFeedView> {
             physics: const AlwaysScrollableScrollPhysics(),
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: const EmptyState(
-                icon: Icons.event_busy_outlined,
-                title: 'No upcoming events',
-                subtitle:
-                    'Pull to refresh or check back soon for campus and club events.',
-              ),
+              child: _buildEmptyState(),
             ),
           ),
         ),
@@ -360,7 +476,12 @@ class _EventsFeedViewState extends State<EventsFeedView> {
             final entry = entries[index];
             return switch (entry) {
               _FeedHeaderEntry() => Padding(
-                padding: EdgeInsets.fromLTRB(0, index == 0 ? 0 : 16, 0, 8),
+                padding: EdgeInsets.fromLTRB(
+                  0,
+                  index == 0 ? 0 : (entry.isSection ? 24 : 16),
+                  0,
+                  8,
+                ),
                 child: Row(
                   children: [
                     if (entry.isPinned) ...[
@@ -374,8 +495,8 @@ class _EventsFeedViewState extends State<EventsFeedView> {
                     Expanded(
                       child: Text(
                         entry.label,
-                        style: const TextStyle(
-                          fontSize: 15,
+                        style: TextStyle(
+                          fontSize: entry.isSection ? 18 : 15,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
                         ),
@@ -402,10 +523,17 @@ sealed class _FeedEntry {
 }
 
 final class _FeedHeaderEntry extends _FeedEntry {
-  const _FeedHeaderEntry(this.label, {this.isPinned = false});
+  const _FeedHeaderEntry(
+    this.label, {
+    this.isPinned = false,
+    this.isSection = false,
+  });
 
   final String label;
   final bool isPinned;
+
+  /// A section title ("From your clubs") rather than a day or "Pinned".
+  final bool isSection;
 }
 
 final class _FeedEventEntry extends _FeedEntry {
