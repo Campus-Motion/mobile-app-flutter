@@ -10,8 +10,8 @@ Answers to the questions of issue #112. Every answer comes from reading the back
 | 2 | What does `DELETE /health` do, is there a purge after 2 years? | The query names a table and a column that do not exist, so it cannot work. No purge job exists. | **mismatch** |
 | 3 | Does `GET /users/{id}` return `email` for another member? | No. | ok |
 | 4 | Can members be listed by numeric id? | Yes, by any signed-in user. | risk |
-| 5 | Is the export complete (Article 20)? | The backend endpoint covers activities only. The Settings export covers most of the rest, but followers and following are cut at 20, and joined events are omitted. | partial |
-| 6 | Does `privacy@campusmotion.ch` exist and who reads it? | The mailbox created is `support@campusmotion.ch`, not `privacy@campusmotion.ch`; who reads it still needs confirmation. | **mismatch** |
+| 5 | Is the export complete (Article 20)? | The backend endpoint covers activities only. The Settings export covers the remaining app-visible sections (including all pages of followers, following and joined events). | partial |
+| 6 | Does `privacy@campusmotion.ch` exist and who reads it? | `privacy@campusmotion.ch` does not exist; the published contact is `support@campusmotion.ch` (policy updated in #219). | resolved |
 
 ## 1. Account deletion
 
@@ -22,9 +22,9 @@ Source: `api_v1/src/users/users.service.ts` (`requestDeletion`), `api_v1/src/adm
 - When a user row is deleted, the foreign keys cascade for credentials, health data, activities and waypoints, follows, preferences, comments, likes and notifications. Events and news the user authored are kept with the author set to null. `audit_log.user_id` is set to null. Uploaded files on disk (`/uploads/profiles/...`, `/uploads/activities/...`) are not deleted by `AdminService.deleteUser`.
 - Until an admin acts, a member who requested deletion can still sign in (the login query does not check the flag), is still returned by `GET /users/{id}`, `GET /users/{id}/followers` and `GET /users/{id}/following`, and keeps their activities. Only member search hides them.
 
-The Settings dialog (`lib/screens/app/profile/settings.dart`) says "All data will be immediately erased from our servers" and the confirmation snack bar says "permanently deleted". Neither is true today. The audit log also keeps the username, IP address and user agent, and the admin deletion writes the deleted user's email and username into `audit_log.old_value`.
+The Settings dialog (`lib/screens/app/profile/settings.dart`) previously said "All data will be immediately erased from our servers" and was updated in #204 to describe submitting a deletion request. The audit log also keeps the username, IP address and user agent, and the admin deletion writes the deleted user's email and username into `audit_log.old_value`.
 
-Follow-up needed: backend purge/anonymisation (plus blocking sign-in and cleaning uploaded files and audit PII) in `Campus-Motion/Back_End_App#42`; app Settings dialog rewording in #204; policy wording in #171 and audit-log retention in `Campus-Motion/Back_End_App#44`.
+Follow-up needed: backend purge/anonymisation (plus blocking sign-in and cleaning uploaded files and audit PII) in `Campus-Motion/Back_End_App#42`; app Settings dialog rewording done in #204; policy wording in #171 and audit-log retention in `Campus-Motion/Back_End_App#44`.
 
 ## 2. Health data deletion and retention
 
@@ -65,22 +65,20 @@ Source: `fit-imports.service.ts` (`exportActivities`), `activities.controller.ts
 Two different things are called an export:
 
 - **The backend endpoint** `GET /activities/export` returns all of the caller's activities (private and public) with their waypoints and `Cache-Control: no-store`, and nothing else (`activity_photos` is not included, though the app does not call the activity photo endpoints today; see Not checked).
-- **The Settings export in the app** builds one JSON file from several endpoints: profile, preferences, health data (including `consent_given_at` and `retain_until` when present), activities, local workout drafts and pending activities, followers, following, followed organizations and organization proposals. If any section fails to load, the export is refused and the user is told which one.
+- **The Settings export in the app** builds one JSON file from several endpoints: profile, preferences, health data (including `consent_given_at` and `retain_until` when present), activities, local workout drafts and pending activities, all pages of followers and following, all pages of joined events (`GET /users/me/events`), followed organizations and organization proposals. If any section fails to load, the export is refused and the user is told which one.
 
 So the export is largely complete for what the app holds. What is still missing:
 
-- **Followers and following are cut at 20.** `UserService.getFollowers` and `getFollowing` (`lib/services/user_service.dart`) call `/users/{id}/followers` and `/users/{id}/following` without `limit` or `cursor` paging, while `UsersService` defaults to 20 rows per page. Any member with more than 20 followers or following receives a truncated list.
-- **Joined events are omitted.** The backend already exposes `GET /users/me/events` for `event_participants`, which `_exportData` does not fetch yet.
 - **Data held only by the backend** that the app never reads is not in the export, for example `section`, `updated_at`, `last_login_at`, `xp`, `deletion_requested_at` and the audit log entries about the member. Whether Article 20 covers those is a question for the owners (#171).
 - The export lives in the app, so there is no export for someone who has no access to the app (#156).
 
-Follow-up (app): #205 (paginate followers/following and include joined events in the export).
+Follow-up: #156 for web export and #171 for backend-only fields (#205 fixed follower/following paging and joined events).
 
 ## 6. privacy@campusmotion.ch
 
-Nothing in either repository configures or mentions a mailbox for `privacy@campusmotion.ch`. Project owner confirmation (2026-12-09): the mailbox created for the domain is **`support@campusmotion.ch`**, not `privacy@campusmotion.ch`, while `lib/widgets/privacy_policy_dialog.dart` still directs users to `privacy@campusmotion.ch`. Who monitors `support@campusmotion.ch` still needs to be confirmed and recorded for #171.
+Owner confirmation (2026-12-15): `privacy@campusmotion.ch` does not exist; the published contact is `support@campusmotion.ch`. The privacy policy in #219 already uses `support@campusmotion.ch`.
 
-Follow-up: either create/alias `privacy@campusmotion.ch` to `support@campusmotion.ch` and verify delivery, or switch the in-app privacy policy and store declarations to `support@campusmotion.ch` (#171, #157).
+Follow-up: keep `support@campusmotion.ch` aligned across the privacy policy (#219, #171) and store declarations (#157).
 
 ## Not checked
 
@@ -97,12 +95,11 @@ Follow-up: either create/alias `privacy@campusmotion.ch` to `support@campusmotio
 
 | Mismatch | Owner | Follow-up |
 |---|---|---|
-| `DELETE /users/me` only sets a flag; Settings dialog promises immediate erasure; login/profile stay active and uploads/audit keep PII | Backend + App | `Campus-Motion/Back_End_App#42` (purge/anonymise, block login, clean uploads/audit PII); app Settings delete dialogs in #204; policy wording in #171 |
+| `DELETE /users/me` only sets a flag; login/profile stay active and uploads/audit keep PII | Backend + App | `Campus-Motion/Back_End_App#42` (purge/anonymise, block login, clean uploads/audit PII); app Settings delete dialogs updated in #204; policy wording in #171 |
 | `DELETE /health` queries `healthdata`/`userid`, `audit_action` enum misses a comma, and `health.service.ts` logs health payloads | Backend | `Campus-Motion/Back_End_App#41` (`DELETE /health` and enum fix with DB test), `Campus-Motion/Back_End_App#48` (remove health payload `console.log`) |
 | `retain_until` (2-year health retention) is never enforced server-side | Backend | `Campus-Motion/Back_End_App#43` (scheduled purge), or adjust retention claim in #171 |
 | Member lookups (`GET /users/{id}`, followers, following) have no active rate limit | Backend | Rate-limit once `Campus-Motion/Back_End_App#17` registers `ThrottlerModule` |
-| Settings export cuts followers/following at 20 and omits joined events | App | #205 |
 | Audit log keeps username, IP address and user agent after deletion | Backend + Policy | `Campus-Motion/Back_End_App#44` and policy retention wording in #171 |
-| Privacy policy lists `privacy@campusmotion.ch`, but the created mailbox is `support@campusmotion.ch` (monitors unconfirmed) | Domain owner + App | Alias `privacy@` or switch policy and store answers to `support@campusmotion.ch` and confirm readers (#171, #157) |
+| `privacy@campusmotion.ch` does not exist; published contact is `support@campusmotion.ch` | App + Policy | Policy updated to `support@campusmotion.ch` in #219; keep aligned in #171 and #157 |
 
 Backend follow-up issues are tracked in `Campus-Motion/Back_End_App` and linked from #133 and #112.

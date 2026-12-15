@@ -120,16 +120,21 @@ Whichever option the owners select, `_buildAttributionBadge` in `mobile_app/lib/
 
 ### Owner decision
 
-- **Status:** Decided (2026-12-03).
-- **Chosen option:** **Option 1 — MapTiler Cloud** (`streets-v2-dark` for Dark, `streets-v2` for Standard, `satellite` for Satellite; global coverage; API key injected at build time via `--dart-define=MAPTILER_API_KEY`, never committed).
-- **Required attribution recorded:**
-  - Dark and Standard: `© MapTiler © OpenStreetMap contributors`
-  - Satellite: `© MapTiler`
-  - Tapping the attribution badge opens an attribution dialog displaying `https://www.maptiler.com/copyright/` and `https://www.openstreetmap.org/copyright` (ODbL).
-  - If shipping on MapTiler's Free non-commercial plan rather than Flex, bundle and display the official MapTiler logo before store submission (or upgrade to Flex, which removes the logo requirement).
-- **Key management and rotation:** Treat `MAPTILER_API_KEY` as a public client credential (never commit it to the repository; use a dedicated Campus Motion key with provider-side domain/referrer restrictions and quota caps). Because the key is injected at build time via `--dart-define`, installed builds cannot adopt a new key without an app update: keep the previous key active during a rollout overlap before revoking it, and verify tile loading in release smoke tests.
-- **Third-party alignment:** Fits the #127 third-party exception. Before store submission, disclose `api.maptiler.com` in `docs/RELEASE.md` (#127), the in-app privacy policy (#110) and store privacy answers (#157), and reconcile `AGENTS.md` section 8 rule 7.
+- **Status:** Decided (2026-12-09, superseding the 2026-12-03 MapTiler Cloud decision from #155/#164).
+- **Chosen option:** **Option 5a (Self-hosted Campus Motion raster tiles) + Option 2 (swisstopo WMTS for optional Satellite)**:
+  - **Dark (default):** `https://tiles.campusmotion.ch/styles/dark/{z}/{x}/{y}.png` (OpenMapTiles Dark Matter v1.9 served by Campus Motion `tileserver-gl` + `nginx` cache over the merged Switzerland + Alps OpenStreetMap extract; `maxNativeZoom: 19`).
+  - **Standard:** `https://tiles.campusmotion.ch/styles/standard/{z}/{x}/{y}.png` (OpenMapTiles OSM Bright v1.11 over the same Switzerland + Alps extract; `maxNativeZoom: 19`).
+  - **Satellite (CH, optional):** `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg` (Swiss Federal Office of Topography `swisstopo` `SWISSIMAGE`, Switzerland coverage; `maxNativeZoom: 18`).
+- **Configuration:** Zero API key required; every local run and release build loads map tiles out of the box. The self-hosted base URL defaults to `https://tiles.campusmotion.ch` and can be overridden at build time with `--dart-define=TILES_BASE_URL=https://tiles.staging.campusmotion.ch` (or a local URL).
+- **Required attribution and coverage notices:**
+  - Dark and Standard: `© OpenStreetMap contributors`. Tapping the attribution badge opens an attribution dialog linking to `https://www.openstreetmap.org/copyright` (ODbL).
+  - Satellite (CH): `© swisstopo`. Tapping the attribution badge opens an attribution dialog noting the Federal Office of Topography swisstopo (Switzerland coverage) and linking to `https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices`.
+  - When a route's centre lies outside the active style's coverage bounds (Switzerland and Alps for Dark/Standard, Switzerland for Satellite), `RouteMap` displays a discreet coverage notice pill while still drawing the GPS track.
+- **Third-party alignment and GDPR:**
+  - Default styles (**Dark** and **Standard**) send zero requests to third parties: all traffic stays on Campus Motion servers (`tiles.campusmotion.ch`).
+  - The optional **Satellite (CH)** view sends tile requests (IP address and viewed area only, no account or route data) to `wmts.geo.admin.ch` (Swiss federal government OGD service, EU GDPR adequacy). `PrivacyPolicyDialog` discloses Campus Motion's self-hosted default tiles and optional swisstopo Satellite imagery. Before store submission, keep `docs/RELEASE.md` (#127), store privacy answers (#157) and `AGENTS.md` section 8 rule 7 aligned with this setup.
 
 ### Follow-up work
 
-Because **neither** the previous unauthenticated Esri URLs nor the previous `tile.openstreetmap.org` attribution badge can ship as-is, follow-up issue **#164** (`chore(widgets): replace map tile providers and attribution in RouteMap`) was opened to update `_MapBaseStyle`, `_buildAttributionBadge`, tile cache key sanitization, and widget tests. By owner decision for release week (#133), #155 and #164 are delivered together in one pull request.
+- **Backend (`Campus-Motion/Back_End_App#29`, PR #30):** Self-hosted `tileserver-gl` + `nginx` cache deployed on staging (`tiles.staging.campusmotion.ch`) and production (`tiles.campusmotion.ch`) with the merged Switzerland + Alps `.mbtiles` extract and documented 3-6 month refresh workflow in `Back_End_App/tiles/README.md`.
+- **Frontend (`#173`):** Switched `RouteMap` from MapTiler Cloud to self-hosted Dark/Standard tiles + optional swisstopo Satellite (CH), removed `MAPTILER_API_KEY` and `tileCacheKey`, added out-of-coverage notices, updated `PrivacyPolicyDialog`, widget tests, `docs/DESIGN.md` and `docs/MAPS.md`.

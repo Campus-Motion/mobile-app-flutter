@@ -86,25 +86,6 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
     );
   }
 
-  IconData _getActivityIcon(String type) {
-    switch (type.toLowerCase()) {
-      case 'run':
-        return Icons.directions_run;
-      case 'walk':
-        return Icons.directions_walk;
-      case 'cycle':
-        return Icons.pedal_bike;
-      case 'hike':
-        return Icons.terrain;
-      case 'swim':
-        return Icons.pool;
-      case 'climbing':
-        return Icons.filter_hdr;
-      default:
-        return Icons.fitness_center;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final username = _user?.username ?? 'Forrest Gump';
@@ -153,11 +134,13 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
               children: [
                 IconButton(
                   icon: const Icon(Icons.ios_share),
+                  tooltip: 'Share profile',
                   onPressed: _shareProfile,
                   color: AppColors.primary,
                 ),
                 IconButton(
                   icon: const Icon(Icons.settings),
+                  tooltip: 'Settings',
                   onPressed: () => Navigator.pushNamed(
                     context,
                     AppRoutes.settings,
@@ -187,7 +170,7 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
                     : const AssetImage('assets/images/splash-icon.png')
                           as ImageProvider,
                 radius: 45,
-                backgroundColor: Colors.grey.shade200,
+                backgroundColor: AppColors.surfaceLight,
               ),
               const SizedBox(height: 15),
               Text(
@@ -200,7 +183,10 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
               const SizedBox(height: 5),
               Text(
                 '$formattedRole Member • Campus Motion',
-                style: const TextStyle(color: Colors.grey, fontSize: 14),
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 14,
+                ),
               ),
               const SizedBox(height: 15),
               Container(
@@ -209,7 +195,7 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade100,
+                  color: AppColors.surfaceLight,
                   borderRadius: BorderRadius.circular(15),
                 ),
                 child: Text(
@@ -217,7 +203,7 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontStyle: FontStyle.italic,
-                    color: Colors.black87,
+                    color: AppColors.textPrimary,
                   ),
                 ),
               ),
@@ -255,21 +241,21 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
           const SizedBox(height: 15),
 
           if (_activities.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 30.0),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 30.0),
               child: Center(
                 child: Column(
                   children: [
                     Icon(
                       Icons.directions_run_outlined,
                       size: 48,
-                      color: Colors.grey.shade400,
+                      color: AppColors.textMuted,
                     ),
-                    const SizedBox(height: 10),
+                    SizedBox(height: 10),
                     Text(
                       'No activities tracked yet.',
                       style: TextStyle(
-                        color: Colors.grey.shade500,
+                        color: AppColors.textSecondary,
                         fontSize: 16,
                       ),
                     ),
@@ -283,7 +269,7 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
                 'MMM d, yyyy',
               ).format(activity.effectiveDate);
               return _buildActivityCard(
-                icon: _getActivityIcon(activity.type),
+                icon: ActivityCard.getActivityIcon(activity.type),
                 title: activity.title,
                 date: formattedDate,
                 distance: ActivityCard.getActivityDistanceString(activity),
@@ -308,11 +294,11 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
       margin: const EdgeInsets.only(bottom: 15),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.cardBackground,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
+            color: AppColors.shadow,
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -343,7 +329,10 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
                 const SizedBox(height: 4),
                 Text(
                   date,
-                  style: const TextStyle(color: Colors.grey, fontSize: 12),
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ),
@@ -361,7 +350,10 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
               const SizedBox(height: 4),
               Text(
                 duration,
-                style: const TextStyle(color: Colors.grey, fontSize: 12),
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                ),
               ),
             ],
           ),

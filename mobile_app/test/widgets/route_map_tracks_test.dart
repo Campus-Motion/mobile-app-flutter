@@ -69,24 +69,18 @@ void main() {
         expect(find.byType(FlutterMap), findsOneWidget);
         expect(find.byType(OverlayImageLayer), findsOneWidget);
         expect(find.text('Dark'), findsOneWidget);
-        expect(
-          find.text('© MapTiler © OpenStreetMap contributors'),
-          findsOneWidget,
-        );
+        expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
         expect(find.text('Analyzed workouts'), findsOneWidget);
         expect(find.text('Min intensity'), findsOneWidget);
         expect(find.text('Max intensity'), findsOneWidget);
         expect(find.textContaining('~'), findsNothing);
 
-        // Switch heatmap base map from Dark to Standard (MapTiler Streets)
+        // Switch heatmap base map from Dark to Standard (self-hosted OSM)
         await tester.tap(find.byTooltip('Map style'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Standard').last);
         await tester.pumpAndSettle();
-        expect(
-          find.text('© MapTiler © OpenStreetMap contributors'),
-          findsOneWidget,
-        );
+        expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
 
         await tester.tap(find.byIcon(Icons.fullscreen));
         await tester.pumpAndSettle();

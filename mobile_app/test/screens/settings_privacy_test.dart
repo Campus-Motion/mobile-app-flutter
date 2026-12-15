@@ -254,7 +254,7 @@ void main() {
 
   group('Delete Health Data', () {
     testWidgets(
-      'shows confirmation, does nothing on Cancel, and calls deleteHealth only after Delete',
+      'shows confirmation describing deletion request, does nothing on Cancel, and calls deleteHealth only after Request deletion',
       (tester) async {
         await signInMockUser();
         await openSettingsOnStack(tester);
@@ -272,14 +272,17 @@ void main() {
         // Opening the dialog does not delete anything yet.
         await tapSettingsRow(tester, 'Delete Health Data');
         expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text('Request health data deletion'), findsOneWidget);
         expect(
-          find.textContaining(
-            'permanently delete your physical and health data',
+          find.text(
+            'This sends a request to Campus Motion to delete your stored physical and health data (weight, height, and date of birth).',
           ),
           findsOneWidget,
         );
+        expect(find.textContaining('permanently delete'), findsNothing);
+        expect(find.textContaining('cannot be undone'), findsNothing);
         expect(find.text('Cancel'), findsOneWidget);
-        expect(find.text('Delete'), findsOneWidget);
+        expect(find.text('Request deletion'), findsOneWidget);
         expect(deleteRequests, isEmpty);
 
         // Cancelling dismisses the dialog without calling DELETE /health.
@@ -289,20 +292,27 @@ void main() {
         expect(find.byType(AlertDialog), findsNothing);
         expect(deleteRequests, isEmpty);
         expect(await UserService().getHealth(), isNotNull);
-        expect(find.text('Health data deleted successfully.'), findsNothing);
+        expect(
+          find.text('Health data deletion request submitted.'),
+          findsNothing,
+        );
 
-        // Confirming calls DELETE /health and removes the record.
+        // Confirming calls DELETE /health and submits the deletion request.
         await tapSettingsRow(tester, 'Delete Health Data');
         expect(find.byType(AlertDialog), findsOneWidget);
 
-        await tester.tap(find.text('Delete'));
+        await tester.tap(find.text('Request deletion'));
         await tester.pumpAndSettle();
 
         expect(find.byType(AlertDialog), findsNothing);
         expect(find.byType(CircularProgressIndicator), findsNothing);
         expect(deleteRequests, ['DELETE /health']);
         expect(await UserService().getHealth(), isNull);
-        expect(find.text('Health data deleted successfully.'), findsOneWidget);
+        expect(
+          find.text('Health data deletion request submitted.'),
+          findsOneWidget,
+        );
+        expect(find.text('Health data deleted successfully.'), findsNothing);
         expect(ApiService().isAuthenticated, isTrue);
         expect(AuthService().currentUser, isNotNull);
         expect(find.byType(ProfileSettingsScreen), findsOneWidget);
@@ -328,13 +338,15 @@ void main() {
         };
 
         await tapSettingsRow(tester, 'Delete Health Data');
-        await tester.tap(find.text('Delete'));
+        await tester.tap(find.text('Request deletion'));
         await tester.pumpAndSettle();
 
         expect(recordedCalls, ['DELETE /health']);
         expect(find.byType(CircularProgressIndicator), findsNothing);
         expect(
-          find.text('Could not delete your health data. Please try again.'),
+          find.text(
+            'Could not request health data deletion. Please try again.',
+          ),
           findsOneWidget,
         );
         expect(ApiService().isAuthenticated, isTrue);
@@ -349,7 +361,7 @@ void main() {
 
   group('Delete Account', () {
     testWidgets(
-      'shows warning, does nothing on Cancel, and after confirmation deletes account, logs out and clears stack to WelcomeScreen',
+      'describes submitting a deletion request without claiming immediate erasure, does nothing on Cancel, and logs out after confirmation',
       (tester) async {
         await signInMockUser();
         await openSettingsOnStack(tester);
@@ -370,17 +382,21 @@ void main() {
           return null;
         };
 
-        // Opening the warning dialog sends no deletion or logout requests.
+        // Opening the dialog sends no deletion or logout requests.
         await tapSettingsRow(tester, 'Delete Account');
         expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text('Request account deletion'), findsOneWidget);
         expect(
-          find.textContaining(
-            'WARNING: This will permanently delete your account',
+          find.text(
+            'This submits an account deletion request to Campus Motion, clears local workout drafts from this device, and signs you out. Your account and data are not erased from our servers immediately.',
           ),
           findsOneWidget,
         );
+        expect(find.textContaining('immediately erased'), findsNothing);
+        expect(find.textContaining('permanently delete'), findsNothing);
+        expect(find.text('Permanently Delete'), findsNothing);
         expect(find.text('Cancel'), findsOneWidget);
-        expect(find.text('Permanently Delete'), findsOneWidget);
+        expect(find.text('Request deletion'), findsOneWidget);
         expect(lifecycleCalls, isEmpty);
 
         // Cancelling keeps the user signed in on Settings.
@@ -395,7 +411,7 @@ void main() {
 
         // Confirming calls DELETE /users/me, logs out, and clears the nav stack.
         await tapSettingsRow(tester, 'Delete Account');
-        await tester.tap(find.text('Permanently Delete'));
+        await tester.tap(find.text('Request deletion'));
         await tester.pumpAndSettle();
 
         expect(lifecycleCalls, ['DELETE /users/me', 'POST /auth/logout']);
@@ -411,10 +427,34 @@ void main() {
         );
         expect(
           find.text(
-            'Your account and all associated data have been permanently deleted.',
+            'Account deletion request submitted. Local workout drafts were cleared and you have been signed out.',
           ),
           findsOneWidget,
         );
+        expect(find.textContaining('permanently deleted'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'reports submitted deletion request with Retry when local workout drafts fail to clear',
+      (tester) async {
+        await signInMockUser();
+        ActivityDraftService().setStorageForTesting(_FailingDraftStorage());
+        await openSettingsOnStack(tester);
+
+        await tapSettingsRow(tester, 'Delete Account');
+        await tester.tap(find.text('Request deletion'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(WelcomeScreen), findsOneWidget);
+        expect(
+          find.text(
+            'Account deletion request submitted, but local workout drafts could not be cleared from this device.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Retry'), findsOneWidget);
+        expect(find.textContaining('Your account was deleted'), findsNothing);
       },
     );
 
@@ -437,13 +477,13 @@ void main() {
         };
 
         await tapSettingsRow(tester, 'Delete Account');
-        await tester.tap(find.text('Permanently Delete'));
+        await tester.tap(find.text('Request deletion'));
         await tester.pumpAndSettle();
 
         expect(lifecycleCalls, ['DELETE /users/me']);
         expect(find.byType(CircularProgressIndicator), findsNothing);
         expect(
-          find.text('Could not delete your account. Please try again.'),
+          find.text('Could not request account deletion. Please try again.'),
           findsOneWidget,
         );
         expect(ApiService().isAuthenticated, isTrue);
@@ -454,4 +494,37 @@ void main() {
       },
     );
   });
+}
+
+class _FailingDraftStorage extends FlutterSecureStorage {
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (key == 'workout_local_state') {
+      throw StateError('storage unavailable');
+    }
+  }
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (key == 'workout_local_state') {
+      throw StateError('storage unavailable');
+    }
+  }
 }

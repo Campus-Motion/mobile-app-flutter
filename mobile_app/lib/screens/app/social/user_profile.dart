@@ -49,8 +49,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       final currentUser =
           _authService.currentUser ?? await _authService.getProfile();
       if (currentUser == null) return null;
-      final following = await _userService.getFollowing(currentUser.id);
-      return following.any((u) => u.id == targetId);
+      return await _userService.isFollowing(currentUser.id, targetId);
     } catch (_) {
       return null;
     }

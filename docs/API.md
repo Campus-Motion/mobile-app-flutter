@@ -47,8 +47,8 @@ List endpoints accept optional pagination and filter parameters, for example `GE
 | PUT | `/users/me/preferences` | Update preferences. |
 | GET | `/users/{id}` | Another user's public profile. |
 | GET | `/users/search?q=&limit=` | Members whose username starts with `q` (case-insensitive, at least 2 characters, at most 20 results, public fields only). |
-| GET | `/users/{id}/followers` | Followers list. |
-| GET | `/users/{id}/following` | Following list. |
+| GET | `/users/{id}/followers` | Followers list. Query: `limit` (default `20`), `cursor` (user ID). Returns `{ data, meta: { total, limit, has_more, next_cursor } }`. |
+| GET | `/users/{id}/following` | Following list. Query: `limit` (default `20`), `cursor` (user ID). Returns `{ data, meta: { total, limit, has_more, next_cursor } }`. |
 | POST | `/users/{id}/follow` | Follow a user. |
 | DELETE | `/users/{id}/follow` | Unfollow a user. |
 
@@ -81,6 +81,7 @@ Special-category data. See [ARCHITECTURE.md](ARCHITECTURE.md#6-privacy-architect
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/events` | List. Query: `limit`, `offset`, `after` (ISO 8601, upcoming only), `organization_ids` (comma-separated), `followed_only` (`true`). |
+| GET | `/users/me/events` | Events the signed-in user joined (includes `joined_at`, used by the Settings data export). Query: `limit` (default `20`, max `100`), `offset`, `after`, `before`. Returns `{ data, meta: { total, limit, offset, has_more } }`. |
 | GET | `/events/{id}` | One event. |
 | GET | `/events/{id}/participants` | Participants (list of users). |
 | POST | `/events/{id}/participants` | Join. |

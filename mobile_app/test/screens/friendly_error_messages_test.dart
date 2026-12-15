@@ -261,11 +261,13 @@ void main() {
         await tester.ensureVisible(find.text('Delete Health Data'));
         await tester.tap(find.text('Delete Health Data'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Delete'));
+        await tester.tap(find.text('Request deletion'));
         await tester.pumpAndSettle();
 
         expect(
-          find.text('Could not delete your health data. Please try again.'),
+          find.text(
+            'Could not request health data deletion. Please try again.',
+          ),
           findsOneWidget,
         );
         expectNoRawErrorText(tester, within: find.byType(SnackBar));
@@ -278,11 +280,11 @@ void main() {
         await tester.ensureVisible(find.text('Delete Account'));
         await tester.tap(find.text('Delete Account'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Permanently Delete'));
+        await tester.tap(find.text('Request deletion'));
         await tester.pumpAndSettle();
 
         expect(
-          find.text('Could not delete your account. Please try again.'),
+          find.text('Could not request account deletion. Please try again.'),
           findsOneWidget,
         );
         expectNoRawErrorText(tester, within: find.byType(SnackBar));
