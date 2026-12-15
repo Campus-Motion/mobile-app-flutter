@@ -7,7 +7,8 @@ Future<void> openStravaLink(BuildContext context, String url) async {
   var opened = false;
   try {
     opened = await launchUrl(
-      Uri.parse(url),
+      // Trimmed like isStravaEventUrl, so the checked value is the one opened.
+      Uri.parse(url.trim()),
       mode: LaunchMode.externalApplication,
     );
   } catch (_) {

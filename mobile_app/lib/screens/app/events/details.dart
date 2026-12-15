@@ -721,18 +721,10 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
           ),
         ),
 
-        // Action Buttons: If past event and organizer without track, allow importing track.
-        // Otherwise, if upcoming, allow joining/leaving.
-        if (isPastEvent) ...[
-          if (isOrganizer && _eventWaypoints.isEmpty) ...[
-            AppButton(
-              text: 'Add GPS route (.fit)',
-              isLoading: _isImportingTrack,
-              onPressed: _importEventTrack,
-            ),
-            const SizedBox(height: 20),
-          ],
-        ] else if (isRelayed) ...[
+        // Action Buttons: relayed events always link to Strava, past or not.
+        // A past event lets its organizer import a track when it has none;
+        // an upcoming one can be joined or left.
+        if (isRelayed) ...[
           if (isStravaEventUrl(event.externalUrl)) ...[
             AppButton(
               text: 'View on Strava',
@@ -740,6 +732,15 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               onPressed: () => openStravaLink(context, event.externalUrl!),
             ),
             const SizedBox(height: 28),
+          ],
+        ] else if (isPastEvent) ...[
+          if (isOrganizer && _eventWaypoints.isEmpty) ...[
+            AppButton(
+              text: 'Add GPS route (.fit)',
+              isLoading: _isImportingTrack,
+              onPressed: _importEventTrack,
+            ),
+            const SizedBox(height: 20),
           ],
         ] else ...[
           AppButton(

@@ -134,6 +134,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
 
   bool _isLoadingActivities = true;
   bool _isLoadingEvents = true;
+  String? _eventsError;
 
   @override
   void initState() {
@@ -352,19 +353,18 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
             .reversed
             .toList();
         _isLoadingEvents = false;
+        _eventsError = null;
       });
     } catch (e) {
       if (!mounted) return;
+      final message = friendlyErrorMessage(e, action: 'Could not load events');
       setState(() {
         _isLoadingEvents = false;
+        _eventsError = message;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            friendlyErrorMessage(e, action: 'Could not load events'),
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -1573,6 +1573,10 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
   // TAB 2: EVENTS (GROUP ACTIVITIES)
   // ==========================================
   Widget _buildEventsTab() {
+    // A failed load keeps its error and a retry, not an empty list.
+    if (_eventsError != null) {
+      return ErrorState(message: _eventsError!, onRetry: _loadEventsData);
+    }
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 20),
       children: [

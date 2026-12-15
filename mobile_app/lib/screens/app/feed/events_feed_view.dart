@@ -121,29 +121,42 @@ class _EventsFeedViewState extends State<EventsFeedView> {
 
     try {
       final after = now.toUtc().toIso8601String();
-      final results = await Future.wait<List<Object>>([
-        _eventService.getEvents(
-          limit: widget.pageSize,
-          offset: '0',
-          after: after,
-          followedOnly: _followedOnly,
-        ),
-        _organizationService.getFollowedOrganizations(),
-        if (!_followedOnly)
+      // The followed clubs come first: `followed_only` is only sent when the
+      // user follows a club, so a backend without it keeps the plain feed.
+      final followsAnyClub = await _organizationService
+          .getFollowedOrganizations()
+          .then((clubs) => clubs.isNotEmpty, onError: (_) => false);
+      if (!mounted || generation != _loadGeneration) return;
+
+      final showsClubSection = followsAnyClub && !_followedOnly;
+      final results = await Future.wait<List<Event>>([
+        // With the chip on and no club followed, the list is simply empty.
+        if (followsAnyClub || !_followedOnly)
           _eventService.getEvents(
-            limit: EventsFeedView.clubEventsLimit,
+            limit: widget.pageSize,
+            offset: '0',
             after: after,
-            followedOnly: true,
-          ),
+            followedOnly: _followedOnly,
+          )
+        else
+          Future.value(const <Event>[]),
+        // A failing club section only hides the section, never the feed.
+        if (showsClubSection)
+          _eventService
+              .getEvents(
+                limit: EventsFeedView.clubEventsLimit,
+                after: after,
+                followedOnly: true,
+              )
+              .catchError((Object _) => const <Event>[]),
       ]);
       if (!mounted || generation != _loadGeneration) return;
 
-      final page = results[0] as List<Event>;
-      final followsAnyClub = results[1].isNotEmpty;
+      final page = results[0];
       final windowEnd = now.add(EventsFeedView.clubEventsWindow);
-      final clubEvents = _followedOnly || !followsAnyClub
+      final clubEvents = !showsClubSection
           ? const <Event>[]
-          : (results[2] as List<Event>)
+          : results[1]
                 .where(
                   (e) =>
                       !e.isPinned &&

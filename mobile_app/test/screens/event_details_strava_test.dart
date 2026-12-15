@@ -109,6 +109,34 @@ void main() {
     expect(find.text('Participants are managed on Strava.'), findsOneWidget);
   });
 
+  testWidgets('past relayed event keeps View on Strava and trims its link', (
+    tester,
+  ) async {
+    final now = DateTime.now().toUtc();
+    final body =
+        json.decode(mock.handleGet('/events/201').body) as Map<String, dynamic>
+          ..['start_time'] = now
+              .subtract(const Duration(days: 2))
+              .toIso8601String()
+          ..['end_time'] = now
+              .subtract(const Duration(days: 1))
+              .toIso8601String()
+          ..['strava_url'] =
+              ' https://www.strava.com/clubs/1001/group_events/201 ';
+    mock.requestOverride = (method, path) =>
+        method == 'GET' && path == '/events/201'
+        ? http.Response(json.encode(body), 200)
+        : null;
+
+    await openDetails(tester, 201);
+    await tester.tap(find.text('View on Strava'));
+    await tester.pumpAndSettle();
+
+    expect(launcher.launched, [
+      'https://www.strava.com/clubs/1001/group_events/201',
+    ]);
+  });
+
   testWidgets('Campus Motion event keeps the Join flow', (tester) async {
     await openDetails(tester, 102);
 

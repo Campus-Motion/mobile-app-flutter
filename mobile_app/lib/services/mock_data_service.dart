@@ -31,6 +31,10 @@ class MockDataService {
   /// Return `null` to fall through to the default mock handler.
   http.Response? Function(String method, String path)? requestOverride;
 
+  /// Answers `400` to `GET /events` with a `followed_only` query, as the live
+  /// backend does until it supports that filter. For tests.
+  bool rejectFollowedOnly = false;
+
   static const String _defaultMockRole = String.fromEnvironment(
     'MOCK_ROLE',
     defaultValue: 'student',
@@ -899,6 +903,14 @@ class MockDataService {
     final cleanPath = uri.path;
     final override = requestOverride?.call('GET', cleanPath);
     if (override != null) return override;
+    if (rejectFollowedOnly &&
+        cleanPath == '/events' &&
+        uri.queryParameters.containsKey('followed_only')) {
+      return http.Response(
+        json.encode({'message': 'property followed_only should not exist'}),
+        400,
+      );
+    }
     final organizationResponse = _organizations.handle('GET', uri, const {});
     if (organizationResponse != null) return organizationResponse;
 

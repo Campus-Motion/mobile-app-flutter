@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/screens/app/feed/index.dart';
 import 'package:mobile_app/screens/app/social/index.dart';
@@ -27,6 +28,7 @@ void main() {
 
   tearDown(() async {
     mock.requestOverride = null;
+    mock.rejectFollowedOnly = false;
     mock.resetMockOrganizations();
     await AuthService().logout();
     ApiService.mockMode = false;
@@ -128,6 +130,38 @@ void main() {
       expect(find.text('Add your club'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'feed loads when the backend rejects followed_only and no club is followed',
+    (tester) async {
+      useTallViewport(tester);
+      mock.rejectFollowedOnly = true;
+      mock.requestOverride = (method, path) =>
+          path == '/users/me/organizations' ? http.Response('{}', 404) : null;
+      await pumpFeed(tester);
+
+      expect(find.text('Could not load events'), findsNothing);
+      expect(find.text('From your clubs'), findsNothing);
+      expect(cards(tester), isNotEmpty);
+
+      // The chip shows the empty state locally instead of a failing request.
+      await tester.tap(find.text('Following only'));
+      await tester.pumpAndSettle();
+      expect(find.text('You do not follow any club yet'), findsOneWidget);
+    },
+  );
+
+  testWidgets('a failing club section leaves the rest of the feed', (
+    tester,
+  ) async {
+    useTallViewport(tester);
+    mock.rejectFollowedOnly = true;
+    await pumpFeed(tester);
+
+    expect(find.textContaining('Could not load events'), findsNothing);
+    expect(find.text('From your clubs'), findsNothing);
+    expect(cards(tester), isNotEmpty);
+  });
 
   testWidgets('a club followed after loading appears on the next refresh', (
     tester,
