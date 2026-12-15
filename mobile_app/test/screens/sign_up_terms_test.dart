@@ -100,11 +100,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Privacy Policy'), findsOneWidget);
-    expect(find.text('1. Overview'), findsOneWidget);
+    expect(find.text('1. Who is responsible'), findsOneWidget);
 
     await tester.tap(find.text('Dismiss'));
     await tester.pumpAndSettle();
-    expect(find.text('1. Overview'), findsNothing);
+    expect(find.text('1. Who is responsible'), findsNothing);
   });
 
   testWidgets(
