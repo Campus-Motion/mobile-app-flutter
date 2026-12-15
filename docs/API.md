@@ -75,6 +75,7 @@ Special-category data. See [ARCHITECTURE.md](ARCHITECTURE.md#6-privacy-architect
 | POST | `/activities` | Log an activity (`is_public` defaults to `false`; accepts `title`, `type`, optional `body`, optional `duration` in minutes, and optional `distance_km` in kilometres). |
 | PUT | `/activities/{id}` | Update fields (including `duration` and `distance_km`). |
 | DELETE | `/activities/{id}` | Delete. |
+| POST | `/activities/{id}/waypoints` | Append GPS points (`latitude`, `longitude`, optional `altitude_m`, `recorded_at`, `sequence_order` from 1; no other fields). The server rejects bodies over 100 kB, so `addWaypoints` sends at most 500 points per request. Used by FIT import and "Record my route". |
 
 ### Events (`EventService`)
 

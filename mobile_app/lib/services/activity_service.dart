@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart'
     show debugPrint, kIsWeb, defaultTargetPlatform, TargetPlatform;
@@ -716,18 +717,35 @@ class ActivityService {
     }
   }
 
+  /// The API rejects JSON bodies over 100 kB (about 750 waypoints), so
+  /// waypoints are sent in batches of this size.
+  static const int waypointBatchSize = 500;
+
   Future<void> addWaypoints(
     int activityId,
     List<Map<String, dynamic>> waypoints,
   ) async {
-    final response = await _apiService.post(
-      '/activities/$activityId/waypoints',
-      {'waypoints': waypoints},
-    );
-    if (response.statusCode != 200 && response.statusCode != 201) {
-      throw Exception('Failed to add waypoints');
+    for (var i = 0; i < waypoints.length; i += waypointBatchSize) {
+      final batch = waypoints.sublist(
+        i,
+        math.min(i + waypointBatchSize, waypoints.length),
+      );
+      final response = await _apiService.post(
+        '/activities/$activityId/waypoints',
+        {'waypoints': batch},
+      );
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        throw Exception('Failed to add waypoints');
+      }
     }
   }
+
+  /// Uploads a route recorded on the device. The API accepts only the
+  /// waypoint fields, so the local id is left out.
+  Future<void> addRecordedRoute(int activityId, List<Waypoint> route) =>
+      addWaypoints(activityId, [
+        for (final point in route) point.toJson()..remove('id'),
+      ]);
 
   Future<Activity> updateActivity(int id, Map<String, dynamic> body) async {
     final response = await _apiService.put('/activities/$id', body);
