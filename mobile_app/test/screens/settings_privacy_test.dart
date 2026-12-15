@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile_app/config/routes.dart';
+import 'package:mobile_app/screens/app/profile/edit.dart';
 import 'package:mobile_app/screens/app/profile/settings.dart';
 import 'package:mobile_app/screens/auth/welcome.dart';
 import 'package:mobile_app/services/activity_draft_service.dart';
@@ -432,6 +433,53 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('permanently deleted'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Edit Profile offers the same deletion below the personal data',
+      (tester) async {
+        await signInMockUser();
+        configureViewport(tester);
+        await tester.pumpWidget(
+          MaterialApp(
+            // Not `home`: AppRoutes.login is '/', which would resolve to it.
+            initialRoute: '/test-edit',
+            onGenerateRoute: (routeSettings) =>
+                routeSettings.name == '/test-edit'
+                ? MaterialPageRoute<void>(
+                    builder: (_) => const ProfileEditScreen(),
+                  )
+                : AppRoutes.generateRoute(routeSettings),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final lifecycleCalls = <String>[];
+        MockDataService().requestOverride = (method, path) {
+          if ((method == 'DELETE' && path == '/users/me') ||
+              (method == 'POST' && path == '/auth/logout')) {
+            lifecycleCalls.add('$method $path');
+          }
+          return null;
+        };
+
+        final deleteButton = find.text('Delete Account');
+        expect(
+          tester.getTopLeft(deleteButton).dy,
+          greaterThan(tester.getTopLeft(find.text('Date of Birth')).dy),
+        );
+        await tester.ensureVisible(deleteButton);
+        await tester.tap(deleteButton);
+        await tester.pumpAndSettle();
+        expect(find.text('Request account deletion'), findsOneWidget);
+
+        await tester.tap(find.text('Request deletion'));
+        await tester.pumpAndSettle();
+
+        expect(lifecycleCalls, ['DELETE /users/me', 'POST /auth/logout']);
+        expect(ApiService().isAuthenticated, isFalse);
+        expect(find.byType(WelcomeScreen), findsOneWidget);
       },
     );
 

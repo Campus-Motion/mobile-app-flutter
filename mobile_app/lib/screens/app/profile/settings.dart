@@ -7,11 +7,11 @@ import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/screens/app/profile/delete_account.dart';
 import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/user_service.dart';
 import 'package:mobile_app/services/activity_draft_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
-import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/event_service.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/privacy_policy_dialog.dart';
@@ -359,103 +359,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     }
   }
 
-  Future<void> _confirmDeleteAccount() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text(
-          'Request account deletion',
-          style: TextStyle(color: AppColors.error, fontWeight: FontWeight.bold),
-        ),
-        content: const Text(
-          'This submits an account deletion request to Campus Motion, clears local workout drafts from this device, and signs you out. Your account and data are not erased from our servers immediately.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(
-              backgroundColor: AppColors.error,
-              foregroundColor: AppColors.background,
-            ),
-            child: const Text('Request deletion'),
-          ),
-        ],
-      ),
-    );
-
-    if (!mounted) return;
-    if (confirmed == true) {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => const Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
-      );
-
-      try {
-        bool localErasureFailed = false;
-        try {
-          await _userService.deleteMe();
-        } on LocalDataErasureException {
-          localErasureFailed = true;
-        }
-        await AuthService().logout();
-
-        if (!mounted) return;
-        Navigator.pop(context); // Dismiss loading dialog
-        final messenger = ScaffoldMessenger.of(context);
-        Navigator.pushNamedAndRemoveUntil(
-          context,
-          AppRoutes.login,
-          (route) => false,
-        );
-        if (localErasureFailed) {
-          messenger.showSnackBar(
-            SnackBar(
-              content: const Text(
-                'Account deletion request submitted, but local workout drafts could not be cleared from this device.',
-              ),
-              action: SnackBarAction(
-                label: 'Retry',
-                onPressed: () {
-                  if (!ApiService().isAuthenticated) {
-                    ActivityDraftService().retryPendingErasure();
-                  }
-                },
-              ),
-            ),
-          );
-        } else {
-          messenger.showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Account deletion request submitted. Local workout drafts were cleared and you have been signed out.',
-              ),
-            ),
-          );
-        }
-      } catch (e) {
-        if (!mounted) return;
-        Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              friendlyErrorMessage(
-                e,
-                action: 'Could not request account deletion',
-              ),
-            ),
-          ),
-        );
-      }
-    }
-  }
-
   Future<void> _logout() async {
     showDialog(
       context: context,
@@ -628,7 +531,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
           _buildListTile(
             'Delete Account',
             Icons.no_accounts_outlined,
-            () => _confirmDeleteAccount(),
+            () => confirmDeleteAccount(context),
           ),
 
           if (AuthService().currentUser?.isAdmin ?? false) ...[
