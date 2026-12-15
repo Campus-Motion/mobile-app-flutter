@@ -13,5 +13,5 @@ Source of truth: AGENTS.md section 8 and docs/ARCHITECTURE.md section 6. For any
 4. Never remove or bypass `UserService.deleteHealth()` or `UserService.deleteMe()`.
 5. The JSON export in Settings includes any new personal data.
 6. Health records keep `retain_until`.
-7. No data leaves the device except to the Campus Motion API and the Campus Motion tile server (`tiles.campusmotion.ch`); the only third-party exception is MapTiler, for map tiles. No Firebase, analytics or tracking SDKs.
+7. No data leaves the device except to the Campus Motion API and the Campus Motion tile server (`tiles.campusmotion.ch`); the only third-party exceptions are map tiles from MapTiler and the optional swisstopo Satellite view (`wmts.geo.admin.ch`). No Firebase, analytics or tracking SDKs.
 8. Never commit `.env` files, `google-services.json`, tokens or credentials.
