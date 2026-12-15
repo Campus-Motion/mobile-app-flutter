@@ -104,6 +104,21 @@ class MockDataService {
   }
 
   Map<String, dynamic>? _mockHealth = _buildInitialHealth();
+
+  /// The health data key envelope (`/users/me/key-envelope`), opaque here.
+  String? _mockKeyEnvelope;
+
+  /// Like the backend, an encrypted record keeps no plaintext health field.
+  static void _dropPlaintextHealth(Map<String, dynamic> health) {
+    if ((health['client_key_version'] as int? ?? 1) <
+        HealthData.encryptedKeyVersion) {
+      return;
+    }
+    for (final field in ['born', 'weight_kg', 'height_cm', 'heart_rate_bpm']) {
+      health.remove(field);
+    }
+  }
+
   Map<String, dynamic>? _lastRegistrationRequest;
 
   Map<String, dynamic>? get lastRegistrationRequest =>
@@ -987,6 +1002,21 @@ class MockDataService {
       );
     }
 
+    if (cleanPath == '/users/me/key-envelope') {
+      if (_mockKeyEnvelope == null) {
+        return http.Response(
+          json.encode({'message': 'No key envelope stored'}),
+          404,
+          headers: _jsonHeaders,
+        );
+      }
+      return http.Response(
+        json.encode({'key_envelope': _mockKeyEnvelope}),
+        200,
+        headers: _jsonHeaders,
+      );
+    }
+
     if (cleanPath == '/users/me/events') {
       return _handleGetMyEvents(uri);
     }
@@ -1442,6 +1472,7 @@ class MockDataService {
         'consent_given_at': consentGivenAt,
         if (data['retain_until'] != null) 'retain_until': data['retain_until'],
       };
+      _dropPlaintextHealth(_mockHealth!);
       return http.Response(
         json.encode(_mockHealth),
         201,
@@ -1526,6 +1557,15 @@ class MockDataService {
       return http.Response(json.encode(_mockUser), 200, headers: _jsonHeaders);
     }
 
+    if (cleanPath == '/users/me/key-envelope') {
+      _mockKeyEnvelope = data['key_envelope'] as String?;
+      return http.Response(
+        json.encode({'key_envelope': _mockKeyEnvelope}),
+        200,
+        headers: _jsonHeaders,
+      );
+    }
+
     if (cleanPath == '/users/me/preferences') {
       data.forEach((k, v) => _mockPreferences[k] = v);
       return http.Response(
@@ -1538,6 +1578,7 @@ class MockDataService {
     if (cleanPath == '/health') {
       if (_mockHealth != null) {
         data.forEach((k, v) => _mockHealth![k] = v);
+        _dropPlaintextHealth(_mockHealth!);
       }
       return http.Response(
         json.encode(_mockHealth),
@@ -1547,6 +1588,9 @@ class MockDataService {
     }
 
     if (cleanPath == '/auth/password') {
+      if (data['key_envelope'] != null) {
+        _mockKeyEnvelope = data['key_envelope'] as String;
+      }
       return http.Response(
         json.encode({'message': 'Password updated successfully'}),
         200,
@@ -1868,6 +1912,7 @@ class MockDataService {
     _mockHealth = health != null
         ? Map<String, dynamic>.from(health)
         : _buildInitialHealth();
+    _mockKeyEnvelope = null;
   }
 
   void resetMockRegistration() {

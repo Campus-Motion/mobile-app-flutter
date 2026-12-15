@@ -6,7 +6,9 @@ import 'package:mobile_app/services/activity_service.dart';
 import 'user_service.dart';
 import 'api_service.dart';
 import 'error_messages.dart';
+import 'health_key_service.dart';
 import 'mock_data_service.dart';
+import '../models/health.dart';
 import '../models/user.dart';
 
 class AuthService {
@@ -108,6 +110,13 @@ class AuthService {
       // Fetch the current user profile
       final user = await UserService().getMe();
       _currentUser = user;
+      try {
+        await HealthKeyService().unlock(password);
+        await _encryptPlaintextHealth();
+      } catch (_) {
+        // Sign-in still succeeds; health data stays locked until the next one.
+        debugPrint('[AuthService] health data key unavailable');
+      }
       final clearedPrevious = await ActivityDraftService().clearOtherUsersData(
         user.id,
       );
@@ -158,13 +167,36 @@ class AuthService {
     }
   }
 
+  /// Saves a version 1 (plaintext) health record again, encrypted, once the
+  /// data key is available.
+  Future<void> _encryptPlaintextHealth() async {
+    final health = await UserService().getHealth();
+    if (health == null ||
+        (health.clientKeyVersion ?? 1) >= HealthData.encryptedKeyVersion) {
+      return;
+    }
+    await UserService().updateHealth(health);
+  }
+
   Future<void> changePassword(
     String currentPassword,
     String newPassword,
   ) async {
+    // The health data key, re-wrapped for the new password, is saved in the
+    // same request so the two cannot drift apart.
+    String? keyEnvelope;
+    try {
+      keyEnvelope = await HealthKeyService().rewrap(
+        currentPassword,
+        newPassword,
+      );
+    } catch (_) {
+      debugPrint('[AuthService] health data key not re-wrapped');
+    }
     final response = await _apiService.put('/auth/password', {
       'current_password': currentPassword,
       'new_password': newPassword,
+      'key_envelope': ?keyEnvelope,
     });
 
     if (response.statusCode == 200) {

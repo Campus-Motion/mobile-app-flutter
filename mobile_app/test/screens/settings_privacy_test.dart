@@ -188,15 +188,13 @@ void main() {
         ]);
 
         final healthData = decoded['health_data'] as Map<String, dynamic>;
+        // Decrypted on the device: the export holds the values, not ciphertext.
         expect(healthData['born'], '2002-04-12');
-        expect(healthData['client_key_version'], 1);
         expect(healthData['consent_given_at'], isNotNull);
         expect(healthData['retain_until'], isNotNull);
-        final sensitive =
-            json.decode(healthData['sensitive_data'] as String)
-                as Map<String, dynamic>;
-        expect(sensitive['weight_kg'], 68.5);
-        expect(sensitive['height_cm'], 178.0);
+        expect(healthData['weight_kg'], 68.5);
+        expect(healthData['height_cm'], 178.0);
+        expect(healthData.containsKey('sensitive_data'), isFalse);
 
         final activities = decoded['activities'] as List<dynamic>;
         expect(activities, hasLength(8));

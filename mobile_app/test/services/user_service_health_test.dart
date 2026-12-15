@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mobile_app/models/health.dart';
 import 'package:mobile_app/services/api_service.dart';
+import 'package:mobile_app/services/health_key_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
 import 'package:mobile_app/services/user_service.dart';
 
@@ -19,12 +20,14 @@ void main() {
 
   setUp(() {
     ApiService.mockMode = true;
+    HealthKeyService().useDemoKey();
     mockData
       ..requestOverride = null
       ..resetMockHealth();
   });
 
-  tearDown(() {
+  tearDown(() async {
+    await HealthKeyService().erase();
     mockData
       ..requestOverride = null
       ..resetMockHealth();
@@ -144,22 +147,29 @@ void main() {
 
         final payload = json.decode(captured!.body) as Map<String, dynamic>;
         expect(payload['consent_given_at'], consentAt.toIso8601String());
-        expect(payload['born'], '2001-06-15');
         expect(payload['retain_until'], '2028-05-18');
-        expect(payload['client_key_version'], 1);
+        expect(payload['client_key_version'], HealthData.encryptedKeyVersion);
+        expect(payload.containsKey('born'), isFalse);
         expect(payload.containsKey('weight_kg'), isFalse);
         expect(payload.containsKey('height_cm'), isFalse);
+        expect(captured!.body, isNot(contains('67.5')));
+        expect(captured!.body, isNot(contains('2001-06-15')));
 
         final sensitive =
-            json.decode(payload['sensitive_data'] as String)
+            json.decode(
+                  await HealthKeyService().decrypt(
+                    payload['sensitive_data'] as String,
+                  ),
+                )
                 as Map<String, dynamic>;
         expect(sensitive['weight_kg'], 67.5);
         expect(sensitive['height_cm'], 176.0);
+        expect(sensitive['born'], '2001-06-15');
 
         expect(created.born, '2001-06-15');
         expect(created.weightKg, 67.5);
         expect(created.heightCm, 176.0);
-        expect(created.clientKeyVersion, 1);
+        expect(created.clientKeyVersion, HealthData.encryptedKeyVersion);
         expect(created.consentGivenAt, consentAt);
         expect(created.retainUntil, '2028-05-18');
       },
@@ -283,17 +293,22 @@ void main() {
 
         final payload = json.decode(captured!.body) as Map<String, dynamic>;
         expect(payload['consent_given_at'], consentAt.toIso8601String());
-        expect(payload['born'], '1999-11-23');
         expect(payload['retain_until'], '2027-03-10');
-        expect(payload['client_key_version'], 2);
+        expect(payload['client_key_version'], HealthData.encryptedKeyVersion);
+        expect(payload.containsKey('born'), isFalse);
         expect(payload.containsKey('weight_kg'), isFalse);
         expect(payload.containsKey('height_cm'), isFalse);
 
         final sensitive =
-            json.decode(payload['sensitive_data'] as String)
+            json.decode(
+                  await HealthKeyService().decrypt(
+                    payload['sensitive_data'] as String,
+                  ),
+                )
                 as Map<String, dynamic>;
         expect(sensitive['weight_kg'], 72.0);
         expect(sensitive['height_cm'], 181.0);
+        expect(sensitive['born'], '1999-11-23');
 
         expect(updated.weightKg, 72.0);
         expect(updated.heightCm, 181.0);

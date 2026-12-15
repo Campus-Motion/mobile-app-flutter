@@ -41,7 +41,7 @@ Before sign-in, a welcome screen offers sign-in and sign-up. Developer and offli
 
 Health and body data are treated as the most sensitive data the app handles. The promise to users is:
 
-- **Nothing sensitive without consent.** Weight, height and date of birth are only stored after the user explicitly opts in on Edit Profile, and consent can be withdrawn at any time from Edit Profile (or health data deletion requested from Settings). Health data is sent over HTTPS (TLS) to the Campus Motion API without client-side encryption yet.
+- **Nothing sensitive without consent.** Weight, height and date of birth are only stored after the user explicitly opts in on Edit Profile, and consent can be withdrawn at any time from Edit Profile (or health data deletion requested from Settings). Health data is encrypted on the device with a key only the user's password unlocks, so the Campus Motion API stores only ciphertext.
 - **Private by default.** A newly logged, recorded or FIT-imported activity is visible only to its owner until they choose to make it public.
 - **Your data, under your control.** From Settings, users can export their profile, preferences, health data (if stored) and activities as a JSON file, request deletion of their health data, or request deletion of their account.
 - **Limited retention.** New health records set a 2-year retention date (`retain_until`, kept unchanged on updates), unless consent is withdrawn or deletion is requested earlier.

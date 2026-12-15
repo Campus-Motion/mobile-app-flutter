@@ -43,6 +43,7 @@ dependencies:
   latlong2: ^0.10.1
   file_selector: ^1.1.0
   url_launcher: ^6.3.3
+  webcrypto: ^0.6.4
 
 dev_dependencies:
   flutter_test:

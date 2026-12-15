@@ -246,7 +246,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         'app': 'Campus Motion',
         'user': user.toJson(),
         'preferences': prefsResult.value!.toJson(),
-        'health_data': healthResult.value?.toJson(),
+        'health_data': healthResult.value?.toExportJson(),
         'activities': activitiesResult.value!,
         'workout_draft': localWorkoutData['workout_draft'],
         'pending_activities': localWorkoutData['pending_activities'],

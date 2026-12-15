@@ -9,6 +9,7 @@ import 'package:mobile_app/services/activity_draft_service.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
+import 'package:mobile_app/services/health_key_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
 
 const _jsonHeaders = {'content-type': 'application/json'};
@@ -39,6 +40,7 @@ void main() {
 
     ApiService.mockMode = false;
     ApiService.onSessionExpired = null;
+    HealthKeyService.iterations = 1000;
     await api.clearToken();
     auth.clearCurrentUser();
 
@@ -81,14 +83,24 @@ void main() {
                 headers: _jsonHeaders,
               );
             }
+            if (request.method == 'PUT' &&
+                request.url.path == '/users/me/key-envelope') {
+              return http.Response(request.body, 200, headers: _jsonHeaders);
+            }
             return http.Response('', 404);
           }),
         );
 
+        // A first sign-in creates the health data key; no health record yet.
         expect(requests.map((r) => '${r.method} ${r.url.path}').toList(), [
           'POST /auth/login',
           'GET /users/me',
+          'GET /users/me/key-envelope',
+          'PUT /users/me/key-envelope',
+          'GET /health',
         ]);
+        expect(requests[3].body, isNot(contains('CampusRun2026!')));
+        expect(await storage.read(key: 'health_data_key'), isNotNull);
         expect(json.decode(requests[0].body), {
           'email': 'camille.b@epfl.ch',
           'password': 'CampusRun2026!',
@@ -254,8 +266,10 @@ void main() {
             expect(api.isAuthenticated, isTrue);
             expect(auth.currentUser, isNotNull);
             expect(await storage.read(key: 'access_token'), 'real-jwt-token');
+            expect(await storage.read(key: 'health_data_key'), isNotNull);
 
             await auth.logout();
+            expect(await storage.read(key: 'health_data_key'), isNull);
           },
           () => MockClient((request) async {
             requests.add(request);
@@ -272,6 +286,10 @@ void main() {
                 200,
                 headers: _jsonHeaders,
               );
+            }
+            if (request.method == 'PUT' &&
+                request.url.path == '/users/me/key-envelope') {
+              return http.Response(request.body, 200, headers: _jsonHeaders);
             }
             if (request.url.path == '/auth/logout') {
               return http.Response(

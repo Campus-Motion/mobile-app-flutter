@@ -26,7 +26,7 @@ void main() {
   });
 
   testWidgets(
-    'PrivacyPolicyDialog matches current app behaviour without encryption claims',
+    'PrivacyPolicyDialog matches current app behaviour, including device encryption',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -56,7 +56,7 @@ void main() {
           .map((widget) => widget.data ?? '')
           .join('\n');
 
-      expect(allText.toLowerCase(), isNot(contains('encrypt')));
+      expect(allText, contains('encrypted on your device'));
       expect(allText, contains('HTTPS (TLS)'));
       expect(allText, contains('2 years'));
       expect(allText, contains('Campus Motion servers'));
