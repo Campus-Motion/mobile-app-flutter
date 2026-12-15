@@ -2,7 +2,7 @@
 
 Answers the spike #111: what "end-to-end encrypted" should mean for health data, how the keys work, what the backend needs, and which package to use. It also records how recorded routes are protected, since the owners asked for routes to be encrypted too (Campus-Motion/Back_End_App#56).
 
-Status: **proposed**, waiting for the owners to approve the recommendation (section 4) and the new package (section 5).
+Status: **decided** (2026-12-15). The owners approved option B (section 4) and the `webcrypto` package (section 5).
 
 ## 1. What is protected today
 
