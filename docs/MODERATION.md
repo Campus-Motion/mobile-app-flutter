@@ -59,7 +59,7 @@ Account deletion (a separate Google rule): an in-app deletion path and a **web l
 3. **Smallest compliant set** (proposed, for the owners to confirm):
    - Report a member from their profile, with a reason (offensive photo, offensive username, impersonation, other) and an optional note.
    - Block a member from their profile. Blocked members are hidden from search, follower and following lists, and cannot follow the blocker. Unblock from Settings.
-   - A published contact for urgent reports: a monitored email address shown in Settings and in the store listing. Whether `privacy@campusmotion.ch` exists is open in #112 (question 6).
+   - A published contact for urgent reports: a monitored email address shown in Settings and in the store listing. The published address is `support@campusmotion.ch`; `privacy@campusmotion.ch` does not exist (owners, 2026-12-15).
    - A written promise on handling time, for example reports reviewed within one working day and offending content removed or the member suspended. The number is the owners' choice; the stores ask only for "timely".
    - Terms of Service that prohibit objectionable content, accepted at sign-up (#115).
    - Filtering, which Apple words as filtering objectionable material "from being posted". Reporting and admin removal happen after a photo or username is visible, so on their own they do not meet that wording literally. Two options, for the owners to choose in section 5:

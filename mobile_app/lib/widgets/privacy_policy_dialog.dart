@@ -14,7 +14,7 @@ class PrivacyPolicyDialog extends StatelessWidget {
       body:
           'Campus Motion is responsible for your personal data (the controller).\n'
           'Campus Motion, c/o EPFL, 1015 Lausanne, Switzerland\n'
-          'privacy@campusmotion.ch\n'
+          'support@campusmotion.ch\n'
           'This policy follows the Swiss Federal Act on Data Protection (FADP) and, for users in the European Union, the General Data Protection Regulation (GDPR).',
     ),
     LegalDocumentSection(
@@ -58,13 +58,13 @@ class PrivacyPolicyDialog extends StatelessWidget {
           '• Rectification: correct inaccurate data on your Edit Profile screen.\n'
           '• Erasure: delete your health data or your account in the app.\n'
           '• Restriction and withdrawal of consent: stop the processing of your health data at any time by withdrawing consent.\n'
-          '• Objection: object to processing based on our legitimate interest, such as the security log, by writing to privacy@campusmotion.ch.\n'
+          '• Objection: object to processing based on our legitimate interest, such as the security log, by writing to support@campusmotion.ch.\n'
           '• Complaint: you can complain to the Swiss Federal Data Protection and Information Commissioner (FDPIC, www.edoeb.admin.ch) or, if you live in the European Union, to the data protection authority of your country.',
     ),
     LegalDocumentSection(
       title: '8. Changes and contact',
       body:
-          'The version and date at the top of this policy change whenever its text changes. For questions about your data or to exercise your rights, contact us at privacy@campusmotion.ch.',
+          'The version and date at the top of this policy change whenever its text changes. For questions about your data or to exercise your rights, contact us at support@campusmotion.ch.',
     ),
   ];
 

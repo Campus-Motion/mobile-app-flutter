@@ -62,7 +62,7 @@ void main() {
       expect(allText, contains('Campus Motion servers'));
       expect(allText, contains('swisstopo'));
       expect(allText, isNot(contains('Esri')));
-      expect(allText, contains('privacy@campusmotion.ch'));
+      expect(allText, contains('support@campusmotion.ch'));
       expect(allText, contains('c/o EPFL, 1015 Lausanne, Switzerland'));
       expect(allText, contains('Infomaniak Network SA, Switzerland'));
       expect(allText, contains('at least 18 years old'));
