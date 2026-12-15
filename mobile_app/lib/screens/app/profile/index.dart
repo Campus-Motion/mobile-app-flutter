@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:intl/intl.dart';
+import 'package:mobile_app/widgets/section_header.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/widgets/activity_card.dart';
 import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/master_container.dart';
+import 'package:mobile_app/widgets/tab_field.dart';
 import 'package:mobile_app/widgets/personal_milestones_card.dart';
 import 'package:mobile_app/widgets/bottom_bar.dart';
 import 'package:mobile_app/constants/colors.dart';
@@ -101,184 +103,199 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
       bioText = "${level.toUpperCase()} • Prefers: $sports ($intensity)";
     }
 
-    return MasterContainer(
-      bottomNavigationBar: const CampusMotionBottomBar(currentIndex: 3),
-      onRefresh: _loadProfileData,
+    final onField = Colors.white;
+    final navRow = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        // Top Navigation
+        OutlinedButton.icon(
+          onPressed: () => Navigator.pushNamed(
+            context,
+            AppRoutes.editProfile,
+          ).then((_) => _loadProfileData()),
+          icon: Icon(Icons.edit, size: 16, color: onField),
+          label: Text('Edit', style: TextStyle(color: onField)),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            side: BorderSide(width: 1, color: onField),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
+          ),
+        ),
+        Semantics(
+          label: 'Campus Motion',
+          image: true,
+          child: Image.asset(
+            'assets/images/logo_peach.png',
+            height: 36,
+            color: onField,
+            colorBlendMode: BlendMode.srcIn,
+            excludeFromSemantics: true,
+          ),
+        ),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            OutlinedButton.icon(
+            IconButton(
+              icon: const Icon(Icons.ios_share),
+              tooltip: 'Share profile',
+              onPressed: _shareProfile,
+              color: onField,
+            ),
+            IconButton(
+              icon: const Icon(Icons.settings),
+              tooltip: 'Settings',
               onPressed: () => Navigator.pushNamed(
                 context,
-                AppRoutes.editProfile,
+                AppRoutes.settings,
               ).then((_) => _loadProfileData()),
-              icon: const Icon(Icons.edit, size: 16, color: AppColors.primary),
-              label: const Text(
-                'Edit',
-                style: TextStyle(color: AppColors.primary),
-              ),
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(width: 1, color: AppColors.primary),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-              ),
-            ),
-            const Image(
-              height: 40,
-              image: AssetImage('assets/images/logo_peach.png'),
-            ),
-            Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.ios_share),
-                  tooltip: 'Share profile',
-                  onPressed: _shareProfile,
-                  color: AppColors.primary,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.settings),
-                  tooltip: 'Settings',
-                  onPressed: () => Navigator.pushNamed(
-                    context,
-                    AppRoutes.settings,
-                  ).then((_) => _loadProfileData()),
-                  color: AppColors.primary,
-                ),
-              ],
+              color: onField,
             ),
           ],
         ),
-        const SizedBox(height: 30),
+      ],
+    );
 
-        if (_isLoading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 100.0),
-            child: Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
-            ),
-          )
-        else ...[
-          // Profile Header
-          Column(
-            children: [
-              CircleAvatar(
-                backgroundImage: _user?.photoUrl != null
-                    ? NetworkImage(_user!.fullPhotoUrl!)
-                    : const AssetImage('assets/images/splash-icon.png')
-                          as ImageProvider,
-                radius: 45,
-                backgroundColor: AppColors.surfaceLight,
-              ),
-              const SizedBox(height: 15),
-              Text(
-                username,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                '$formattedRole Member • Campus Motion',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(height: 15),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceLight,
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: Text(
-                  bioText,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontStyle: FontStyle.italic,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 32),
-
-          AppButton(
-            text: 'My Heatmaps & Statistics',
-            icon: Icons.map_outlined,
-            variant: AppButtonVariant.outline,
-            onPressed: () async {
-              await Navigator.pushNamed(context, AppRoutes.heatmaps);
-              if (!mounted) return;
-              _loadProfileData();
-            },
-          ),
-
-          if (_activities.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            PersonalMilestonesCard(activities: _activities),
-          ],
-
-          const SizedBox(height: 32),
-
-          // Recent Activities
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Recent Activities',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-          ),
-          const SizedBox(height: 15),
-
-          if (_activities.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 30.0),
-              child: Center(
-                child: Column(
+    return MasterContainer(
+      padding: EdgeInsets.zero,
+      useSafeArea: false,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      backgroundColor: AppColors.surfaceWarm,
+      bottomNavigationBar: const CampusMotionBottomBar(currentIndex: 3),
+      onRefresh: _loadProfileData,
+      children: [
+        TabField(
+          leading: _isLoading
+              ? navRow
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.directions_run_outlined,
-                      size: 48,
-                      color: AppColors.textMuted,
-                    ),
-                    SizedBox(height: 10),
-                    Text(
-                      'No activities tracked yet.',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 16,
-                      ),
+                    navRow,
+                    const SizedBox(height: 20),
+                    CircleAvatar(
+                      backgroundImage: _user?.photoUrl != null
+                          ? NetworkImage(_user!.fullPhotoUrl!)
+                          : const AssetImage('assets/images/splash-icon.png')
+                                as ImageProvider,
+                      radius: 40,
+                      backgroundColor: AppColors.primaryLight,
                     ),
                   ],
                 ),
-              ),
-            )
-          else
-            ..._activities.take(5).map((activity) {
-              final formattedDate = DateFormat(
-                'MMM d, yyyy',
-              ).format(activity.effectiveDate);
-              return _buildActivityCard(
-                icon: ActivityCard.getActivityIcon(activity.type),
-                title: activity.title,
-                date: formattedDate,
-                distance: ActivityCard.getActivityDistanceString(activity),
-                duration: ActivityCard.getActivityDurationString(
-                  activity.duration,
+          title: _isLoading ? null : username,
+          child: _isLoading
+              ? null
+              : Text(
+                  '$formattedRole Member • Campus Motion',
+                  style: TextStyle(
+                    color: onField,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              );
-            }),
-        ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
+          child: Column(
+            children: [
+              if (_isLoading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 100.0),
+                  child: Center(
+                    child: CircularProgressIndicator(color: AppColors.primary),
+                  ),
+                )
+              else ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 10,
+                  ),
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: AppColors.cardBackground,
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: Text(
+                    bioText,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontStyle: FontStyle.italic,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 32),
+
+                AppButton(
+                  text: 'My Heatmaps & Statistics',
+                  icon: Icons.map_outlined,
+                  variant: AppButtonVariant.outline,
+                  onPressed: () async {
+                    await Navigator.pushNamed(context, AppRoutes.heatmaps);
+                    if (!mounted) return;
+                    _loadProfileData();
+                  },
+                ),
+
+                if (_activities.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: PersonalMilestonesCard(activities: _activities),
+                  ),
+                ],
+
+                const SizedBox(height: 32),
+
+                // Recent Activities
+                const SectionHeader(title: 'Recent Activities'),
+                const SizedBox(height: 15),
+
+                if (_activities.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 30.0),
+                    child: Center(
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.directions_run_outlined,
+                            size: 48,
+                            color: AppColors.textMuted,
+                          ),
+                          SizedBox(height: 10),
+                          Text(
+                            'No activities tracked yet.',
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  ..._activities.take(5).map((activity) {
+                    final formattedDate = DateFormat(
+                      'MMM d, yyyy',
+                    ).format(activity.effectiveDate);
+                    return _buildActivityCard(
+                      icon: ActivityCard.getActivityIcon(activity.type),
+                      title: activity.title,
+                      date: formattedDate,
+                      distance: ActivityCard.getActivityDistanceString(
+                        activity,
+                      ),
+                      duration: ActivityCard.getActivityDurationString(
+                        activity.duration,
+                      ),
+                    );
+                  }),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }

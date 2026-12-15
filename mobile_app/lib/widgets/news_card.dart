@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_app/constants/typography.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/news_item.dart';
@@ -54,7 +55,7 @@ class NewsCard extends StatelessWidget {
 
     return AppCard(
       padding: EdgeInsets.zero,
-      margin: const EdgeInsets.only(bottom: 24),
+      margin: const EdgeInsets.only(bottom: 16),
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,21 +70,13 @@ class NewsCard extends StatelessWidget {
                   formatDate(item.publishedAt),
                   style: const TextStyle(
                     color: AppColors.primaryDark,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
                     fontSize: 12,
-                    letterSpacing: 0.5,
+                    letterSpacing: 0.6,
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  item.title,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    height: 1.2,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
+                Text(item.title, style: AppType.display(20, height: 1.2)),
                 const SizedBox(height: 12),
                 Text(
                   item.body,

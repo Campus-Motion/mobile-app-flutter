@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:mobile_app/constants/colors.dart';
+import 'package:mobile_app/constants/typography.dart';
 
 /// Large bold section title used to separate content blocks on a screen
 /// (e.g. "Upcoming Events", "Latest News" on the Home dashboard).
@@ -17,15 +17,7 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final titleWidget = Text(
-      title,
-      style: const TextStyle(
-        fontSize: 28,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.5,
-        color: AppColors.textPrimary,
-      ),
-    );
+    final titleWidget = Text(title, style: AppType.display(24));
 
     return Padding(
       padding: padding,

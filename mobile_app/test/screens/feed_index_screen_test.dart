@@ -17,6 +17,7 @@ import 'package:mobile_app/screens/app/social/index.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
+import 'package:mobile_app/widgets/tab_field.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
 import 'package:mobile_app/widgets/loading_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
@@ -422,7 +423,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final tabBar = tester.widget<TabBar>(find.byType(TabBar));
-      expect(tabBar.labelColor, AppColors.primaryDark);
+      expect(tabBar.labelColor, TabField.tabBarLabelColor);
       expect(find.text('Feed'), findsOneWidget);
       expect(find.byType(EventsFeedView), findsOneWidget);
       expect(find.text('Sunday Long Run'), findsOneWidget);

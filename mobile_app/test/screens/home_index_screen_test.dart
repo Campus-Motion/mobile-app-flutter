@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/screens/app/home/index.dart';
+import 'package:mobile_app/screens/app/events/details.dart';
 import 'package:mobile_app/services/api_service.dart';
+import 'package:mobile_app/services/mock_data_service.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/news_article_sheet.dart';
 import 'package:mobile_app/widgets/news_card.dart';
@@ -14,6 +17,73 @@ void main() {
 
   tearDown(() {
     ApiService.mockMode = false;
+    MockDataService().requestOverride = null;
+  });
+
+  void configureViewport(WidgetTester tester) {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+  }
+
+  Future<void> pumpHome(WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: const HomeIndexScreen(),
+        onGenerateRoute: AppRoutes.generateRoute,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'HomeIndexScreen shows the week figures and opens the next event',
+    (tester) async {
+      configureViewport(tester);
+      await pumpHome(tester);
+
+      expect(find.text('This week on campus'), findsOneWidget);
+      expect(find.text('km of routes'), findsOneWidget);
+      expect(find.text('9 going'), findsOneWidget);
+
+      // The next card shows the soonest event, not the pinned one.
+      final cardTitle = tester.getTopLeft(find.text('Sunset Lake Trail Run'));
+      final joinButton = tester.getTopLeft(find.text('Join'));
+      expect(cardTitle.dy, lessThan(joinButton.dy));
+      expect((joinButton.dy - cardTitle.dy), lessThan(160));
+      expect(find.text('TO START'), findsOneWidget);
+
+      // Joining from Home turns the button into the joined pill.
+      await tester.tap(find.text('Join'));
+      await tester.pumpAndSettle();
+      expect(find.text('You are in'), findsOneWidget);
+      expect(find.text('Join'), findsNothing);
+
+      await tester.tap(find.text('Sunset Lake Trail Run'));
+      await tester.pumpAndSettle();
+      expect(find.byType(EventDetailsScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets('HomeIndexScreen shows an error card when events fail', (
+    tester,
+  ) async {
+    configureViewport(tester);
+    MockDataService().requestOverride = (method, path) =>
+        path.startsWith('/events') ? http.Response('{}', 500) : null;
+    await pumpHome(tester);
+
+    expect(find.text('Failed to load events'), findsOneWidget);
+    expect(find.text('Join'), findsNothing);
+    expect(find.text('km of routes'), findsOneWidget);
+
+    MockDataService().requestOverride = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Join'), findsOneWidget);
   });
 
   testWidgets(

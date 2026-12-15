@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_app/constants/colors.dart';
+import 'package:mobile_app/constants/typography.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/discipline_stats_card.dart';
@@ -83,6 +84,75 @@ class WeeklySummaryCard extends StatelessWidget {
     );
   }
 
+  /// Active minutes per day of the current week, Monday first. Activities
+  /// without a duration count as 1 minute so their day still shows a bar.
+  static List<double> minutesPerDay(
+    List<Activity> activities, {
+    DateTime? now,
+  }) {
+    final reference = (now ?? DateTime.now()).toLocal();
+    final weekStart = startOfCurrentWeek(reference);
+    final days = List<double>.filled(7, 0);
+    for (final activity in activities) {
+      final time = activity.effectiveDate.toLocal();
+      if (time.isBefore(weekStart) || time.isAfter(reference)) continue;
+      final duration = activity.duration;
+      days[time.weekday - DateTime.monday] +=
+          duration != null && duration.isFinite && duration > 0 ? duration : 1;
+    }
+    return days;
+  }
+
+  Widget _buildDayBars(List<double> minutes, int today) {
+    const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const maxHeight = 44.0;
+    final peak = minutes.reduce((a, b) => a > b ? a : b);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (var i = 0; i < 7; i++)
+          Expanded(
+            child: Semantics(
+              label: '${labels[i]}: ${minutes[i].round()} min',
+              excludeSemantics: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    height: peak == 0
+                        ? 4
+                        : 4 + (maxHeight - 4) * minutes[i] / peak,
+                    margin: const EdgeInsets.symmetric(horizontal: 5),
+                    decoration: BoxDecoration(
+                      color: minutes[i] == 0
+                          ? AppColors.primaryLight
+                          : i == today
+                          ? AppColors.primaryDark
+                          : AppColors.primary,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    labels[i],
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: i == today
+                          ? FontWeight.w800
+                          : FontWeight.w500,
+                      color: i == today
+                          ? AppColors.primaryDark
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _buildStatCell({
     required String label,
     required String value,
@@ -118,14 +188,7 @@ class WeeklySummaryCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text(
-            'This week',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
+          Text('This week', style: AppType.display(20)),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -146,6 +209,11 @@ class WeeklySummaryCard extends StatelessWidget {
                 unit: durationUnit,
               ),
             ],
+          ),
+          const SizedBox(height: 16),
+          _buildDayBars(
+            minutesPerDay(activities, now: now),
+            (now ?? DateTime.now()).toLocal().weekday - DateTime.monday,
           ),
         ],
       ),

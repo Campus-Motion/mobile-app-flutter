@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:mobile_app/constants/typography.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/event.dart';
@@ -371,16 +372,12 @@ class _EventsFeedViewState extends State<EventsFeedView> {
                       ),
                       const SizedBox(width: 8),
                     ],
-                    Expanded(
-                      child: Text(
-                        entry.label,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
+                    Text(
+                      entry.label,
+                      style: AppType.display(15, color: AppColors.primaryDark),
                     ),
+                    const SizedBox(width: 12),
+                    const Expanded(child: Divider(color: AppColors.divider)),
                   ],
                 ),
               ),

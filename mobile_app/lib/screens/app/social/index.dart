@@ -5,6 +5,7 @@ import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/screens/app/organizations/clubs_tab.dart';
 import 'package:mobile_app/widgets/follow_button.dart';
 import 'package:mobile_app/widgets/search_field.dart';
+import 'package:mobile_app/widgets/tab_field.dart';
 import 'package:mobile_app/screens/app/feed/events_feed_view.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
@@ -231,49 +232,38 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
       length: 5,
       child: MasterContainer(
         scrollable: false,
+        useSafeArea: false,
         padding: EdgeInsets.zero,
+        backgroundColor: AppColors.surfaceWarm,
         bottomNavigationBar: const CampusMotionBottomBar(currentIndex: 2),
         onRefresh: _loadSocialData,
         children: [
-          if (!isKeyboardOpen) ...[
-            const SizedBox(height: 50),
-
-            // Header
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24.0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Social Feed',
-                  style: TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -1,
-                  ),
-                ),
+          TabField(
+            // The title gives way to the keyboard on the search tab.
+            title: isKeyboardOpen ? null : 'Social Feed',
+            // Five tabs do not fit a phone width, so the bar scrolls.
+            bottom: const TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              labelPadding: EdgeInsets.symmetric(horizontal: 12),
+              indicatorColor: TabField.tabBarIndicatorColor,
+              indicatorWeight: 3,
+              dividerColor: Colors.transparent,
+              labelColor: TabField.tabBarLabelColor,
+              unselectedLabelColor: TabField.tabBarLabelColor,
+              labelStyle: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+              unselectedLabelStyle: TextStyle(
+                fontWeight: FontWeight.w500,
+                fontSize: 14,
               ),
+              tabs: [
+                Tab(text: 'Feed'),
+                Tab(text: 'Following'),
+                Tab(text: 'Followers'),
+                Tab(text: 'Find people'),
+                Tab(text: 'Clubs'),
+              ],
             ),
-
-            const SizedBox(height: 20),
-          ],
-
-          // TabBar
-          // Five tabs do not fit a phone width, so the bar scrolls.
-          const TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            labelPadding: EdgeInsets.symmetric(horizontal: 12),
-            indicatorColor: AppColors.primary,
-            labelColor: AppColors.primaryDark,
-            unselectedLabelColor: AppColors.textSecondary,
-            labelStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-            tabs: [
-              Tab(text: 'Feed'),
-              Tab(text: 'Following'),
-              Tab(text: 'Followers'),
-              Tab(text: 'Find people'),
-              Tab(text: 'Clubs'),
-            ],
           ),
 
           // TabBarView Content

@@ -74,3 +74,9 @@ flutter:
     - family: SpaceMono
       fonts:
         - asset: assets/fonts/SpaceMono-Regular.ttf
+    # Archivo variable font (SIL Open Font License, assets/fonts/Archivo-OFL.txt).
+    - family: Archivo
+      fonts:
+        - asset: assets/fonts/Archivo.ttf
+        - asset: assets/fonts/Archivo-Italic.ttf
+          style: italic
