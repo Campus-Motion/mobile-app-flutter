@@ -32,6 +32,9 @@ class ActivityCard extends StatelessWidget {
   static double getActivitySpeedKmh(String type) =>
       Activity.defaultSpeedKmh(type);
 
+  static bool isDistanceEstimated(Activity activity) =>
+      activity.distanceKm == null && activity.duration != null;
+
   static double? getActivityDistanceKm(Activity activity) {
     if (activity.distanceKm != null) return activity.distanceKm;
     if (activity.duration == null) return null;
@@ -41,7 +44,8 @@ class ActivityCard extends StatelessWidget {
   static String getActivityDistanceString(Activity activity) {
     final distance = getActivityDistanceKm(activity);
     if (distance == null) return '--';
-    return '${distance.toStringAsFixed(1)} km';
+    final formatted = '${distance.toStringAsFixed(1)} km';
+    return isDistanceEstimated(activity) ? '~$formatted' : formatted;
   }
 
   static String getActivityDurationString(double? minutes) {
