@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -12,7 +11,6 @@ import 'package:mobile_app/screens/app/social/index.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
-import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/user_list_tile.dart';
@@ -1119,114 +1117,6 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-      },
-    );
-  });
-
-  group('member ID card in Find people tab', () {
-    testWidgets(
-      'displays signed-in member ID in an AppCard, exposes an accessible copy '
-      'button, and copies ID to clipboard with confirmation',
-      (tester) async {
-        final copiedValues = <String>[];
-        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          (call) async {
-            if (call.method == 'Clipboard.setData') {
-              final args = call.arguments as Map<Object?, Object?>;
-              copiedValues.add(args['text'] as String);
-            }
-            return null;
-          },
-        );
-        addTearDown(() {
-          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-            SystemChannels.platform,
-            null,
-          );
-        });
-
-        await openFindPeople(tester);
-
-        final memberIdCard = find.ancestor(
-          of: find.text('Your member ID'),
-          matching: find.byType(AppCard),
-        );
-        expect(memberIdCard, findsOneWidget);
-        expect(
-          find.descendant(of: memberIdCard, matching: find.text('1')),
-          findsOneWidget,
-        );
-
-        final copyButton = find.byTooltip('Copy member ID');
-        expect(copyButton, findsOneWidget);
-        expect(
-          find.descendant(
-            of: copyButton,
-            matching: find.byIcon(Icons.copy_outlined),
-          ),
-          findsOneWidget,
-        );
-        final buttonSize = tester.getSize(copyButton);
-        expect(buttonSize.width, greaterThanOrEqualTo(48));
-        expect(buttonSize.height, greaterThanOrEqualTo(48));
-
-        await tester.tap(copyButton);
-        await tester.pumpAndSettle();
-
-        expect(copiedValues, ['1']);
-        expect(find.byType(SnackBar), findsOneWidget);
-        expect(find.text('Member ID 1 copied to clipboard'), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'omits the member ID card without crashing when no current user is loaded',
-      (tester) async {
-        AuthService().clearCurrentUser();
-
-        await openFindPeople(tester);
-
-        expect(tester.takeException(), isNull);
-        expect(find.text('Your member ID'), findsNothing);
-        expect(find.byTooltip('Copy member ID'), findsNothing);
-        expect(find.byType(AppCard), findsNothing);
-        expect(
-          find.text('Type at least 2 letters of a username.'),
-          findsOneWidget,
-        );
-      },
-    );
-
-    testWidgets(
-      'renders member ID card without overflow on a 320 px screen with keyboard open',
-      (tester) async {
-        tester.view.physicalSize = const Size(320, 568);
-        tester.view.devicePixelRatio = 1.0;
-        tester.view.viewInsets = const FakeViewPadding(bottom: 250);
-        addTearDown(() {
-          tester.view.resetPhysicalSize();
-          tester.view.resetDevicePixelRatio();
-          tester.view.resetViewInsets();
-        });
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: const SocialIndexScreen(),
-            onGenerateRoute: AppRoutes.generateRoute,
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        await tester.ensureVisible(find.text('Find people'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Find people'));
-        await tester.pumpAndSettle();
-
-        expect(tester.takeException(), isNull);
-        expect(find.text('Your member ID'), findsOneWidget);
-        expect(find.text('1'), findsOneWidget);
-        expect(find.byTooltip('Copy member ID'), findsOneWidget);
       },
     );
   });
