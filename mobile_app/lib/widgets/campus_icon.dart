@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_app/constants/colors.dart';
 
 /// The four tab icons of the Campus Motion bottom bar.
 enum CampusIconType { home, sport, social, profile }
@@ -19,7 +20,7 @@ class CampusIcon extends StatelessWidget {
     this.type, {
     super.key,
     required this.color,
-    this.knockoutColor = Colors.white,
+    this.knockoutColor = AppColors.cardBackground,
     this.active = false,
     this.size = 26,
   });

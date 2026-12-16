@@ -10,8 +10,8 @@ import 'package:mobile_app/constants/typography.dart';
 /// `useSafeArea: false`. Content stacks top to bottom: [leading] (the logo on
 /// Home, the actions row on Profile), [title] in large white type, [child]
 /// (figures or a subtitle) and [bottom], usually a [TabBar] styled with
-/// [TabField.tabBarLabelColor] and [TabField.tabBarIndicatorColor], which sits
-/// flush with the field's lower edge.
+/// [TabField.tabBarLabelColor] and [TabField.tabBarIndicatorColor], which spans
+/// the field's full width, flush with its lower edge.
 class TabField extends StatelessWidget {
   final String? title;
   final Widget? leading;
@@ -19,8 +19,8 @@ class TabField extends StatelessWidget {
   final Widget? bottom;
 
   /// Colours a [TabBar] uses inside the field.
-  static const Color tabBarLabelColor = Colors.white;
-  static const Color tabBarIndicatorColor = Colors.white;
+  static const Color tabBarLabelColor = AppColors.onPrimary;
+  static const Color tabBarIndicatorColor = AppColors.onPrimary;
 
   const TabField({
     super.key,
@@ -41,21 +41,39 @@ class TabField extends StatelessWidget {
         // The logo's oval track lines, faint in the top right corner.
         painter: const TrackLanesPainter(ground: AppColors.primaryDark),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            MediaQuery.paddingOf(context).top + (hasBody ? 20 : 8),
-            24,
-            bottom == null ? 24 : 0,
+          padding: EdgeInsets.only(
+            top: MediaQuery.paddingOf(context).top + (hasBody ? 20 : 8),
+            bottom: bottom == null ? 24 : 0,
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              ?leading,
-              if (leading != null && title != null) const SizedBox(height: 24),
-              if (title != null)
-                Text(title!, style: AppType.display(30, color: Colors.white)),
-              if (child != null) ...[const SizedBox(height: 12), child!],
+              if (hasBody)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ?leading,
+                      if (leading != null && title != null)
+                        const SizedBox(height: 24),
+                      if (title != null)
+                        Text(
+                          title!,
+                          style: AppType.display(
+                            30,
+                            color: AppColors.onPrimary,
+                          ),
+                        ),
+                      if (child != null) ...[
+                        const SizedBox(height: 12),
+                        child!,
+                      ],
+                    ],
+                  ),
+                ),
               if (bottom != null) ...[
                 if (hasBody) const SizedBox(height: 8),
                 bottom!,
@@ -69,7 +87,7 @@ class TabField extends StatelessWidget {
 }
 
 /// Four concentric ovals echoing the logo's track, centred near the top
-/// right corner, over an optional [ground] fill.
+/// right corner, over an optional [ground] fill. Clipped to its own box.
 class TrackLanesPainter extends CustomPainter {
   final Color? ground;
 
@@ -77,11 +95,13 @@ class TrackLanesPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
     if (ground != null) {
       canvas.drawRect(Offset.zero & size, Paint()..color = ground!);
     }
     final lane = Paint()
-      ..color = Colors.white.withValues(alpha: 0.14)
+      ..color = AppColors.onPrimary.withValues(alpha: 0.14)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.5;
     final center = Offset(size.width - 20, 70);
@@ -95,6 +115,7 @@ class TrackLanesPainter extends CustomPainter {
         lane,
       );
     }
+    canvas.restore();
   }
 
   @override

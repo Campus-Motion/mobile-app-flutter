@@ -1052,7 +1052,7 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
               controller: _tabController,
               indicatorColor: TabField.tabBarIndicatorColor,
               indicatorWeight: 3,
-              dividerColor: Colors.transparent,
+              dividerColor: AppColors.transparent,
               // Narrow label padding keeps "Connected Trail" on one line.
               labelPadding: const EdgeInsets.symmetric(horizontal: 4),
               labelColor: TabField.tabBarLabelColor,

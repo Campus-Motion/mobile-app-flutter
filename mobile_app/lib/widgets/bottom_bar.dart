@@ -73,7 +73,9 @@ class CampusMotionBottomBar extends StatelessWidget {
                 width: 64,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: isActive ? AppColors.primaryLight : Colors.transparent,
+                  color: isActive
+                      ? AppColors.primaryLight
+                      : AppColors.transparent,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 alignment: Alignment.center,

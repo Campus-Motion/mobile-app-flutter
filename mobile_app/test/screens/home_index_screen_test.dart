@@ -5,6 +5,7 @@ import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/screens/app/home/index.dart';
 import 'package:mobile_app/screens/app/events/details.dart';
 import 'package:mobile_app/services/api_service.dart';
+import 'package:mobile_app/services/event_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/news_article_sheet.dart';
@@ -43,11 +44,14 @@ void main() {
     'HomeIndexScreen shows the week figures and opens the next event',
     (tester) async {
       configureViewport(tester);
+      // The demo user starts as a participant of the next event: leave it
+      // so that Home offers Join.
+      await tester.runAsync(() => EventService().leaveEvent(101));
       await pumpHome(tester);
 
       expect(find.text('This week on campus'), findsOneWidget);
       expect(find.text('km of routes'), findsOneWidget);
-      expect(find.text('9 going'), findsOneWidget);
+      expect(find.text('8 going'), findsOneWidget);
 
       // The next card shows the soonest event, not the pinned one.
       final cardTitle = tester.getTopLeft(find.text('Sunset Lake Trail Run'));
@@ -56,11 +60,29 @@ void main() {
       expect((joinButton.dy - cardTitle.dy), lessThan(160));
       expect(find.text('TO START'), findsOneWidget);
 
-      // Joining from Home turns the button into the joined pill.
+      // The figure is the first text in the column above its label.
+      int figure(String label) {
+        final column = find
+            .ancestor(of: find.text(label), matching: find.byType(Column))
+            .first;
+        final text = tester
+            .widgetList<Text>(
+              find.descendant(of: column, matching: find.byType(Text)),
+            )
+            .first;
+        return int.parse(text.data!);
+      }
+
+      final signUpsBefore = figure('sign-ups');
+
+      // Joining from Home turns the button into the joined pill, and both
+      // the card's count and the week's sign-ups include the user.
       await tester.tap(find.text('Join'));
       await tester.pumpAndSettle();
       expect(find.text('You are in'), findsOneWidget);
       expect(find.text('Join'), findsNothing);
+      expect(find.text('9 going'), findsOneWidget);
+      expect(figure('sign-ups'), signUpsBefore + 1);
 
       await tester.tap(find.text('Sunset Lake Trail Run'));
       await tester.pumpAndSettle();
@@ -78,7 +100,9 @@ void main() {
 
     expect(find.text('Failed to load events'), findsOneWidget);
     expect(find.text('Join'), findsNothing);
-    expect(find.text('km of routes'), findsOneWidget);
+    // No made-up zeroes above the error.
+    expect(find.text('km of routes'), findsNothing);
+    expect(find.text('More events'), findsNothing);
 
     MockDataService().requestOverride = null;
     await tester.tap(find.text('Retry'));
@@ -175,7 +199,7 @@ void main() {
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(find.byType(NewsArticleSheet), findsNothing);
-      expect(find.text('Latest News'), findsOneWidget);
+      expect(find.text('Latest news'), findsOneWidget);
 
       // Reopen and dismiss via tapping outside (barrier) to verify clean return.
       await tester.tap(find.byType(NewsCard).first);
@@ -185,7 +209,7 @@ void main() {
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
       expect(find.byType(NewsArticleSheet), findsNothing);
-      expect(find.text('Latest News'), findsOneWidget);
+      expect(find.text('Latest news'), findsOneWidget);
     },
   );
 }

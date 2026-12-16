@@ -56,12 +56,13 @@ void main() {
 
       expect(find.text('Upcoming Events'), findsOneWidget);
       expect(find.text('See all'), findsOneWidget);
+      // Title and action share one line when they fit.
       expect(
-        find.descendant(
-          of: find.byType(SectionHeader),
-          matching: find.byType(Row),
+        tester.getCenter(find.text('See all')).dy,
+        moreOrLessEquals(
+          tester.getCenter(find.text('Upcoming Events')).dy,
+          epsilon: 1,
         ),
-        findsOneWidget,
       );
 
       await tester.tap(find.text('See all'));
@@ -91,6 +92,34 @@ void main() {
       );
 
       expect(find.text('See all'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('moves the action under the title at 2x text', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: Scaffold(
+              body: SizedBox(
+                width: 320,
+                child: SectionHeader(
+                  title: 'More events',
+                  trailing: TextButton(
+                    onPressed: () {},
+                    child: const Text('See all events'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        tester.getTopLeft(find.text('See all events')).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.text('More events')).dy),
+      );
       expect(tester.takeException(), isNull);
     });
   });

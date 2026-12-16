@@ -193,6 +193,13 @@ void main() {
           distanceKm: 10.3,
           duration: 60.0,
         ),
+        // No recorded duration: a session, but no minutes on its day.
+        _activity(
+          id: 3,
+          createdAt: DateTime(2026, 12, 8, 18, 0),
+          distanceKm: 3.0,
+          duration: null,
+        ),
       ];
 
       expect(WeeklySummaryCard.minutesPerDay(activities, now: now), [
@@ -216,6 +223,7 @@ void main() {
         expect(find.text(day), findsOneWidget);
       }
       expect(find.bySemanticsLabel('Wed: 60 min'), findsOneWidget);
+      expect(find.bySemanticsLabel('Tue: 0 min'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

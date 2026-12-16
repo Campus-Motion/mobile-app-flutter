@@ -84,8 +84,8 @@ class WeeklySummaryCard extends StatelessWidget {
     );
   }
 
-  /// Active minutes per day of the current week, Monday first. Activities
-  /// without a duration count as 1 minute so their day still shows a bar.
+  /// Recorded active minutes per day of the current week, Monday first.
+  /// Activities without a valid duration add nothing, as in [compute].
   static List<double> minutesPerDay(
     List<Activity> activities, {
     DateTime? now,
@@ -97,8 +97,8 @@ class WeeklySummaryCard extends StatelessWidget {
       final time = activity.effectiveDate.toLocal();
       if (time.isBefore(weekStart) || time.isAfter(reference)) continue;
       final duration = activity.duration;
-      days[time.weekday - DateTime.monday] +=
-          duration != null && duration.isFinite && duration > 0 ? duration : 1;
+      if (duration == null || !duration.isFinite || duration <= 0) continue;
+      days[time.weekday - DateTime.monday] += duration;
     }
     return days;
   }
@@ -133,16 +133,20 @@ class WeeklySummaryCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    labels[i],
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: i == today
-                          ? FontWeight.w800
-                          : FontWeight.w500,
-                      color: i == today
-                          ? AppColors.primaryDark
-                          : AppColors.textSecondary,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      labels[i],
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: i == today
+                            ? FontWeight.w800
+                            : FontWeight.w500,
+                        color: i == today
+                            ? AppColors.primaryDark
+                            : AppColors.textSecondary,
+                      ),
                     ),
                   ),
                 ],
@@ -176,7 +180,8 @@ class WeeklySummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final summary = compute(activities, now: now);
+    final reference = (now ?? DateTime.now()).toLocal();
+    final summary = compute(activities, now: reference);
     final (durationValue, durationUnit) = DisciplineStatsCard.formatDuration(
       summary.totalDurationMinutes,
     );
@@ -212,8 +217,8 @@ class WeeklySummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           _buildDayBars(
-            minutesPerDay(activities, now: now),
-            (now ?? DateTime.now()).toLocal().weekday - DateTime.monday,
+            minutesPerDay(activities, now: reference),
+            reference.weekday - DateTime.monday,
           ),
         ],
       ),

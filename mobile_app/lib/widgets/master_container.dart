@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 class MasterContainer extends StatelessWidget {
   static const double maxWidth = 450;
@@ -67,6 +68,15 @@ class MasterContainer extends StatelessWidget {
         child: content,
       ),
     );
+
+    if (!useSafeArea) {
+      // Content runs under the status bar: dark icons by default, so a
+      // TabField that scrolls away does not leave its light icons behind.
+      screen = AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark,
+        child: screen,
+      );
+    }
 
     return Container(
       color:

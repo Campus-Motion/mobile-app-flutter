@@ -245,10 +245,13 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
             bottom: const TabBar(
               isScrollable: true,
               tabAlignment: TabAlignment.start,
+              // Lines the first label up with the title; the bar scrolls
+              // edge to edge.
+              padding: EdgeInsets.symmetric(horizontal: 12),
               labelPadding: EdgeInsets.symmetric(horizontal: 12),
               indicatorColor: TabField.tabBarIndicatorColor,
               indicatorWeight: 3,
-              dividerColor: Colors.transparent,
+              dividerColor: AppColors.transparent,
               labelColor: TabField.tabBarLabelColor,
               unselectedLabelColor: TabField.tabBarLabelColor,
               labelStyle: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),

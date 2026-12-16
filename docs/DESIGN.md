@@ -119,7 +119,7 @@ components:
 
 How Campus Motion looks and why, for anyone adding a screen.
 
-This is a reference for the pieces that exist and the decisions behind them. The rules a UI change has to satisfy are in [`.claude/skills/campus-motion-ui-quality/SKILL.md`](../.claude/skills/campus-motion-ui-quality/SKILL.md), written for agents but binding for everyone. Read that before writing a widget; read this to find what already exists and which token to use. [ARCHITECTURE.md](ARCHITECTURE.md) covers where files go. The machine-readable tokens are in the frontmatter above; `.impeccable/design.json` carries shadows, motion and component snippets.
+This is a reference for the pieces that exist and the decisions behind them. The rules a UI change has to satisfy are in [`.claude/skills/campus-motion-ui-quality/SKILL.md`](../.claude/skills/campus-motion-ui-quality/SKILL.md), written for agents but binding for everyone. Read that before writing a widget; read this to find what already exists and which token to use. [ARCHITECTURE.md](ARCHITECTURE.md) covers where files go. The machine-readable tokens are in the frontmatter above.
 
 ## The direction
 
@@ -146,7 +146,7 @@ Every colour comes from `AppColors` (`mobile_app/lib/constants/colors.dart`). Wr
 | Activities | `activityRun`, `activityWalk`, `activityCycle`, `activityHike`, `activitySwim`, `activityDefault` | Sport icons, `EventSportTile` tints (14% of the sport colour) and the sport art on the next-event card. Canonical order, short labels (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`), icons and colours come from `ActivityType` (`lib/models/activity_type.dart` and `lib/constants/activity_types.dart`), or `ActivityCard.getActivityColor` / `getActivityIcon`, never a new switch. |
 | Shadow | `shadow` | The one card shadow: warm brown #5A2819 at 9%, so cards lift off `surfaceWarm`. |
 
-White text and lines on the terracotta field use `Colors.white` today (`TabField.tabBarLabelColor` and `tabBarIndicatorColor` expose it for tab bars). Many screens still contain `Colors.*` literals from before the token system. When you touch a screen, migrate the colours in the part you change; do not add new ones.
+Text, icons and lines on the terracotta field and on `successDark` use `onPrimary` (white; `TabField.tabBarLabelColor` and `tabBarIndicatorColor` expose it for tab bars), and `transparent` replaces `Colors.transparent`. Many screens still contain `Colors.*` literals from before the token system. When you touch a screen, migrate the colours in the part you change; do not add new ones.
 
 ## Spacing, radius, elevation
 
@@ -191,10 +191,12 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `AppButton` | `app_button.dart` | Every button. Variants `primary`, `secondary`, `outline`, `danger`; `isLoading` shows a spinner and blocks taps; optional `icon`. |
 | `StatItem` | `stat_item.dart` | A figure with unit and label ("12.4 km, Distance"). |
 | `ActivityCard` | `activity_card.dart` | One logged activity: sport icon and colour, title, date, duration, public or private badge. Delegates sport icon and colour lookup to `ActivityType`. |
-| `EventPreviewCard` | `event_preview_card.dart` | An upcoming-event preview. Default: the compact 140 px tile for horizontal carousels, 12 padding: `EventSportTile` with the start time (`AppType.display(18, w900)`, `primaryDark`) on one line, the title (14 bold, one or two lines as text scale allows), then the countdown (`Today`, `Tomorrow`, `In N days` within 7 days, else `EEE d MMM`) and "N going" on one line, so the title keeps a full line at 2x text. `fullWidth: true`: the feed card with `EventDateTile`, organization logo and name, pin icon for pinned events, time, location and `SourceBadge` for relayed events. |
-| `EventSportTile` | `event_preview_card.dart` | Rounded square (32 px default, radius 30% of size) tinted with the sport colour at 14%, holding the sport icon in that colour; calendar icon on terracotta when the event has no sport. |
-| `EventDateTile` | `event_preview_card.dart` | 56 px wide date block of a feed event: day number in `AppType.display(24, w900)` over the short weekday (11, w700, uppercase). Solid `primaryDark` with white text for Campus Motion events, `primaryLight` with `primaryDark` text for events relayed from Strava. |
-| `EventCountdownBadge` | `event_countdown_badge.dart` | Compact pill badge pairing `Icons.schedule` with a relative countdown label (`Today`, `Tomorrow`, `In N days`) using `AppColors.primaryDark` on `AppColors.cardBackground`. |
+| `EventPreviewCard` | `event_preview_card.dart` | An upcoming-event preview. Default: the compact 140 px tile for horizontal carousels, 12 padding: `EventSportTile` with the start time (`AppType.display(18, w900)`, `primaryDark`) on one line, the title (14 bold, one or two lines as text scale allows), then the countdown (`Today`, `Tomorrow`, `In N days` within 7 days, else `EEE d MMM`) and "N going" (left out for events relayed from Strava, whose sign-ups happen there) on one line; the start time scales down rather than clip, so the title keeps a full line at 2x text. `fullWidth: true`: the feed card with `EventDateTile`, organization logo and name, pin icon for pinned events, time, location and `SourceBadge` for relayed events. |
+| `EventSportTile` | `event_sport_tile.dart` | Rounded square (32 px default, radius 30% of size) tinted with the sport colour at 14%, holding the sport icon in that colour; calendar icon on terracotta when the event has no sport. |
+| `EventDateTile` | `event_date_tile.dart` | 56 px wide date block of a feed event: day number in `AppType.display(24, w900)` over the short weekday (11, w700, uppercase), scaled down to fit at large text sizes. Solid `primaryDark` with white text for Campus Motion events, `primaryLight` with `primaryDark` text for events relayed from Strava. |
+| `HomeField` | `home_field.dart` | The Home `TabField`: white logo, "This week on campus" and three count-up figures (events, sign-ups, km of routes) from `HomeWeekFigures`, which marks capped totals with "+". With `figures: null` (loading or failed) it keeps their height and shows nothing, never zeroes. `HomeField.overlap` is how far the field colour runs behind the next-event card. |
+| `NextEventCard` | `next_event_card.dart` | The soonest event, large: sport art with `TrackLanesPainter` and a "N to start" badge, title in display type, details, "N going" (or the club for relayed events), then `Join` (`AppButton`, loading while `joined` is null), the solid `successDark` "You are in" pill, or `View event` for relayed events. Presentation only: the screen passes `joined`, `joining`, `onJoin` and `onOpen`. The action wraps under the count and the buttons grow with the text size. |
+| `Rise` | `rise.dart` | Entrance motion: lifts its child 18 px into place, later `order`s 90 ms later; position only, never opacity. Still when the user reduced motion. |
 | `SourceBadge` | `source_badge.dart` | Small "via Strava" chip shown on relayed partner club events and clubs. |
 | `NewsCard` | `news_card.dart` | One news item with optional cover photo, date, title in `AppType.display(20)`, body, and optional line truncation with a `Read more` cue. 16 below each card. |
 | `NewsArticleSheet` | `news_article_sheet.dart` | Scrollable modal bottom-sheet view of a full news item with optional cover photo, date, title, complete body and a close button. |
@@ -226,7 +228,7 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `ActivitySortDropdown` | `activity_sort_dropdown.dart` | Discreet dropdown button opening a menu of `ActivitySortOption` values (`Newest`, `Longest distance`, `Longest duration`) for ordering the Activity Hub list, with a minimum 48x48 tap target. |
 | `PasswordField` | `password_field.dart` | Filled password input with lock prefix icon, error border styling, and an accessible show/hide visibility toggle. |
 
-The Home screen composes these with three private pieces in `screens/app/home/index.dart`: the field figures (count-up), the next-event card (sport art block with `TrackLanesPainter` and a white "N to start" badge, title in display type, details, "N going", then `Join` (`AppButton` with a check icon), the solid `successDark` "You are in" pill once joined, or `View event` for relayed events) and the rise motion. Promote them to `lib/widgets/` before reusing them on another screen.
+The Home screen composes `HomeField`, `NextEventCard`, `Rise` and the compact `EventPreviewCard` slider. It owns the next event's join state, so a join reloads the events and both "N going" and the week's sign-ups include the user; while events reload, the last ones stay on screen.
 
 ### Building from a Figma screenshot
 
@@ -239,7 +241,7 @@ The Home screen composes these with three private pieces in `screens/app/home/in
 
 Motion is short, one-off and decorative only; nothing depends on it.
 
-- **Count-up:** the Home field figures count from 0 to their value once, 900 ms, ease out cubic. Assistive technology reads the final value.
+- **Count-up:** the Home field figures count from 0 to their value when they first appear, then animate to new values on reload, 900 ms, ease out cubic. Assistive technology reads the final value.
 - **Rise:** the next-event card lifts 18 px into place on first build, 520 ms plus 90 ms per later item, ease out cubic. It only moves; content is never hidden or faded.
 - **State changes:** the bottom bar pill and the Join to "You are in" swap animate over 250 ms.
 

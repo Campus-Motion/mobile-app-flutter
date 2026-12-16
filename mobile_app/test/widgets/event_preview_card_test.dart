@@ -4,6 +4,7 @@ import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
+import 'package:mobile_app/widgets/event_sport_tile.dart';
 import 'package:mobile_app/widgets/source_badge.dart';
 
 Event _event({
@@ -64,6 +65,21 @@ void main() {
         _wrap(EventPreviewCard(event: _event(), now: DateTime(2026, 9, 1))),
       );
       expect(find.text('Mon 12 Oct · 12 going'), findsOneWidget);
+    });
+
+    testWidgets('leaves out the going count for events relayed from Strava', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          EventPreviewCard(
+            event: _event(source: EventSource.strava),
+            now: DateTime(2026, 9, 1),
+          ),
+        ),
+      );
+      expect(find.text('Mon 12 Oct'), findsOneWidget);
+      expect(find.textContaining('going'), findsNothing);
     });
 
     testWidgets('invokes onTap when tapped', (tester) async {
@@ -211,6 +227,10 @@ void main() {
           );
 
           expect(find.byType(EventSportTile), findsOneWidget);
+          expect(
+            find.textContaining(RegExp(r'^(Tomorrow|In 7 days) · 12 going$')),
+            findsOneWidget,
+          );
           expect(tester.takeException(), isNull);
         }
       },
@@ -257,6 +277,12 @@ void main() {
           expect(find.byType(EventSportTile), findsOneWidget);
           expect(titleSize.height, greaterThanOrEqualTo(14 * 2.0 * 1.2));
           expect(slotSize.height, greaterThanOrEqualTo(titleSize.height));
+          expect(
+            find.textContaining(
+              RegExp(r'^(Today|Tomorrow|In 7 days) · 12 going$'),
+            ),
+            findsOneWidget,
+          );
           expect(tester.takeException(), isNull);
         }
       },
@@ -281,7 +307,8 @@ void main() {
             ),
           );
 
-          expect(find.text('Today'), findsNothing);
+          expect(find.textContaining('Today'), findsNothing);
+          expect(find.textContaining('Tomorrow'), findsNothing);
           expect(find.textContaining('In '), findsNothing);
           expect(tester.takeException(), isNull);
         }

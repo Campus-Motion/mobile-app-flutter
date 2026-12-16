@@ -103,15 +103,15 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
       bioText = "${level.toUpperCase()} • Prefers: $sports ($intensity)";
     }
 
-    final onField = Colors.white;
+    const onField = AppColors.onPrimary;
     final navRow = Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         OutlinedButton.icon(
-          onPressed: () => Navigator.pushNamed(
-            context,
-            AppRoutes.editProfile,
-          ).then((_) => _loadProfileData()),
+          onPressed: () =>
+              Navigator.pushNamed(context, AppRoutes.editProfile).then((_) {
+                if (mounted) _loadProfileData();
+              }),
           icon: Icon(Icons.edit, size: 16, color: onField),
           label: Text('Edit', style: TextStyle(color: onField)),
           style: OutlinedButton.styleFrom(
@@ -122,15 +122,24 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
             ),
           ),
         ),
-        Semantics(
-          label: 'Campus Motion',
-          image: true,
-          child: Image.asset(
-            'assets/images/logo_peach.png',
-            height: 36,
-            color: onField,
-            colorBlendMode: BlendMode.srcIn,
-            excludeFromSemantics: true,
+        // The logo gives way first on narrow screens.
+        Flexible(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Semantics(
+                label: 'Campus Motion',
+                image: true,
+                child: Image.asset(
+                  'assets/images/logo_peach.png',
+                  height: 36,
+                  color: onField,
+                  colorBlendMode: BlendMode.srcIn,
+                  excludeFromSemantics: true,
+                ),
+              ),
+            ),
           ),
         ),
         Row(
@@ -144,10 +153,10 @@ class _ProfileIndexScreenState extends State<ProfileIndexScreen> {
             IconButton(
               icon: const Icon(Icons.settings),
               tooltip: 'Settings',
-              onPressed: () => Navigator.pushNamed(
-                context,
-                AppRoutes.settings,
-              ).then((_) => _loadProfileData()),
+              onPressed: () =>
+                  Navigator.pushNamed(context, AppRoutes.settings).then((_) {
+                    if (mounted) _loadProfileData();
+                  }),
               color: onField,
             ),
           ],

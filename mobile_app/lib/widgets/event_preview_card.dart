@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile_app/constants/colors.dart';
-import 'package:mobile_app/widgets/activity_card.dart';
 import 'package:mobile_app/constants/typography.dart';
 import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/widgets/app_card.dart';
+import 'package:mobile_app/widgets/event_date_tile.dart';
+import 'package:mobile_app/widgets/event_sport_tile.dart';
 import 'package:mobile_app/widgets/source_badge.dart';
 
 /// Preview card for an upcoming [Event].
@@ -61,7 +62,12 @@ class EventPreviewCard extends StatelessWidget {
       return _buildFeedCard(dateFormat);
     }
 
-    final countdown = formatRelativeCountdown(event.startTime, now: now);
+    final start = event.startTime.toLocal();
+    final countdown = formatRelativeCountdown(start, now: now);
+    // Sign-ups for relayed events happen on Strava, so no count here.
+    final going = event.source == EventSource.strava
+        ? null
+        : '${event.participantCount} going';
 
     return SizedBox(
       width: size,
@@ -76,15 +82,19 @@ class EventPreviewCard extends StatelessWidget {
               children: [
                 EventSportTile(sport: event.sport),
                 const SizedBox(width: 8),
+                // Scales down rather than clipping at large text sizes.
                 Expanded(
-                  child: Text(
-                    DateFormat('HH:mm').format(event.startTime),
-                    maxLines: 1,
-                    textAlign: TextAlign.end,
-                    style: AppType.display(
-                      18,
-                      color: AppColors.primaryDark,
-                      weight: FontWeight.w900,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      DateFormat('HH:mm').format(start),
+                      maxLines: 1,
+                      style: AppType.display(
+                        18,
+                        color: AppColors.primaryDark,
+                        weight: FontWeight.w900,
+                      ),
                     ),
                   ),
                 ),
@@ -118,8 +128,10 @@ class EventPreviewCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              '${countdown ?? DateFormat('EEE d MMM').format(event.startTime)}'
-              ' · ${event.participantCount} going',
+              [
+                countdown ?? DateFormat('EEE d MMM').format(start),
+                ?going,
+              ].join(' · '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -306,83 +318,6 @@ class _OrganizationLogo extends StatelessWidget {
           fontWeight: FontWeight.bold,
           fontSize: 11,
         ),
-      ),
-    );
-  }
-}
-
-/// Rounded tile with the event's sport icon in its sport colour, or a
-/// calendar icon in terracotta when the event has no sport.
-class EventSportTile extends StatelessWidget {
-  const EventSportTile({super.key, required this.sport, this.size = 32});
-
-  final String? sport;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasSport = sport != null && sport!.isNotEmpty;
-    final color = hasSport
-        ? ActivityCard.getActivityColor(sport!)
-        : AppColors.primary;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(size * 0.3),
-      ),
-      child: Icon(
-        hasSport ? ActivityCard.getActivityIcon(sport!) : Icons.event,
-        color: color,
-        size: size * 0.6,
-      ),
-    );
-  }
-}
-
-/// Date block of a feed event: day number over the short weekday. Solid
-/// terracotta for Campus Motion events, light terracotta for events relayed
-/// from Strava.
-class EventDateTile extends StatelessWidget {
-  const EventDateTile({super.key, required this.date, this.relayed = false});
-
-  final DateTime date;
-  final bool relayed;
-
-  @override
-  Widget build(BuildContext context) {
-    final local = date.toLocal();
-    final foreground = relayed ? AppColors.primaryDark : Colors.white;
-    return Container(
-      width: 56,
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        color: relayed ? AppColors.primaryLight : AppColors.primaryDark,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            '${local.day}',
-            style: AppType.display(
-              24,
-              color: foreground,
-              weight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            DateFormat('EEE').format(local).toUpperCase(),
-            style: TextStyle(
-              color: foreground,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-            ),
-          ),
-        ],
       ),
     );
   }

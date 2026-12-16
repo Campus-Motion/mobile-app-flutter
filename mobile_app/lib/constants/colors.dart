@@ -5,6 +5,8 @@ class AppColors {
   static const Color primary = Color(0xFFDE7356);
   static const Color primaryLight = Color(0xFFFBECE8);
   static const Color primaryDark = Color(0xFFB54A2E);
+  // Text, icons and lanes on the primaryDark field and on successDark.
+  static const Color onPrimary = Colors.white;
 
   // Background & Surfaces
   static const Color background = Colors.white;
@@ -14,6 +16,7 @@ class AppColors {
   static const Color surfaceWarm = Color(0xFFF6F2EF);
   static const Color cardBackground = Colors.white;
   static const Color divider = Color(0xFFEEEEEE);
+  static const Color transparent = Colors.transparent;
 
   // Typography Tokens
   static const Color text = Colors.black;
@@ -23,7 +26,7 @@ class AppColors {
 
   // Status & Feedback Tokens
   static const Color success = Color(0xFF4CAF50);
-  // Success text on light tints (AA on white and on success at 14%).
+  // Success text on light tints, and the joined pill behind onPrimary.
   static const Color successDark = Color(0xFF2E7D32);
   static const Color warning = Color(0xFFFFA000);
   static const Color error = Color(0xFFD32F2F);

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_app/constants/typography.dart';
 
 /// Large bold section title used to separate content blocks on a screen
-/// (e.g. "Upcoming Events", "Latest News" on the Home dashboard).
+/// (e.g. "More events", "Latest news" on the Home dashboard).
 class SectionHeader extends StatelessWidget {
   final String title;
   final EdgeInsetsGeometry padding;
@@ -23,13 +23,13 @@ class SectionHeader extends StatelessWidget {
       padding: padding,
       child: trailing == null
           ? Align(alignment: Alignment.centerLeft, child: titleWidget)
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: titleWidget),
-                const SizedBox(width: 8),
-                trailing!,
-              ],
+          // The trailing action moves under the title when both do not fit,
+          // so the title never breaks mid-word at large text sizes.
+          : Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [titleWidget, trailing!],
             ),
     );
   }
