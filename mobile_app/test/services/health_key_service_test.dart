@@ -142,6 +142,47 @@ void main() {
     },
   );
 
+  test(
+    'a device that loses the first-envelope race opens the stored envelope',
+    () async {
+      // Device A signs in first: it stores the envelope and encrypts the record.
+      await signInAgain(_password);
+      final storedByA = json.decode(
+        (await online(() => ApiService().get('/users/me/key-envelope'))).body,
+      )['key_envelope'];
+      requests.clear();
+
+      // Device B checked before A stored its envelope, so it saw none.
+      var envelopeChecks = 0;
+      mockData.requestOverride = (method, path) {
+        if (method == 'GET' &&
+            path == '/users/me/key-envelope' &&
+            envelopeChecks++ == 0) {
+          return http.Response('', 404);
+        }
+        return null;
+      };
+      await signInAgain(_password);
+
+      expect(
+        requests.map((r) => '${r.method} ${r.url.path}'),
+        containsAllInOrder([
+          'GET /users/me/key-envelope',
+          'POST /users/me/key-envelope',
+          'GET /users/me/key-envelope',
+        ]),
+      );
+      mockData.requestOverride = null;
+      final stored = json.decode(
+        (await online(() => ApiService().get('/users/me/key-envelope'))).body,
+      )['key_envelope'];
+      expect(stored, storedByA);
+      // Device B uses A's key, so it reads the record A encrypted.
+      final health = await online(UserService().getHealth);
+      expect(health!.weightKg, 68.5);
+    },
+  );
+
   test('a wrong key fails to decrypt instead of returning values', () async {
     keys.useDemoKey();
     final sealed = await keys.encrypt('{"weight_kg":68.5}');

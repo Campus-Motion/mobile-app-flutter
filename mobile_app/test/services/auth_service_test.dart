@@ -83,9 +83,9 @@ void main() {
                 headers: _jsonHeaders,
               );
             }
-            if (request.method == 'PUT' &&
+            if (request.method == 'POST' &&
                 request.url.path == '/users/me/key-envelope') {
-              return http.Response(request.body, 200, headers: _jsonHeaders);
+              return http.Response(request.body, 201, headers: _jsonHeaders);
             }
             return http.Response('', 404);
           }),
@@ -96,7 +96,7 @@ void main() {
           'POST /auth/login',
           'GET /users/me',
           'GET /users/me/key-envelope',
-          'PUT /users/me/key-envelope',
+          'POST /users/me/key-envelope',
           'GET /health',
         ]);
         expect(requests[3].body, isNot(contains('CampusRun2026!')));
@@ -287,9 +287,9 @@ void main() {
                 headers: _jsonHeaders,
               );
             }
-            if (request.method == 'PUT' &&
+            if (request.method == 'POST' &&
                 request.url.path == '/users/me/key-envelope') {
-              return http.Response(request.body, 200, headers: _jsonHeaders);
+              return http.Response(request.body, 201, headers: _jsonHeaders);
             }
             if (request.url.path == '/auth/logout') {
               return http.Response(

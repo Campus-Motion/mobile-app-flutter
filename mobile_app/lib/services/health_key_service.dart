@@ -40,24 +40,44 @@ class HealthKeyService {
     // A previous account's key must never encrypt this account's data.
     await erase();
     if (ApiService.mockMode) return;
-    final api = ApiService();
     final envelope = await _fetchEnvelope();
     if (envelope != null) {
       try {
         await _setKey(await _unwrap(envelope, password));
         return;
       } catch (_) {
-        await api.delete('/health');
+        // The password was reset: nobody can open the old record any more.
+        await ApiService().delete('/health');
+        await _storeNewKey(password, replace: true);
+        return;
       }
     }
+    // First sign-in. If another device stored the first envelope meanwhile,
+    // the server refuses this one, and this device opens that one instead of
+    // keeping a key the stored record was not encrypted with.
+    if (!await _storeNewKey(password, replace: false)) {
+      final stored = await _fetchEnvelope();
+      if (stored == null) throw Exception('Could not load the health data key');
+      await _setKey(await _unwrap(stored, password));
+    }
+  }
+
+  /// Creates a data key and stores it wrapped with [password]: with POST, which
+  /// never replaces an envelope, or with PUT when [replace] is true. Returns
+  /// false when POST found an envelope already stored (409).
+  Future<bool> _storeNewKey(String password, {required bool replace}) async {
     final key = _randomBytes(32);
-    final stored = await api.put(_envelopePath, {
-      'key_envelope': await _wrap(key, password),
-    });
-    if (stored.statusCode != 200) {
+    final body = {'key_envelope': await _wrap(key, password)};
+    final api = ApiService();
+    final response = replace
+        ? await api.put(_envelopePath, body)
+        : await api.post(_envelopePath, body);
+    if (!replace && response.statusCode == 409) return false;
+    if (response.statusCode != (replace ? 200 : 201)) {
       throw Exception('Could not store the health data key');
     }
     await _setKey(key);
+    return true;
   }
 
   /// The key of demo and mock sessions, whose data never reaches a server:

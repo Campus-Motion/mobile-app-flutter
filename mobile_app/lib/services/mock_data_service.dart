@@ -1292,6 +1292,23 @@ class MockDataService {
       );
     }
 
+    // Like the backend, POST stores only the first envelope.
+    if (cleanPath == '/users/me/key-envelope') {
+      if (_mockKeyEnvelope != null) {
+        return http.Response(
+          json.encode({'message': 'A key envelope is already stored'}),
+          409,
+          headers: _jsonHeaders,
+        );
+      }
+      _mockKeyEnvelope = _bodyMap(body)['key_envelope'] as String?;
+      return http.Response(
+        json.encode({'key_envelope': _mockKeyEnvelope}),
+        201,
+        headers: _jsonHeaders,
+      );
+    }
+
     if (cleanPath == '/auth/register') {
       Map<String, dynamic> data = {};
       if (body is Map<String, dynamic>) {
