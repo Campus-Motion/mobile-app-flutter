@@ -89,7 +89,7 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `ScreenHeader` | `screen_header.dart` | Back button and centred title at the top of a pushed screen (Settings, Admin, Club). |
 | `LabeledTextField` | `labeled_text_field.dart` | Outlined form field with a floating label, optional suffix icon, character counter and validator. |
 | `LogActivitySheet` | `log_activity_sheet.dart` | Modal bottom-sheet form for manual activity logging and `.FIT` file or folder imports, defaulting visibility to private (`isPublic = false`). |
-| `SearchField` | `search_field.dart` | Filled search input with a search icon, optional clear button, focus/submit callbacks and compact `dense` styling (Find people, Clubs, Activity Hub). |
+| `SearchField` | `search_field.dart` | Filled search input with a search icon, optional clear button, and focus/submit callbacks (Find people, Clubs, Activity Hub). |
 | `FollowButton` | `follow_button.dart` | Compact Follow / Following toggle for members and clubs; the "following" label is configurable ("Unfollow" for members), and `isPending` shows a spinner and ignores taps. |
 | `OrganizationAvatar` | `organization_avatar.dart` | A club's logo, or its initials on the brand tint when it has none. |
 | `OrganizationCard` | `organization_card.dart` | One partner club in a list: `OrganizationAvatar` (logo or initials), name, sports from `ActivityType`, follower count, `SourceBadge` and an optional `FollowButton`. |

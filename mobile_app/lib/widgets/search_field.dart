@@ -13,7 +13,6 @@ class SearchField extends StatelessWidget {
     this.onSubmitted,
     this.onClear,
     this.clearButtonKey,
-    this.dense = false,
   });
 
   final TextEditingController controller;
@@ -24,17 +23,9 @@ class SearchField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final VoidCallback? onClear;
   final Key? clearButtonKey;
-  final bool dense;
 
   @override
   Widget build(BuildContext context) {
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: dense
-          ? const BorderSide(color: AppColors.divider)
-          : BorderSide.none,
-    );
-
     return TextField(
       controller: controller,
       focusNode: focusNode,
@@ -43,20 +34,9 @@ class SearchField extends StatelessWidget {
       onChanged: onChanged,
       autocorrect: false,
       textInputAction: TextInputAction.search,
-      style: dense
-          ? const TextStyle(fontSize: 14, color: AppColors.textPrimary)
-          : null,
       decoration: InputDecoration(
         hintText: hintText,
-        hintStyle: dense
-            ? const TextStyle(fontSize: 13, color: AppColors.textMuted)
-            : null,
-        prefixIcon: dense
-            ? const Icon(Icons.search, size: 18, color: AppColors.textMuted)
-            : const Icon(Icons.search),
-        prefixIconConstraints: dense
-            ? const BoxConstraints(minWidth: 40, minHeight: 48)
-            : null,
+        prefixIcon: const Icon(Icons.search),
         suffixIcon: onClear != null
             ? IconButton(
                 key: clearButtonKey,
@@ -72,21 +52,20 @@ class SearchField extends StatelessWidget {
         suffixIconConstraints: onClear != null
             ? const BoxConstraints(minWidth: 48, minHeight: 48)
             : null,
-        isDense: dense,
         filled: true,
         fillColor: AppColors.surfaceLight,
-        border: border,
-        enabledBorder: dense ? border : null,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide.none,
+        ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(
-            color: dense ? AppColors.primaryDark : AppColors.primary,
-            width: 1.5,
-          ),
+          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
         ),
-        contentPadding: dense
-            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 12)
-            : const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
       ),
     );
   }

@@ -105,7 +105,9 @@ class ActivitiesTab extends StatefulWidget {
 }
 
 class _ActivitiesTabState extends State<ActivitiesTab>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   final Set<String> _selectedActivityTypes = Set<String>.from(
     ActivityType.allKeySet,
   );
@@ -389,6 +391,7 @@ class _ActivitiesTabState extends State<ActivitiesTab>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     if (widget.isLoading) {
       return const LoadingState();
     }
@@ -459,7 +462,6 @@ class _ActivitiesTabState extends State<ActivitiesTab>
                               'activity_search_clear_button',
                             ),
                             hintText: 'Search activities by title',
-                            dense: true,
                           ),
                           Align(
                             alignment: Alignment.centerRight,
