@@ -11,6 +11,7 @@ import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
 import 'package:mobile_app/widgets/loading_state.dart';
+import 'package:mobile_app/widgets/log_activity_sheet.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/weekly_summary_card.dart';
 import 'package:mobile_app/widgets/bottom_bar.dart';
@@ -407,622 +408,178 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     }
   }
 
+  Future<ImportedFitActivity?> _importFitFileForSheet() async {
+    try {
+      final picker = widget.pickFitFile ?? _activityService.pickFitFile;
+      final file = await picker();
+      if (file == null) return null;
+
+      final bytes = await file.readAsBytes();
+      final localMeta = FitDecoder.parseMetadata(bytes);
+      final activity = await _activityService.importFitFile(file);
+
+      final activityType = ActivityType.fromKey(activity.type);
+      final resolvedType = activityType != ActivityType.other
+          ? activityType
+          : ActivityType.fromKey(localMeta.sport);
+      final dur = (activity.duration != null && activity.duration! > 0)
+          ? activity.duration
+          : localMeta.durationMinutes;
+      final dist = (activity.distanceKm != null && activity.distanceKm! > 0)
+          ? activity.distanceKm
+          : localMeta.distanceKm;
+
+      return ImportedFitActivity(
+        activityId: activity.id,
+        type: resolvedType.key,
+        title: activity.title,
+        durationMinutes: dur,
+        distanceKm: dist,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, action: 'Could not import the FIT file'),
+            ),
+          ),
+        );
+      }
+      return null;
+    }
+  }
+
+  Future<bool> _importFitFolderForSheet(
+    String fallbackType,
+    bool isPublic,
+  ) async {
+    try {
+      final folderPicker =
+          widget.pickFitFolder ?? _activityService.pickFitFolder;
+      final files = await folderPicker();
+      if (files == null) return false;
+
+      final hasAnyFit = files.any(
+        (f) =>
+            ActivityService.isFitFilename(f.name.isNotEmpty ? f.name : f.path),
+      );
+      if (!hasAnyFit) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('No .FIT files found in the selected folder.'),
+            ),
+          );
+        }
+        return false;
+      }
+
+      final result = await _activityService.importFitFolder(
+        files,
+        fallbackType: fallbackType,
+        isPublic: isPublic,
+      );
+
+      if (!mounted) return false;
+
+      if (result.importedCount == 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Could not import any valid .FIT activity from the selected folder.',
+            ),
+          ),
+        );
+        return false;
+      }
+
+      final count = result.importedCount;
+      final actLabel = count == 1 ? 'activity' : 'activities';
+      final skipped = result.skippedNonFitCount;
+      final message = skipped > 0
+          ? 'Imported $count .FIT $actLabel ($skipped non-.FIT ${skipped == 1 ? 'file' : 'files'} ignored).'
+          : 'Imported $count .FIT $actLabel successfully!';
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+      _loadActivities();
+      return true;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(
+                e,
+                action: 'Could not import the FIT folder',
+              ),
+            ),
+          ),
+        );
+      }
+      return false;
+    }
+  }
+
+  Future<bool> _submitLoggedActivity(LogActivitySubmission submission) async {
+    try {
+      if (submission.importedActivityId != null) {
+        await _activityService
+            .updateActivity(submission.importedActivityId!, <String, dynamic>{
+              'title': submission.title,
+              'type': submission.type,
+              'is_public': submission.isPublic,
+              'duration': submission.durationMinutes,
+              'distance_km': ?submission.distanceKm,
+            });
+      } else {
+        final activity = Activity(
+          id: 0,
+          title: submission.title,
+          type: submission.type,
+          userId: _authService.currentUser?.id ?? 0,
+          isPublic: submission.isPublic,
+          createdAt: DateTime.now(),
+          duration: submission.durationMinutes,
+          distanceKm: submission.distanceKm,
+        );
+        await _activityService.createActivity(activity);
+      }
+
+      if (!mounted) return false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Activity logged successfully!')),
+      );
+      _loadActivities();
+      return true;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, action: 'Could not log the activity'),
+            ),
+          ),
+        );
+      }
+      return false;
+    }
+  }
+
   void _showLogActivityDialog() {
-    final formKey = GlobalKey<FormState>();
-    final titleController = TextEditingController();
-
-    String selectedType = ActivityType.run.key;
-    titleController.text = ActivityCard.getDefaultActivityTitle(selectedType);
-
-    final durationController = TextEditingController();
-    final distanceController = TextEditingController();
-    bool isPublic = false;
-    int? importedActivityId;
-    double? importedExactDuration;
-    double? importedExactDistanceKm;
-    String? importedDurationText;
-    String? importedDistanceText;
-    bool showSportWarning = false;
-    bool isImportingFit = false;
-    bool isImportingFitFolder = false;
-
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
       ),
-      builder: (modalContext) {
-        return StatefulBuilder(
-          builder: (modalContext, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 24,
-                right: 24,
-                top: 24,
-                bottom: MediaQuery.of(modalContext).viewInsets.bottom + 24,
-              ),
-              child: Form(
-                key: formKey,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Log Activity',
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // FIT File & FIT Folder Import Buttons
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              icon: isImportingFit
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: AppColors.primary,
-                                      ),
-                                    )
-                                  : const Icon(
-                                      Icons.file_upload_outlined,
-                                      color: AppColors.primary,
-                                      size: 18,
-                                    ),
-                              label: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  importedActivityId != null
-                                      ? 'FIT file imported'
-                                      : 'Import a .FIT file',
-                                  style: const TextStyle(
-                                    color: AppColors.primary,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                side: const BorderSide(
-                                  color: AppColors.primary,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                  horizontal: 8,
-                                ),
-                              ),
-                              onPressed:
-                                  (isImportingFit || isImportingFitFolder)
-                                  ? null
-                                  : () async {
-                                      try {
-                                        final picker =
-                                            widget.pickFitFile ??
-                                            _activityService.pickFitFile;
-                                        final file = await picker();
-                                        if (file == null) {
-                                          return;
-                                        }
-                                        if (!modalContext.mounted) return;
-
-                                        setModalState(() {
-                                          isImportingFit = true;
-                                        });
-
-                                        final bytes = await file.readAsBytes();
-                                        final localMeta =
-                                            FitDecoder.parseMetadata(bytes);
-
-                                        final activity = await _activityService
-                                            .importFitFile(file);
-
-                                        if (!modalContext.mounted) return;
-
-                                        setModalState(() {
-                                          isImportingFit = false;
-                                          importedActivityId = activity.id;
-
-                                          final activityType =
-                                              ActivityType.fromKey(
-                                                activity.type,
-                                              );
-                                          final resolvedActivityType =
-                                              activityType != ActivityType.other
-                                              ? activityType
-                                              : ActivityType.fromKey(
-                                                  localMeta.sport,
-                                                );
-
-                                          selectedType =
-                                              resolvedActivityType.key;
-
-                                          if (activity.title.isNotEmpty &&
-                                              activity.title !=
-                                                  'Imported FIT activity') {
-                                            titleController.text =
-                                                activity.title;
-                                          } else {
-                                            titleController.text =
-                                                resolvedActivityType
-                                                    .defaultTitle();
-                                          }
-
-                                          final dur =
-                                              (activity.duration != null &&
-                                                  activity.duration! > 0)
-                                              ? activity.duration
-                                              : localMeta.durationMinutes;
-                                          if (dur != null && dur > 0) {
-                                            importedExactDuration = dur;
-                                            importedDurationText = dur
-                                                .round()
-                                                .toString();
-                                            durationController.text =
-                                                importedDurationText!;
-                                          }
-
-                                          final dist =
-                                              (activity.distanceKm != null &&
-                                                  activity.distanceKm! > 0)
-                                              ? activity.distanceKm
-                                              : localMeta.distanceKm;
-                                          if (dist != null && dist > 0) {
-                                            importedExactDistanceKm = dist;
-                                            importedDistanceText = dist % 1 == 0
-                                                ? dist.toInt().toString()
-                                                : dist.toStringAsFixed(1);
-                                            distanceController.text =
-                                                importedDistanceText!;
-                                          }
-
-                                          showSportWarning =
-                                              resolvedActivityType ==
-                                              ActivityType.other;
-                                        });
-                                      } catch (e) {
-                                        if (modalContext.mounted) {
-                                          setModalState(() {
-                                            isImportingFit = false;
-                                          });
-                                          ScaffoldMessenger.of(
-                                            modalContext,
-                                          ).showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                friendlyErrorMessage(
-                                                  e,
-                                                  action:
-                                                      'Could not import the FIT file',
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        }
-                                      }
-                                    },
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              icon: isImportingFitFolder
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: AppColors.primary,
-                                      ),
-                                    )
-                                  : const Icon(
-                                      Icons.folder_open_outlined,
-                                      color: AppColors.primary,
-                                      size: 18,
-                                    ),
-                              label: const FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'Import a .FIT folder',
-                                  style: TextStyle(
-                                    color: AppColors.primary,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                side: const BorderSide(
-                                  color: AppColors.primary,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                  horizontal: 8,
-                                ),
-                              ),
-                              onPressed:
-                                  (isImportingFit || isImportingFitFolder)
-                                  ? null
-                                  : () async {
-                                      try {
-                                        final folderPicker =
-                                            widget.pickFitFolder ??
-                                            _activityService.pickFitFolder;
-                                        final files = await folderPicker();
-                                        if (files == null) {
-                                          return;
-                                        }
-                                        if (!modalContext.mounted) return;
-
-                                        final hasAnyFit = files.any(
-                                          (f) => ActivityService.isFitFilename(
-                                            f.name.isNotEmpty ? f.name : f.path,
-                                          ),
-                                        );
-                                        if (!hasAnyFit) {
-                                          ScaffoldMessenger.of(
-                                            modalContext,
-                                          ).showSnackBar(
-                                            const SnackBar(
-                                              content: Text(
-                                                'No .FIT files found in the selected folder.',
-                                              ),
-                                            ),
-                                          );
-                                          return;
-                                        }
-
-                                        setModalState(() {
-                                          isImportingFitFolder = true;
-                                        });
-
-                                        final result = await _activityService
-                                            .importFitFolder(
-                                              files,
-                                              fallbackType: selectedType,
-                                              isPublic: isPublic,
-                                            );
-
-                                        if (!modalContext.mounted) return;
-
-                                        if (result.importedCount == 0) {
-                                          setModalState(() {
-                                            isImportingFitFolder = false;
-                                          });
-                                          ScaffoldMessenger.of(
-                                            modalContext,
-                                          ).showSnackBar(
-                                            const SnackBar(
-                                              content: Text(
-                                                'Could not import any valid .FIT activity from the selected folder.',
-                                              ),
-                                            ),
-                                          );
-                                          return;
-                                        }
-
-                                        Navigator.pop(modalContext);
-                                        if (!mounted) return;
-
-                                        final count = result.importedCount;
-                                        final actLabel = count == 1
-                                            ? 'activity'
-                                            : 'activities';
-                                        final skipped =
-                                            result.skippedNonFitCount;
-                                        final message = skipped > 0
-                                            ? 'Imported $count .FIT $actLabel ($skipped non-.FIT ${skipped == 1 ? 'file' : 'files'} ignored).'
-                                            : 'Imported $count .FIT $actLabel successfully!';
-
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          SnackBar(content: Text(message)),
-                                        );
-                                        _loadActivities();
-                                      } catch (e) {
-                                        if (modalContext.mounted) {
-                                          setModalState(() {
-                                            isImportingFitFolder = false;
-                                          });
-                                          ScaffoldMessenger.of(
-                                            modalContext,
-                                          ).showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                friendlyErrorMessage(
-                                                  e,
-                                                  action:
-                                                      'Could not import the FIT folder',
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        }
-                                      }
-                                    },
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Sport clarification warning if imported without clear sport
-                      if (showSportWarning)
-                        Container(
-                          margin: const EdgeInsets.only(bottom: 16),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppColors.warning.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.warning),
-                          ),
-                          child: const Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.warning_amber_rounded,
-                                color: AppColors.warning,
-                                size: 20,
-                              ),
-                              SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  'Warning: please specify your sport below. Without a specific discipline, the activity will remain classified as "Other" and will be excluded from all heatmaps.',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: AppColors.textPrimary,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // Title Field
-                      TextFormField(
-                        controller: titleController,
-                        decoration: InputDecoration(
-                          labelText: 'Activity Name',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Please enter a name';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Type Dropdown (canonical ActivityType order)
-                      DropdownButtonFormField<String>(
-                        initialValue: selectedType,
-                        decoration: InputDecoration(
-                          labelText: 'Activity Type',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        items: buildActivityTypeDropdownItems(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setModalState(() {
-                              selectedType = val;
-                              if (ActivityType.fromKey(val) !=
-                                  ActivityType.other) {
-                                showSportWarning = false;
-                              }
-                              if (importedActivityId == null) {
-                                titleController.text =
-                                    ActivityCard.getDefaultActivityTitle(val);
-                              }
-                            });
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Duration Input
-                      TextFormField(
-                        controller: durationController,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          labelText: 'Duration (minutes)',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Please enter duration';
-                          }
-                          if (int.tryParse(value) == null) {
-                            return 'Please enter a valid number';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Distance Input
-                      TextFormField(
-                        controller: distanceController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: 'Distance (km)',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        validator: (value) {
-                          if (value != null && value.trim().isNotEmpty) {
-                            final parsed = double.tryParse(
-                              value.trim().replaceAll(',', '.'),
-                            );
-                            if (parsed == null || parsed < 0) {
-                              return 'Please enter a valid distance';
-                            }
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Public Toggle
-                      SwitchListTile(
-                        title: const Text('Make Activity Public'),
-                        subtitle: const Text(
-                          'Visible to other campus users in their social feeds',
-                        ),
-                        value: isPublic,
-                        activeThumbColor: AppColors.primary,
-                        onChanged: (val) {
-                          setModalState(() {
-                            isPublic = val;
-                          });
-                        },
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Submit Button
-                      SizedBox(
-                        width: double.infinity,
-                        height: 54,
-                        child: ElevatedButton(
-                          onPressed: () async {
-                            if (formKey.currentState!.validate()) {
-                              Navigator.pop(modalContext); // Close bottom sheet
-
-                              showDialog(
-                                context: context,
-                                barrierDismissible: false,
-                                builder: (context) => const Center(
-                                  child: CircularProgressIndicator(
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              );
-
-                              try {
-                                final durText = durationController.text.trim();
-                                final parsedDur = double.parse(
-                                  durText.replaceAll(',', '.'),
-                                );
-                                final distText = distanceController.text.trim();
-                                final distKm = distText.isNotEmpty
-                                    ? double.tryParse(
-                                        distText.replaceAll(',', '.'),
-                                      )
-                                    : null;
-
-                                if (importedActivityId != null) {
-                                  final effectiveDuration =
-                                      (importedExactDuration != null &&
-                                          durText == importedDurationText)
-                                      ? importedExactDuration!
-                                      : parsedDur;
-                                  final effectiveDistanceKm =
-                                      (importedExactDistanceKm != null &&
-                                          distText == importedDistanceText)
-                                      ? importedExactDistanceKm
-                                      : distKm;
-                                  await _activityService.updateActivity(
-                                    importedActivityId!,
-                                    <String, dynamic>{
-                                      'title': titleController.text,
-                                      'type': selectedType,
-                                      'is_public': isPublic,
-                                      'duration': effectiveDuration,
-                                      'distance_km': ?effectiveDistanceKm,
-                                    },
-                                  );
-                                } else {
-                                  final activity = Activity(
-                                    id: 0,
-                                    title: titleController.text,
-                                    type: selectedType,
-                                    userId: _authService.currentUser?.id ?? 0,
-                                    isPublic: isPublic,
-                                    createdAt: DateTime.now(),
-                                    duration: parsedDur,
-                                    distanceKm: distKm,
-                                  );
-                                  await _activityService.createActivity(
-                                    activity,
-                                  );
-                                }
-
-                                if (!mounted) return;
-                                Navigator.pop(
-                                  context,
-                                ); // Dismiss loading spinner
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Activity logged successfully!',
-                                    ),
-                                  ),
-                                );
-                                _loadActivities();
-                              } catch (e) {
-                                if (!mounted) return;
-                                Navigator.pop(
-                                  context,
-                                ); // Dismiss loading spinner
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      friendlyErrorMessage(
-                                        e,
-                                        action: 'Could not log the activity',
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              }
-                            }
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primaryDark,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text(
-                            'Save Activity',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+      builder: (_) => LogActivitySheet(
+        onImportFitFile: _importFitFileForSheet,
+        onImportFitFolder: _importFitFolderForSheet,
+        onSubmit: _submitLoggedActivity,
+      ),
     );
   }
 
