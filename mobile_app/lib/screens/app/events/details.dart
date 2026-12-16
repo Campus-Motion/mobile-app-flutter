@@ -5,6 +5,7 @@ import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/user.dart';
 import 'package:mobile_app/models/waypoint.dart';
+import 'package:mobile_app/screens/app/organizations/strava_link.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/event_service.dart';
@@ -482,6 +483,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         ? '+${elevation.$1} / -${elevation.$2}'
         : '--';
     final isPastEvent = DateTime.now().isAfter(event.endTime);
+    // Relayed events are joined on Strava, which also manages participants.
+    final isRelayed = event.source == EventSource.strava;
     final isOrganizer =
         _currentUser != null &&
         (event.userId == null ||
@@ -695,10 +698,11 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    StatItem(
-                      label: 'Participants',
-                      value: '$_participantCount',
-                    ),
+                    if (!isRelayed)
+                      StatItem(
+                        label: 'Participants',
+                        value: '$_participantCount',
+                      ),
                     if (event.distanceM != null)
                       StatItem(
                         label: 'Distance',
@@ -717,9 +721,19 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
           ),
         ),
 
-        // Action Buttons: If past event and organizer without track, allow importing track.
-        // Otherwise, if upcoming, allow joining/leaving.
-        if (isPastEvent) ...[
+        // Action Buttons: relayed events always link to Strava, past or not.
+        // A past event lets its organizer import a track when it has none;
+        // an upcoming one can be joined or left.
+        if (isRelayed) ...[
+          if (isStravaEventUrl(event.externalUrl)) ...[
+            AppButton(
+              text: 'View on Strava',
+              icon: Icons.open_in_new,
+              onPressed: () => openStravaLink(context, event.externalUrl!),
+            ),
+            const SizedBox(height: 28),
+          ],
+        ] else if (isPastEvent) ...[
           if (isOrganizer && _eventWaypoints.isEmpty) ...[
             AppButton(
               text: 'Add GPS route (.fit)',
@@ -771,9 +785,21 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
         ),
 
         // Participants Section
-        SectionHeader(title: 'Participants ($_participantCount)'),
+        SectionHeader(
+          title: isRelayed
+              ? 'Participants'
+              : 'Participants ($_participantCount)',
+        ),
         const SizedBox(height: 12),
-        if (_participants.isEmpty)
+        if (isRelayed)
+          const AppCard(
+            margin: EdgeInsets.only(bottom: 24.0),
+            child: Text(
+              'Participants are managed on Strava.',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+            ),
+          )
+        else if (_participants.isEmpty)
           const AppCard(
             margin: EdgeInsets.only(bottom: 24.0),
             child: Center(

@@ -31,8 +31,8 @@ After sign-in, the bottom bar gives access to four tabs. Each tab is one top-lev
 | Tab | What it shows |
 |---|---|
 | **Home** | Upcoming events (horizontal carousel) and the latest campus sport news. |
-| **Sport** | Three sub-tabs: **Activities** (your logged activities, with a button to log a new one), **Events** (events you joined and events to discover, with join and leave), and **Connected Trail** (coming soon). |
-| **Social** | Four sub-tabs: **Feed** (upcoming events from Campus Motion and partner clubs), **Following**, **Followers** and **Find people** (search by username), to follow or unfollow other members. |
+| **Sport** | Three sub-tabs: **Activities** (your logged activities, with a button to log a new one), **Events** (upcoming and past events you joined, with a **Find events** button that opens the feed; you join or leave an event from its details screen), and **Connected Trail** (coming soon). |
+| **Social** | Five sub-tabs: **Feed** (upcoming events from Campus Motion and partner clubs, with events from the clubs you follow first and a **Following only** filter), **Following**, **Followers** and **Find people** (search by username), to follow or unfollow other members, and **Clubs** (partner clubs to follow or propose). |
 | **Profile** | Your profile, access to **My Heatmaps & Statistics** (per-discipline statistics and GPS route heatmaps), recent activities, profile editing and settings. |
 
 Before sign-in, a welcome screen offers sign-in and sign-up. Developer and offline-demo builds also offer a demo mode; release builds do not.
@@ -59,13 +59,13 @@ Any feature that touches health data, location, or what other users can see must
 | Sport: activities (record live, log, list, search, sort, delete) | Working |
 | Profile: My heatmaps & statistics | Per-discipline activity count, total distance, total time, total elevation (except swimming) and GPS route density heatmap. |
 | Sport: FIT import | Choose a FIT file from My heatmap, confirm, and save it as a private GPS activity. Requires the import-enabled backend; disabled in demo mode. |
-| Sport: events (discover, join, leave) | Working |
+| Sport: my events (joined, past) and event details (join, leave) | Working |
 | Sport: connected trail | Placeholder ("coming soon") |
 | Social: follow, unfollow, search, member profiles | Working |
 | Profile, edit profile, settings, change password, data export, deletion | Working |
 | Event details screen | In progress |
-| Events feed from partner clubs (Strava) | Working (day-grouped feed in Home and Social; followed-first ordering and live Strava relay in progress) |
-| Club directory and following clubs | Planned (epic) |
+| Events feed from partner clubs (Strava) | Working (day-grouped feed in Social > Feed and the full feed opened from Home and Sport, followed clubs first; relayed events link to Strava with "View on Strava"; live Strava relay in progress) |
+| Club directory and following clubs | Working |
 | In-app admin portal | Planned (epic) |
 
 The GitHub issues and epics are the source of truth for planned work: <https://github.com/Campus-Motion/mobile-app-v2/issues>.

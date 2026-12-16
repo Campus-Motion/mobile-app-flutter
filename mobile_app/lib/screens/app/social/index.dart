@@ -280,7 +280,13 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
           Expanded(
             child: TabBarView(
               children: [
-                const EventsFeedView(),
+                Builder(
+                  builder: (tabContext) => EventsFeedView(
+                    // Opens the Clubs tab, the last of the five.
+                    onBrowseClubs: () =>
+                        DefaultTabController.of(tabContext).animateTo(4),
+                  ),
+                ),
                 _buildUserList(_following, isFollowingTab: true),
                 _buildUserList(_followers, isFollowingTab: false),
                 _buildSearchTab(),

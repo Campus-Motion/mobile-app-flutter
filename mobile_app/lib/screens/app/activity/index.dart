@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:file_selector/file_selector.dart';
-import 'package:intl/intl.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/activity_types.dart';
 import 'package:mobile_app/widgets/activity_card.dart';
@@ -10,7 +9,6 @@ import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
-import 'package:mobile_app/widgets/event_countdown_badge.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
 import 'package:mobile_app/widgets/loading_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
@@ -27,7 +25,6 @@ import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
 import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/activity.dart';
-import 'package:mobile_app/models/user.dart';
 
 export 'package:mobile_app/widgets/activity_sort_dropdown.dart'
     show ActivitySortOption;
@@ -132,14 +129,12 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
   double _previousViewInsetBottom = 0;
   String _searchQuery = '';
   ActivitySortOption _sortOption = ActivitySortOption.newest;
-  List<Event> _enrolledEvents = [];
-  List<Event> _discoverEvents = [];
-  List<Event> _pastEvents = [];
-  Set<int> _participatedPastEventIds = {};
-  bool _onlyParticipatedPastEvents = false;
+  List<Event> _upcomingJoinedEvents = [];
+  List<Event> _pastJoinedEvents = [];
 
   bool _isLoadingActivities = true;
   bool _isLoadingEvents = true;
+  String? _eventsError;
 
   @override
   void initState() {
@@ -343,77 +338,33 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     });
 
     try {
-      if (_authService.currentUser == null) {
-        await _authService.getProfile();
-      }
-      final currentUserId = _authService.currentUser?.id;
-      final currentUsername = _authService.currentUser?.username;
       final now = DateTime.now();
-      final events = await _eventService.getEvents(limit: 30);
-
-      final isEnrolledFlags = await Future.wait(
-        events.map((event) async {
-          try {
-            final List<User> participants = await _eventService.getParticipants(
-              event.id,
-            );
-            return participants.any((p) {
-              if (p.id != 0 && currentUserId != null && p.id == currentUserId) {
-                return true;
-              }
-              if (currentUsername != null && p.username.isNotEmpty) {
-                return p.username.toLowerCase() ==
-                    currentUsername.toLowerCase();
-              }
-              return false;
-            });
-          } catch (e) {
-            debugPrint('Failed to load participants for event ${event.id}: $e');
-            return false;
-          }
-        }),
-      );
-
-      final List<Event> enrolled = [];
-      final List<Event> discover = [];
-      final List<Event> past = [];
-      final Set<int> participatedPastIds = {};
-
-      for (int i = 0; i < events.length; i++) {
-        final event = events[i];
-        final isPast = now.isAfter(event.endTime);
-        if (isPast) {
-          past.add(event);
-          if (isEnrolledFlags[i]) {
-            participatedPastIds.add(event.id);
-          }
-        } else if (isEnrolledFlags[i]) {
-          enrolled.add(event);
-        } else {
-          discover.add(event);
-        }
-      }
+      final joined = await _eventService.getJoinedEvents();
 
       if (!mounted) return;
       setState(() {
-        _enrolledEvents = enrolled;
-        _discoverEvents = discover;
-        _pastEvents = past;
-        _participatedPastEventIds = participatedPastIds;
+        _upcomingJoinedEvents = joined
+            .where((e) => !now.isAfter(e.endTime))
+            .toList();
+        // Most recent first.
+        _pastJoinedEvents = joined
+            .where((e) => now.isAfter(e.endTime))
+            .toList()
+            .reversed
+            .toList();
         _isLoadingEvents = false;
+        _eventsError = null;
       });
     } catch (e) {
       if (!mounted) return;
+      final message = friendlyErrorMessage(e, action: 'Could not load events');
       setState(() {
         _isLoadingEvents = false;
+        _eventsError = message;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            friendlyErrorMessage(e, action: 'Could not load events'),
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -422,70 +373,6 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     if (!mounted) return;
     setState(() {});
     await _loadAllData();
-  }
-
-  Future<void> _joinEvent(int eventId) async {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      ),
-    );
-
-    try {
-      await _eventService.joinEvent(eventId);
-      if (mounted) {
-        Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Successfully joined the event!')),
-        );
-        _loadEventsData();
-      }
-    } catch (e) {
-      if (mounted) {
-        Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              friendlyErrorMessage(e, action: 'Could not join the event'),
-            ),
-          ),
-        );
-      }
-    }
-  }
-
-  Future<void> _leaveEvent(int eventId) async {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      ),
-    );
-
-    try {
-      await _eventService.leaveEvent(eventId);
-      if (mounted) {
-        Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('You have left the event.')),
-        );
-        _loadEventsData();
-      }
-    } catch (e) {
-      if (mounted) {
-        Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              friendlyErrorMessage(e, action: 'Could not leave the event'),
-            ),
-          ),
-        );
-      }
-    }
   }
 
   Future<void> _deleteActivity(int activityId) async {
@@ -1686,321 +1573,76 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
   // TAB 2: EVENTS (GROUP ACTIVITIES)
   // ==========================================
   Widget _buildEventsTab() {
+    // A failed load keeps its error and a retry, not an empty list.
+    if (_eventsError != null) {
+      return ErrorState(message: _eventsError!, onRetry: _loadEventsData);
+    }
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 20),
       children: [
-        // My Enrolled Activities Section
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24.0),
-          child: Text(
-            'My Enrolled Group Events',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-        ),
+        _buildEventsSectionTitle('My upcoming events'),
         const SizedBox(height: 15),
-
-        if (_enrolledEvents.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24.0, vertical: 10.0),
-            child: Text(
-              'You haven\'t joined any group events yet. Join some below!',
-              style: TextStyle(color: Colors.grey, fontSize: 14),
-            ),
+        if (_upcomingJoinedEvents.isEmpty)
+          const EmptyState(
+            icon: Icons.event_available_outlined,
+            title: 'No upcoming events',
+            subtitle: 'Events you join show up here.',
           )
         else
           SizedBox(
-            height: 140, // Height for the horizontal scroller
+            height: EventPreviewCard.size,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: _enrolledEvents.length,
+              clipBehavior: Clip.none,
+              padding: const EdgeInsets.symmetric(horizontal: 24.0),
+              itemCount: _upcomingJoinedEvents.length,
               itemBuilder: (context, index) {
-                final event = _enrolledEvents[index];
-                final formattedTime = DateFormat(
-                  'MMM d, HH:mm',
-                ).format(event.startTime);
-                final countdownLabel = EventPreviewCard.formatRelativeCountdown(
-                  event.startTime,
-                );
-                return _buildEnrolledCard(
-                  event.id,
-                  event.title,
-                  formattedTime,
-                  _getEventIcon(event.title),
-                  _getEventColor(event.title),
-                  countdownLabel: countdownLabel,
+                final event = _upcomingJoinedEvents[index];
+                return EventPreviewCard(
+                  event: event,
+                  onTap: () => _openEventDetails(event.id),
                 );
               },
             ),
           ),
-
-        const SizedBox(height: 35),
-
-        // Upcoming Events Section
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24.0),
-          child: Text(
-            'Discover Upcoming Group Events',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        const SizedBox(height: 20),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24.0),
+          child: AppButton(
+            text: 'Find events',
+            icon: Icons.search,
+            variant: AppButtonVariant.outline,
+            onPressed: _openEventsFeed,
           ),
         ),
-        const SizedBox(height: 15),
-
-        if (_discoverEvents.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
-            child: Center(
-              child: Text(
-                'No new upcoming events available.',
-                style: TextStyle(color: Colors.grey, fontSize: 16),
-              ),
-            ),
-          )
-        else
+        if (_pastJoinedEvents.isNotEmpty) ...[
+          const SizedBox(height: 35),
+          _buildEventsSectionTitle('Past events'),
+          const SizedBox(height: 15),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24.0),
             child: Column(
-              children: _discoverEvents.map((event) {
-                final formattedDate = DateFormat(
-                  'EEEE, MMM d, yyyy',
-                ).format(event.startTime);
-                final location = event.distanceM != null
-                    ? 'Distance: ${(event.distanceM! / 1000).toStringAsFixed(1)} km'
-                    : 'Campus Trail';
-                return _buildUpcomingEventCard(
-                  id: event.id,
-                  title: event.title,
-                  date: formattedDate,
-                  location: location,
-                  spotsLeft: event.participantCount,
-                  countdownLabel: EventPreviewCard.formatRelativeCountdown(
-                    event.startTime,
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-
-        if (_pastEvents.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
-                  child: Text(
-                    'Past Group Events',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                for (final event in _pastJoinedEvents)
+                  EventPreviewCard(
+                    event: event,
+                    fullWidth: true,
+                    onTap: () => _openEventDetails(event.id),
                   ),
-                ),
-                InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () {
-                    setState(() {
-                      _onlyParticipatedPastEvents =
-                          !_onlyParticipatedPastEvents;
-                    });
-                  },
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: Checkbox(
-                          value: _onlyParticipatedPastEvents,
-                          activeColor: AppColors.primary,
-                          materialTapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
-                          onChanged: (val) {
-                            setState(() {
-                              _onlyParticipatedPastEvents = val ?? false;
-                            });
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      const Text(
-                        'Participated only',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ],
             ),
-          ),
-          const SizedBox(height: 15),
-          Builder(
-            builder: (context) {
-              final displayedPastEvents = _onlyParticipatedPastEvents
-                  ? _pastEvents
-                        .where((e) => _participatedPastEventIds.contains(e.id))
-                        .toList()
-                  : _pastEvents;
-              if (displayedPastEvents.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 24.0,
-                    vertical: 12.0,
-                  ),
-                  child: Text(
-                    'No participated past events found.',
-                    style: TextStyle(color: Colors.grey, fontSize: 14),
-                  ),
-                );
-              }
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                child: Column(
-                  children: displayedPastEvents.map((event) {
-                    final formattedDate = DateFormat(
-                      'EEEE, MMM d, yyyy',
-                    ).format(event.startTime);
-                    final location = event.distanceM != null
-                        ? 'Distance: ${(event.distanceM! / 1000).toStringAsFixed(1)} km'
-                        : 'Campus Trail';
-                    return _buildUpcomingEventCard(
-                      id: event.id,
-                      title: event.title,
-                      date: formattedDate,
-                      location: location,
-                      spotsLeft: event.participantCount,
-                      isPast: true,
-                    );
-                  }).toList(),
-                ),
-              );
-            },
           ),
         ],
       ],
     );
   }
 
-  Widget _buildEnrolledCard(
-    int id,
-    String title,
-    String time,
-    IconData icon,
-    Color color, {
-    String? countdownLabel,
-  }) {
-    return GestureDetector(
-      onTap: () async {
-        await Navigator.pushNamed(
-          context,
-          AppRoutes.eventDetails,
-          arguments: id,
-        );
-        if (!mounted) return;
-        _loadAllData();
-      },
-      onLongPress: () {
-        showDialog(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Leave Event'),
-            content: Text('Are you sure you want to leave "$title"?'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  _leaveEvent(id);
-                },
-                child: const Text('Leave', style: TextStyle(color: Colors.red)),
-              ),
-            ],
-          ),
-        );
-      },
-      child: Container(
-        width: 160,
-        margin: const EdgeInsets.symmetric(horizontal: 8),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: color.withValues(alpha: 0.3), width: 1),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: countdownLabel != null
-                        ? EventCountdownBadge(label: countdownLabel)
-                        : Icon(icon, color: color, size: 24),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  style: IconButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  icon: const Icon(
-                    Icons.cancel,
-                    color: AppColors.textSecondary,
-                    size: 18,
-                  ),
-                  onPressed: () => _leaveEvent(id),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final lineHeight =
-                      MediaQuery.textScalerOf(context).scale(14) * 1.2;
-                  final maxLines = constraints.maxHeight.isFinite
-                      ? (constraints.maxHeight / lineHeight).floor().clamp(1, 2)
-                      : 2;
-                  return Align(
-                    alignment: Alignment.bottomLeft,
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        height: 1.2,
-                        color: AppColors.textPrimary,
-                      ),
-                      maxLines: maxLines,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              time,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12,
-                height: 1.2,
-              ),
-            ),
-          ],
-        ),
+  Widget _buildEventsSectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24.0),
+      child: Text(
+        title,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
       ),
     );
   }
@@ -2011,184 +1653,10 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
     _loadAllData();
   }
 
-  Widget _buildUpcomingEventCard({
-    required int id,
-    required String title,
-    required String date,
-    required String location,
-    required int spotsLeft,
-    bool isPast = false,
-    String? countdownLabel,
-  }) {
-    return GestureDetector(
-      onTap: () => _openEventDetails(id),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 20),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 15,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              height: 120,
-              decoration: const BoxDecoration(
-                color: Colors.blueGrey,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-              child: Stack(
-                children: [
-                  const Center(
-                    child: Icon(Icons.event, color: Colors.white54, size: 40),
-                  ),
-                  if (countdownLabel != null)
-                    Positioned(
-                      top: 12,
-                      left: 12,
-                      right: 12,
-                      child: Align(
-                        alignment: Alignment.topRight,
-                        child: EventCountdownBadge(label: countdownLabel),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          date,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '$spotsLeft joined',
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.location_on,
-                        size: 16,
-                        color: Colors.grey,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        location,
-                        style: const TextStyle(
-                          color: Colors.grey,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 45,
-                    child: ElevatedButton(
-                      onPressed: () =>
-                          isPast ? _openEventDetails(id) : _joinEvent(id),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryDark,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: Text(
-                        isPast ? 'View Details' : 'Join Event',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  IconData _getEventIcon(String title) {
-    final t = title.toLowerCase();
-    if (t.contains('basketball')) {
-      return Icons.sports_basketball;
-    }
-    if (t.contains('yoga') || t.contains('meditation')) {
-      return Icons.self_improvement;
-    }
-    if (t.contains('tennis')) {
-      return Icons.sports_tennis;
-    }
-    if (t.contains('run') || t.contains('marathon') || t.contains('jog')) {
-      return Icons.directions_run;
-    }
-    if (t.contains('cycle') || t.contains('bike') || t.contains('cycling')) {
-      return Icons.pedal_bike;
-    }
-    if (t.contains('walk')) {
-      return Icons.directions_walk;
-    }
-    if (t.contains('volleyball')) {
-      return Icons.sports_volleyball;
-    }
-    if (t.contains('soccer') || t.contains('football')) {
-      return Icons.sports_soccer;
-    }
-    return Icons.sports_score;
-  }
-
-  Color _getEventColor(String title) {
-    final t = title.toLowerCase();
-    if (t.contains('basketball')) return Colors.orange;
-    if (t.contains('yoga')) return Colors.teal;
-    if (t.contains('tennis')) return Colors.green;
-    if (t.contains('run')) return AppColors.activityRun;
-    if (t.contains('cycle')) return AppColors.activityCycle;
-    if (t.contains('walk')) return AppColors.activityWalk;
-    if (t.contains('volleyball')) return Colors.purple;
-    return AppColors.primary;
+  Future<void> _openEventsFeed() async {
+    await Navigator.pushNamed(context, AppRoutes.feed);
+    if (!mounted) return;
+    _loadEventsData();
   }
 
   // ==========================================
