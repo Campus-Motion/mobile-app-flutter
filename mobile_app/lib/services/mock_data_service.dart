@@ -31,6 +31,10 @@ class MockDataService {
   /// Return `null` to fall through to the default mock handler.
   http.Response? Function(String method, String path)? requestOverride;
 
+  /// Answers `400` to `GET /events` with a `followed_only` query, as the live
+  /// backend does until it supports that filter. For tests.
+  bool rejectFollowedOnly = false;
+
   static const String _defaultMockRole = String.fromEnvironment(
     'MOCK_ROLE',
     defaultValue: 'student',
@@ -147,6 +151,24 @@ class MockDataService {
 
   // Mock Campus Events
   final List<Map<String, dynamic>> _mockEvents = [
+    {
+      // Started but not ended: listed under "Happening now" in the feed.
+      'id': 106,
+      'title': 'Lunchtime Campus Loop',
+      'body':
+          'An easy 4km loop around the EPFL campus. Join on the way at the Esplanade.',
+      'start_time': DateTime.now()
+          .subtract(const Duration(minutes: 30))
+          .toIso8601String(),
+      'end_time': DateTime.now()
+          .add(const Duration(hours: 1))
+          .toIso8601String(),
+      'distance_m': 4000.0,
+      'participant_count': 0,
+      'created_at': DateTime.now()
+          .subtract(const Duration(days: 1))
+          .toIso8601String(),
+    },
     {
       'id': 101,
       'title': 'Sunset Lake Trail Run',
@@ -899,6 +921,14 @@ class MockDataService {
     final cleanPath = uri.path;
     final override = requestOverride?.call('GET', cleanPath);
     if (override != null) return override;
+    if (rejectFollowedOnly &&
+        cleanPath == '/events' &&
+        uri.queryParameters.containsKey('followed_only')) {
+      return http.Response(
+        json.encode({'message': 'property followed_only should not exist'}),
+        400,
+      );
+    }
     final organizationResponse = _organizations.handle('GET', uri, const {});
     if (organizationResponse != null) return organizationResponse;
 
@@ -1036,6 +1066,13 @@ class MockDataService {
             return start != null && start.isAfter(afterDate);
           }).toList();
         }
+      }
+      final beforeDate = DateTime.tryParse(uri.queryParameters['before'] ?? '');
+      if (beforeDate != null) {
+        events = events.where((e) {
+          final start = DateTime.tryParse(e['start_time'] as String? ?? '');
+          return start != null && start.isBefore(beforeDate);
+        }).toList();
       }
       events.sort((a, b) {
         final aPinned = a['is_pinned'] == true;

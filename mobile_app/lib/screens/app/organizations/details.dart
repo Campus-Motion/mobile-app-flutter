@@ -7,6 +7,7 @@ import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/screens/app/organizations/follow_toggle.dart';
 import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/services/organization_service.dart';
+import 'package:mobile_app/screens/app/organizations/strava_link.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
@@ -16,7 +17,6 @@ import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/organization_avatar.dart';
 import 'package:mobile_app/widgets/screen_header.dart';
 import 'package:mobile_app/widgets/source_badge.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// A partner club's page: description, sports, follow toggle, link to its
 /// Strava page and upcoming events.
@@ -81,22 +81,6 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen>
         _error = friendlyErrorMessage(e, action: 'Could not load this club');
       });
     }
-  }
-
-  Future<void> _openStrava(String url) async {
-    var opened = false;
-    try {
-      opened = await launchUrl(
-        Uri.parse(url),
-        mode: LaunchMode.externalApplication,
-      );
-    } catch (_) {
-      opened = false;
-    }
-    if (opened || !mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Could not open Strava.')));
   }
 
   @override
@@ -179,7 +163,7 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen>
               const Spacer(),
               if (isStravaClubUrl(stravaUrl))
                 TextButton.icon(
-                  onPressed: () => _openStrava(stravaUrl!),
+                  onPressed: () => openStravaLink(context, stravaUrl!),
                   icon: const Icon(Icons.open_in_new, size: 18),
                   label: const Text('View on Strava'),
                   style: TextButton.styleFrom(

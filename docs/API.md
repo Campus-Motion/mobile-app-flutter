@@ -81,7 +81,7 @@ Special-category data. See [ARCHITECTURE.md](ARCHITECTURE.md#6-privacy-architect
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/events` | List. Query: `limit`, `offset`, `after` (ISO 8601, upcoming only), `organization_ids` (comma-separated), `followed_only` (`true`). |
-| GET | `/users/me/events` | Events the signed-in user joined (includes `joined_at`, used by the Settings data export). Query: `limit` (default `20`, max `100`), `offset`, `after`, `before`. Returns `{ data, meta: { total, limit, offset, has_more } }`. |
+| GET | `/users/me/events` | Events the signed-in user joined (includes `joined_at`), ordered by start time. Used by the Sport tab's Events list and the Settings data export. Query: `limit` (default `20`, max `100`), `offset`, `after`, `before`. Returns `{ data, meta: { total, limit, offset, has_more } }`. |
 | GET | `/events/{id}` | One event. |
 | GET | `/events/{id}/participants` | Participants (list of users). |
 | POST | `/events/{id}/participants` | Join. |

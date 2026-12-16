@@ -4,6 +4,13 @@ import 'organization.dart';
 /// partner club's Strava announcement.
 enum EventSource { campusMotion, strava }
 
+/// Whether [url] is a Strava group event page
+/// (`https://www.strava.com/clubs/<id or slug>/group_events/<id>`). The app
+/// only opens such links for relayed events.
+bool isStravaEventUrl(String? url) => RegExp(
+  r'^https://(www\.)?strava\.com/clubs/[A-Za-z0-9_-]+/group_events/[0-9]+/?$',
+).hasMatch((url ?? '').trim());
+
 class Event {
   final int id;
   final String title;
