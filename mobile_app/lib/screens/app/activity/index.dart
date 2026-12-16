@@ -1,31 +1,24 @@
-import 'package:flutter/material.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
 import 'package:mobile_app/config/routes.dart';
-import 'package:mobile_app/constants/activity_types.dart';
-import 'package:mobile_app/widgets/activity_card.dart';
-import 'package:mobile_app/widgets/activity_sort_dropdown.dart';
-import 'package:mobile_app/widgets/activity_type_filter_dropdown.dart';
-import 'package:mobile_app/widgets/app_button.dart';
-import 'package:mobile_app/widgets/app_card.dart';
-import 'package:mobile_app/widgets/empty_state.dart';
-import 'package:mobile_app/widgets/error_state.dart';
-import 'package:mobile_app/widgets/event_preview_card.dart';
-import 'package:mobile_app/widgets/loading_state.dart';
-import 'package:mobile_app/widgets/log_activity_sheet.dart';
-import 'package:mobile_app/widgets/master_container.dart';
-import 'package:mobile_app/widgets/weekly_summary_card.dart';
-import 'package:mobile_app/widgets/bottom_bar.dart';
 import 'package:mobile_app/constants/colors.dart';
+import 'package:mobile_app/models/activity.dart';
+import 'package:mobile_app/models/event.dart';
+import 'package:mobile_app/screens/app/activity/activities_feed_actions.dart';
+import 'package:mobile_app/screens/app/activity/log_activity_actions.dart';
 import 'package:mobile_app/services/activity_draft_service.dart';
-import 'package:mobile_app/services/fit_decoder.dart';
-import 'package:mobile_app/services/error_messages.dart';
-import 'package:mobile_app/services/event_service.dart';
 import 'package:mobile_app/services/activity_service.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/services/error_messages.dart';
+import 'package:mobile_app/services/event_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
-import 'package:mobile_app/models/event.dart';
-import 'package:mobile_app/models/activity.dart';
+import 'package:mobile_app/widgets/activities_tab.dart';
+import 'package:mobile_app/widgets/activity_events_tab.dart';
+import 'package:mobile_app/widgets/activity_sort_dropdown.dart';
+import 'package:mobile_app/widgets/bottom_bar.dart';
+import 'package:mobile_app/widgets/connected_trail_tab.dart';
+import 'package:mobile_app/widgets/master_container.dart';
 
 export 'package:mobile_app/widgets/activity_sort_dropdown.dart'
     show ActivitySortOption;
@@ -51,303 +44,76 @@ class ActivityIndexScreen extends StatefulWidget {
     required Set<String> selectedTypes,
     required String searchQuery,
     required ActivitySortOption sortOption,
-  }) {
-    final normalizedQuery = searchQuery.trim().toLowerCase();
-    final result = activities.where((activity) {
-      if (!selectedTypes.contains(ActivityType.normalizeKey(activity.type))) {
-        return false;
-      }
-      if (normalizedQuery.isNotEmpty &&
-          !activity.title.toLowerCase().contains(normalizedQuery)) {
-        return false;
-      }
-      return true;
-    }).toList();
-
-    int compareNewest(Activity a, Activity b) {
-      final dateCompare = b.effectiveDate.compareTo(a.effectiveDate);
-      if (dateCompare != 0) return dateCompare;
-      return b.id.compareTo(a.id);
-    }
-
-    int compareNullableDesc(double? a, double? b) {
-      final aVal = (a != null && a.isFinite) ? a : null;
-      final bVal = (b != null && b.isFinite) ? b : null;
-      if (aVal == null && bVal == null) return 0;
-      if (aVal == null) return 1;
-      if (bVal == null) return -1;
-      return bVal.compareTo(aVal);
-    }
-
-    result.sort((a, b) {
-      switch (sortOption) {
-        case ActivitySortOption.newest:
-          return compareNewest(a, b);
-        case ActivitySortOption.longestDistance:
-          final cmp = compareNullableDesc(a.distanceKm, b.distanceKm);
-          return cmp != 0 ? cmp : compareNewest(a, b);
-        case ActivitySortOption.longestDuration:
-          final cmp = compareNullableDesc(a.duration, b.duration);
-          return cmp != 0 ? cmp : compareNewest(a, b);
-      }
-    });
-
-    return result;
-  }
+  }) => ActivitiesTab.filterAndSort(
+    activities: activities,
+    selectedTypes: selectedTypes,
+    searchQuery: searchQuery,
+    sortOption: sortOption,
+  );
 
   @override
   State<ActivityIndexScreen> createState() => _ActivityIndexScreenState();
 }
 
 class _ActivityIndexScreenState extends State<ActivityIndexScreen>
-    with SingleTickerProviderStateMixin {
+    with
+        SingleTickerProviderStateMixin,
+        ActivitiesFeedActions,
+        LogActivityActions {
   final EventService _eventService = EventService();
-  late final ActivityService _activityService =
+  @override
+  late final ActivityService activityService =
       widget.activityService ?? ActivityService();
-  late final ActivityDraftService _draftService =
+  @override
+  late final ActivityDraftService draftService =
       widget.draftService ?? ActivityDraftService();
-  final AuthService _authService = AuthService();
+  @override
+  final AuthService authService = AuthService();
 
-  late TabController _tabController;
+  @override
+  Future<XFile?> Function()? get pickFitFileOverride => widget.pickFitFile;
+  @override
+  Future<List<XFile>?> Function()? get pickFitFolderOverride =>
+      widget.pickFitFolder;
 
-  static const int _activitiesPageSize = 20;
+  late final TabController _tabController;
 
-  List<Activity> _myActivities = [];
-  List<Activity> _pendingActivities = [];
-  String? _nextActivitiesCursor;
-  bool _hasMoreActivities = false;
-  bool _isLoadingMoreActivities = false;
-  String? _activitiesErrorMessage;
-  String? _loadMoreErrorMessage;
-  int _activitiesLoadGeneration = 0;
-  bool _isSyncingPending = false;
-  final Set<String> _selectedActivityTypes = Set<String>.from(
-    ActivityType.allKeySet,
-  );
-  final TextEditingController _searchController = TextEditingController();
-  final FocusNode _searchFocusNode = FocusNode();
-  bool _isSearchFocused = false;
-  double _previousViewInsetBottom = 0;
-  String _searchQuery = '';
-  ActivitySortOption _sortOption = ActivitySortOption.newest;
   List<Event> _upcomingJoinedEvents = [];
   List<Event> _pastJoinedEvents = [];
-
-  bool _isLoadingActivities = true;
   bool _isLoadingEvents = true;
   String? _eventsError;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
-    _tabController.addListener(() {
-      // Refresh state to show/hide FAB depending on active tab
-      setState(() {});
-    });
-    _searchFocusNode.addListener(_onSearchFocusChanged);
+    _tabController = TabController(length: 3, vsync: this)
+      ..addListener(() => setState(() {}));
     _loadAllData();
-  }
-
-  void _onSearchFocusChanged() {
-    if (_isSearchFocused != _searchFocusNode.hasFocus) {
-      setState(() {
-        _isSearchFocused = _searchFocusNode.hasFocus;
-      });
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    if (_previousViewInsetBottom > 0 &&
-        bottomInset == 0 &&
-        _searchFocusNode.hasFocus) {
-      _isSearchFocused = false;
-      _searchFocusNode.unfocus();
-    }
-    _previousViewInsetBottom = bottomInset;
   }
 
   @override
   void dispose() {
-    _searchFocusNode.removeListener(_onSearchFocusChanged);
-    _searchFocusNode.dispose();
-    _searchController.dispose();
     _tabController.dispose();
     super.dispose();
   }
 
+  @override
+  void reloadActivities() => loadActivities();
+
   Future<void> _loadAllData() async {
-    await Future.wait([_loadActivities(), _loadEventsData()]);
-  }
-
-  Future<void> _openRecordActivity() async {
-    await Navigator.pushNamed(context, AppRoutes.recordActivity);
-    if (!mounted) return;
-    _loadActivities();
-  }
-
-  void _showSyncedSnackBar(int syncedCount) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          syncedCount == 1
-              ? 'Synced 1 pending activity.'
-              : 'Synced $syncedCount pending activities.',
-        ),
-      ),
-    );
-  }
-
-  Future<void> _loadActivities() async {
-    final loadGen = ++_activitiesLoadGeneration;
-    setState(() {
-      _isLoadingActivities = true;
-      _activitiesErrorMessage = null;
-      _loadMoreErrorMessage = null;
-      _isLoadingMoreActivities = false;
-    });
-
-    final userId = _authService.currentUser?.id;
-    int syncedCount = 0;
-    try {
-      syncedCount = await _draftService.syncPendingActivities(
-        _activityService.createActivity,
-        userId: userId,
-      );
-    } catch (_) {
-      // Pending items remain queued for the next retry.
-    }
-
-    if (!mounted || loadGen != _activitiesLoadGeneration) return;
-
-    final pendingFuture = _draftService.getPendingActivities(userId: userId);
-    try {
-      final page = await _activityService.getMyActivitiesPage(
-        limit: _activitiesPageSize,
-      );
-      final pending = await pendingFuture;
-      if (!mounted || loadGen != _activitiesLoadGeneration) return;
-      setState(() {
-        _myActivities = page.items;
-        _nextActivitiesCursor = page.nextCursor;
-        _hasMoreActivities = page.hasMore;
-        _pendingActivities = pending;
-        _activitiesErrorMessage = null;
-        _isLoadingActivities = false;
-      });
-      if (syncedCount > 0) {
-        _showSyncedSnackBar(syncedCount);
-      }
-    } catch (_) {
-      final pending = await pendingFuture;
-      if (!mounted || loadGen != _activitiesLoadGeneration) return;
-      const errorMessage =
-          'Your activities could not be loaded. Please try again.';
-      setState(() {
-        _pendingActivities = pending;
-        _activitiesErrorMessage = errorMessage;
-        _isLoadingActivities = false;
-      });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text(errorMessage)));
-    }
-  }
-
-  Future<void> _loadMoreActivities() async {
-    final cursor = _nextActivitiesCursor;
-    if (_isLoadingActivities ||
-        _isLoadingMoreActivities ||
-        !_hasMoreActivities ||
-        cursor == null) {
-      return;
-    }
-
-    final loadGen = _activitiesLoadGeneration;
-    setState(() {
-      _isLoadingMoreActivities = true;
-      _loadMoreErrorMessage = null;
-    });
-
-    try {
-      final page = await _activityService.getMyActivitiesPage(
-        limit: _activitiesPageSize,
-        cursor: cursor,
-      );
-      if (!mounted || loadGen != _activitiesLoadGeneration) return;
-      final existingIds = _myActivities.map((a) => a.id).toSet();
-      final newItems = page.items
-          .where((a) => !existingIds.contains(a.id))
-          .toList();
-      setState(() {
-        _myActivities = [..._myActivities, ...newItems];
-        _nextActivitiesCursor = page.nextCursor;
-        _hasMoreActivities = page.hasMore;
-        _isLoadingMoreActivities = false;
-      });
-    } catch (_) {
-      if (!mounted || loadGen != _activitiesLoadGeneration) return;
-      setState(() {
-        _isLoadingMoreActivities = false;
-        _loadMoreErrorMessage =
-            'Could not load more activities. Please try again.';
-      });
-    }
-  }
-
-  Future<void> _syncPendingActivities() async {
-    if (_isSyncingPending) return;
-    setState(() {
-      _isSyncingPending = true;
-    });
-
-    final userId = _authService.currentUser?.id;
-    final syncedCount = await _draftService.syncPendingActivities(
-      _activityService.createActivity,
-      userId: userId,
-    );
-    final remaining = await _draftService.getPendingActivities(userId: userId);
-    if (!mounted) return;
-
-    setState(() {
-      _pendingActivities = remaining;
-      _isSyncingPending = false;
-    });
-
-    if (syncedCount > 0) {
-      _showSyncedSnackBar(syncedCount);
-      await _loadActivities();
-    } else if (remaining.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _draftService.lastSyncHadNonNetworkError
-                ? 'One or more pending activities could not be accepted by the server.'
-                : 'Still unable to sync pending activities. Check your connection and try again.',
-          ),
-        ),
-      );
-    }
+    await Future.wait([loadActivities(), _loadEventsData()]);
   }
 
   Future<void> _loadEventsData() async {
-    setState(() {
-      _isLoadingEvents = true;
-    });
-
+    setState(() => _isLoadingEvents = true);
     try {
       final now = DateTime.now();
       final joined = await _eventService.getJoinedEvents();
-
       if (!mounted) return;
       setState(() {
         _upcomingJoinedEvents = joined
             .where((e) => !now.isAfter(e.endTime))
             .toList();
-        // Most recent first.
         _pastJoinedEvents = joined
             .where((e) => now.isAfter(e.endTime))
             .toList()
@@ -370,860 +136,154 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
   }
 
   Future<void> _switchDemoProfile(int userId) async {
-    await _authService.switchDemoUser(userId);
+    await authService.switchDemoUser(userId);
     if (!mounted) return;
     setState(() {});
     await _loadAllData();
   }
 
-  Future<void> _deleteActivity(int activityId) async {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      ),
-    );
-
-    try {
-      await _activityService.deleteActivity(activityId);
-      if (mounted) {
-        Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Activity deleted.')));
-        _loadActivities();
-      }
-    } catch (e) {
-      if (mounted) {
-        Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              friendlyErrorMessage(e, action: 'Could not delete the activity'),
-            ),
-          ),
-        );
-      }
-    }
+  Future<void> _openAndReload(
+    String route, {
+    Object? arguments,
+    required Future<void> Function() reload,
+  }) async {
+    await Navigator.pushNamed(context, route, arguments: arguments);
+    if (!mounted) return;
+    await reload();
   }
 
-  Future<ImportedFitActivity?> _importFitFileForSheet() async {
-    try {
-      final picker = widget.pickFitFile ?? _activityService.pickFitFile;
-      final file = await picker();
-      if (file == null) return null;
-
-      final bytes = await file.readAsBytes();
-      final localMeta = FitDecoder.parseMetadata(bytes);
-      final activity = await _activityService.importFitFile(file);
-
-      final activityType = ActivityType.fromKey(activity.type);
-      final resolvedType = activityType != ActivityType.other
-          ? activityType
-          : ActivityType.fromKey(localMeta.sport);
-      final dur = (activity.duration != null && activity.duration! > 0)
-          ? activity.duration
-          : localMeta.durationMinutes;
-      final dist = (activity.distanceKm != null && activity.distanceKm! > 0)
-          ? activity.distanceKm
-          : localMeta.distanceKm;
-
-      return ImportedFitActivity(
-        activityId: activity.id,
-        type: resolvedType.key,
-        title: activity.title,
-        durationMinutes: dur,
-        distanceKm: dist,
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              friendlyErrorMessage(e, action: 'Could not import the FIT file'),
-            ),
-          ),
-        );
-      }
-      return null;
-    }
-  }
-
-  Future<bool> _importFitFolderForSheet(
-    String fallbackType,
-    bool isPublic,
-  ) async {
-    try {
-      final folderPicker =
-          widget.pickFitFolder ?? _activityService.pickFitFolder;
-      final files = await folderPicker();
-      if (files == null) return false;
-
-      final hasAnyFit = files.any(
-        (f) =>
-            ActivityService.isFitFilename(f.name.isNotEmpty ? f.name : f.path),
-      );
-      if (!hasAnyFit) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('No .FIT files found in the selected folder.'),
-            ),
-          );
-        }
-        return false;
-      }
-
-      final result = await _activityService.importFitFolder(
-        files,
-        fallbackType: fallbackType,
-        isPublic: isPublic,
-      );
-
-      if (!mounted) return false;
-
-      if (result.importedCount == 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Could not import any valid .FIT activity from the selected folder.',
-            ),
-          ),
-        );
-        return false;
-      }
-
-      final count = result.importedCount;
-      final actLabel = count == 1 ? 'activity' : 'activities';
-      final skipped = result.skippedNonFitCount;
-      final message = skipped > 0
-          ? 'Imported $count .FIT $actLabel ($skipped non-.FIT ${skipped == 1 ? 'file' : 'files'} ignored).'
-          : 'Imported $count .FIT $actLabel successfully!';
-
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
-      _loadActivities();
-      return true;
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              friendlyErrorMessage(
-                e,
-                action: 'Could not import the FIT folder',
-              ),
-            ),
-          ),
-        );
-      }
-      return false;
-    }
-  }
-
-  Future<bool> _submitLoggedActivity(LogActivitySubmission submission) async {
-    try {
-      if (submission.importedActivityId != null) {
-        await _activityService
-            .updateActivity(submission.importedActivityId!, <String, dynamic>{
-              'title': submission.title,
-              'type': submission.type,
-              'is_public': submission.isPublic,
-              'duration': submission.durationMinutes,
-              'distance_km': ?submission.distanceKm,
-            });
-      } else {
-        final activity = Activity(
-          id: 0,
-          title: submission.title,
-          type: submission.type,
-          userId: _authService.currentUser?.id ?? 0,
-          isPublic: submission.isPublic,
-          createdAt: DateTime.now(),
-          duration: submission.durationMinutes,
-          distanceKm: submission.distanceKm,
-        );
-        await _activityService.createActivity(activity);
-      }
-
-      if (!mounted) return false;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Activity logged successfully!')),
-      );
-      _loadActivities();
-      return true;
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              friendlyErrorMessage(e, action: 'Could not log the activity'),
-            ),
-          ),
-        );
-      }
-      return false;
-    }
-  }
-
-  void _showLogActivityDialog() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
-      ),
-      builder: (_) => LogActivitySheet(
-        onImportFitFile: _importFitFileForSheet,
-        onImportFitFolder: _importFitFolderForSheet,
-        onSubmit: _submitLoggedActivity,
+  Widget _buildDemoRoleChip(int userId, String label) {
+    final selected = MockDataService().currentMockUserId == userId;
+    return Expanded(
+      child: ChoiceChip(
+        label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+        selected: selected,
+        selectedColor: AppColors.primaryLight,
+        labelStyle: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+          color: selected ? AppColors.primary : AppColors.textPrimary,
+        ),
+        onSelected: (_) => _switchDemoProfile(userId),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      child: MasterContainer(
-        scrollable: false,
-        padding: EdgeInsets.zero,
-        bottomNavigationBar: const CampusMotionBottomBar(currentIndex: 1),
-        onRefresh: _loadAllData,
-        floatingActionButton: _tabController.index == 0
-            ? FloatingActionButton(
-                backgroundColor: AppColors.primaryDark,
-                onPressed: _showLogActivityDialog,
-                child: const Icon(Icons.add, color: Colors.white),
-              )
-            : null,
-        children: [
-          const SizedBox(height: 50),
-
-          // Header
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24.0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Activity Hub',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -1,
-                ),
+    return MasterContainer(
+      scrollable: false,
+      padding: EdgeInsets.zero,
+      bottomNavigationBar: const CampusMotionBottomBar(currentIndex: 1),
+      onRefresh: _loadAllData,
+      floatingActionButton: _tabController.index == 0
+          ? FloatingActionButton(
+              backgroundColor: AppColors.primaryDark,
+              onPressed: showLogActivitySheet,
+              child: const Icon(Icons.add, color: AppColors.cardBackground),
+            )
+          : null,
+      children: [
+        const SizedBox(height: 50),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 24.0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Activity Hub',
+              style: TextStyle(
+                fontSize: 32,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -1,
+                color: AppColors.textPrimary,
               ),
             ),
           ),
-
-          const SizedBox(height: 16),
-
-          if (ApiService.mockMode) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Row(
-                children: [
-                  const Text(
-                    'Demo role:',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ChoiceChip(
-                      label: const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text('Organizer (Robin.Doe)'),
-                      ),
-                      selected: MockDataService().currentMockUserId == 1,
-                      selectedColor: AppColors.primaryLight,
-                      labelStyle: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: MockDataService().currentMockUserId == 1
-                            ? AppColors.primary
-                            : AppColors.textPrimary,
-                      ),
-                      onSelected: (_) => _switchDemoProfile(1),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ChoiceChip(
-                      label: const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text('Participant (Camille.B)'),
-                      ),
-                      selected: MockDataService().currentMockUserId == 2,
-                      selectedColor: AppColors.primaryLight,
-                      labelStyle: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: MockDataService().currentMockUserId == 2
-                            ? AppColors.primary
-                            : AppColors.textPrimary,
-                      ),
-                      onSelected: (_) => _switchDemoProfile(2),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-
-          // TabBar (3 Tabs)
-          TabBar(
-            controller: _tabController,
-            indicatorColor: AppColors.primary,
-            labelColor: AppColors.primary,
-            unselectedLabelColor: Colors.grey,
-            labelStyle: const TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 14,
-            ),
-            tabs: const [
-              Tab(text: 'Activities'),
-              Tab(text: 'Events'),
-              Tab(text: 'Connected Trail'),
-            ],
-          ),
-
-          // TabBarView Content
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
+        ),
+        const SizedBox(height: 16),
+        if (ApiService.mockMode) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Row(
               children: [
-                _isLoadingActivities
-                    ? const LoadingState()
-                    : _buildActivitiesTab(),
-                _isLoadingEvents
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.primary,
-                        ),
-                      )
-                    : _buildEventsTab(),
-                _buildTrailTab(),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _toggleActivityTypeFilter(String type) {
-    setState(() {
-      if (_selectedActivityTypes.contains(type)) {
-        _selectedActivityTypes.remove(type);
-      } else {
-        _selectedActivityTypes.add(type);
-      }
-    });
-  }
-
-  Widget _buildPendingSyncCard() {
-    final count = _pendingActivities.length;
-    final label = count == 1
-        ? '1 activity waiting to sync'
-        : '$count activities waiting to sync';
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-      child: AppCard(
-        key: const ValueKey<String>('pending_sync_card'),
-        margin: EdgeInsets.zero,
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.cloud_upload_outlined,
-                  color: AppColors.warning,
-                  size: 20,
+                const Text(
+                  'Demo role:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
                 const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ),
+                _buildDemoRoleChip(1, 'Organizer (Robin.Doe)'),
+                const SizedBox(width: 8),
+                _buildDemoRoleChip(2, 'Participant (Camille.B)'),
               ],
             ),
-            const SizedBox(height: 6),
-            const Text(
-              'Saved on this device. It will upload once you are back online.',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 12),
-            AppButton(
-              text: 'Sync now',
-              icon: Icons.sync,
-              variant: AppButtonVariant.outline,
-              isLoading: _isSyncingPending,
-              onPressed: _syncPendingActivities,
-            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        TabBar(
+          controller: _tabController,
+          indicatorColor: AppColors.primary,
+          labelColor: AppColors.primary,
+          unselectedLabelColor: AppColors.textMuted,
+          labelStyle: const TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 14,
+          ),
+          tabs: const [
+            Tab(text: 'Activities'),
+            Tab(text: 'Events'),
+            Tab(text: 'Connected Trail'),
           ],
         ),
-      ),
-    );
-  }
-
-  // ==========================================
-  // TAB 1: MY PERSONAL ACTIVITIES FEED
-  // ==========================================
-  Widget _buildActivitiesTab() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-        final compactForSearch =
-            isKeyboardOpen || (_isSearchFocused && constraints.maxHeight < 460);
-
-        return Column(
-          children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: constraints.maxHeight),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!compactForSearch) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                        child: AppButton(
-                          text: 'Start activity',
-                          icon: Icons.play_arrow,
-                          onPressed: _openRecordActivity,
-                        ),
-                      ),
-                      if (_pendingActivities.isNotEmpty)
-                        _buildPendingSyncCard(),
-                      if (_activitiesErrorMessage == null ||
-                          _myActivities.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-                          child: WeeklySummaryCard(activities: _myActivities),
-                        ),
-                    ],
-                    Padding(
-                      key: const ValueKey<String>('activity_search_controls'),
-                      padding: EdgeInsets.fromLTRB(
-                        24,
-                        compactForSearch ? 4 : 8,
-                        24,
-                        0,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          TextField(
-                            key: const ValueKey<String>(
-                              'activity_search_field',
-                            ),
-                            controller: _searchController,
-                            focusNode: _searchFocusNode,
-                            onTapOutside: (_) => _searchFocusNode.unfocus(),
-                            onSubmitted: (_) => _searchFocusNode.unfocus(),
-                            onChanged: (value) {
-                              setState(() {
-                                _searchQuery = value;
-                              });
-                            },
-                            textInputAction: TextInputAction.search,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: AppColors.textPrimary,
-                            ),
-                            decoration: InputDecoration(
-                              hintText: 'Search activities by title',
-                              hintStyle: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.textMuted,
-                              ),
-                              prefixIcon: const Icon(
-                                Icons.search,
-                                size: 18,
-                                color: AppColors.textMuted,
-                              ),
-                              prefixIconConstraints: const BoxConstraints(
-                                minWidth: 40,
-                                minHeight: 48,
-                              ),
-                              suffixIcon: _searchQuery.isNotEmpty
-                                  ? IconButton(
-                                      key: const ValueKey<String>(
-                                        'activity_search_clear_button',
-                                      ),
-                                      tooltip: 'Clear search',
-                                      icon: const Icon(
-                                        Icons.close,
-                                        size: 18,
-                                        color: AppColors.textMuted,
-                                      ),
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        _searchFocusNode.unfocus();
-                                        setState(() {
-                                          _searchQuery = '';
-                                          _isSearchFocused = false;
-                                        });
-                                      },
-                                    )
-                                  : null,
-                              suffixIconConstraints: const BoxConstraints(
-                                minWidth: 48,
-                                minHeight: 48,
-                              ),
-                              isDense: true,
-                              filled: true,
-                              fillColor: AppColors.surfaceLight,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 12,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(
-                                  color: AppColors.divider,
-                                ),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(
-                                  color: AppColors.divider,
-                                ),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(
-                                  color: AppColors.primaryDark,
-                                  width: 1.5,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: Wrap(
-                              alignment: WrapAlignment.end,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 8,
-                              runSpacing: 4,
-                              children: [
-                                ActivitySortDropdown(
-                                  selectedOption: _sortOption,
-                                  onSelected: (option) {
-                                    setState(() {
-                                      _sortOption = option;
-                                    });
-                                  },
-                                ),
-                                ActivityTypeFilterDropdown(
-                                  selectedTypes: _selectedActivityTypes,
-                                  onToggle: _toggleActivityTypeFilter,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Expanded(child: _buildActivitiesList()),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildLoadMoreFooter() {
-    if (_isLoadingMoreActivities) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 16),
-        child: LoadingState(),
-      );
-    }
-    if (_loadMoreErrorMessage != null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Column(
-          children: [
-            Text(
-              _loadMoreErrorMessage!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.error, fontSize: 13),
-            ),
-            const SizedBox(height: 8),
-            AppButton(
-              text: 'Retry',
-              variant: AppButtonVariant.outline,
-              onPressed: _loadMoreActivities,
-            ),
-          ],
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: AppButton(
-        key: const ValueKey<String>('load_more_activities_button'),
-        text: 'Load more',
-        variant: AppButtonVariant.outline,
-        onPressed: _loadMoreActivities,
-      ),
-    );
-  }
-
-  Widget _buildScrollablePlaceholder(Widget child) {
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: constraints.maxHeight),
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: child,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActivitiesList() {
-    if (_activitiesErrorMessage != null && _myActivities.isEmpty) {
-      return RefreshIndicator(
-        color: AppColors.primary,
-        onRefresh: _loadActivities,
-        child: _buildScrollablePlaceholder(
-          ErrorState(
-            message: _activitiesErrorMessage!,
-            onRetry: _loadActivities,
-          ),
-        ),
-      );
-    }
-
-    if (_myActivities.isEmpty) {
-      return RefreshIndicator(
-        color: AppColors.primary,
-        onRefresh: _loadActivities,
-        child: _buildScrollablePlaceholder(
-          const EmptyState(
-            icon: Icons.directions_run_outlined,
-            title: 'No activities tracked yet.',
-            subtitle:
-                'Record or log your physical workouts using the floating action button below!',
-          ),
-        ),
-      );
-    }
-
-    final filteredActivities = ActivityIndexScreen.filterAndSortActivities(
-      activities: _myActivities,
-      selectedTypes: _selectedActivityTypes,
-      searchQuery: _searchQuery,
-      sortOption: _sortOption,
-    );
-
-    if (filteredActivities.isEmpty) {
-      return RefreshIndicator(
-        color: AppColors.primary,
-        onRefresh: _loadActivities,
-        child: _buildScrollablePlaceholder(
-          Column(
-            mainAxisSize: MainAxisSize.min,
+        Expanded(
+          child: TabBarView(
+            controller: _tabController,
             children: [
-              const EmptyState(
-                icon: Icons.filter_list_off,
-                title: 'No matching activities',
-                subtitle:
-                    'No activities match your current filter. Try adjusting your search or selected types above.',
+              ActivitiesTab(
+                activities: myActivities,
+                pendingActivities: pendingActivities,
+                isLoading: isLoadingActivities,
+                errorMessage: activitiesErrorMessage,
+                hasMore: hasMoreActivities,
+                isLoadingMore: isLoadingMoreActivities,
+                loadMoreErrorMessage: loadMoreErrorMessage,
+                isSyncingPending: isSyncingPending,
+                onRefresh: loadActivities,
+                onStartActivity: () => _openAndReload(
+                  AppRoutes.recordActivity,
+                  reload: loadActivities,
+                ),
+                onSyncPending: syncPendingActivities,
+                onLoadMore: loadMoreActivities,
+                onActivityTap: (activity) => _openAndReload(
+                  AppRoutes.activityDetails,
+                  arguments: activity,
+                  reload: loadActivities,
+                ),
+                onDeleteActivity: deleteActivity,
               ),
-              if (_hasMoreActivities) ...[
-                const SizedBox(height: 16),
-                _buildLoadMoreFooter(),
-              ],
+              ActivityEventsTab(
+                isLoading: _isLoadingEvents,
+                errorMessage: _eventsError,
+                upcomingEvents: _upcomingJoinedEvents,
+                pastEvents: _pastJoinedEvents,
+                onRetry: _loadEventsData,
+                onEventTap: (id) => _openAndReload(
+                  AppRoutes.eventDetails,
+                  arguments: id,
+                  reload: _loadAllData,
+                ),
+                onFindEvents: () =>
+                    _openAndReload(AppRoutes.feed, reload: _loadEventsData),
+              ),
+              const ConnectedTrailTab(),
             ],
           ),
         ),
-      );
-    }
-
-    final showFooter = _hasMoreActivities;
-    return RefreshIndicator(
-      color: AppColors.primary,
-      onRefresh: _loadActivities,
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-        itemCount: filteredActivities.length + (showFooter ? 1 : 0),
-        itemBuilder: (context, index) {
-          if (showFooter && index == filteredActivities.length) {
-            return _buildLoadMoreFooter();
-          }
-
-          final activity = filteredActivities[index];
-          return ActivityCard(
-            activity: activity,
-            showBody: true,
-            onTap: () async {
-              await Navigator.pushNamed(
-                context,
-                AppRoutes.activityDetails,
-                arguments: activity,
-              );
-              if (!mounted) return;
-              _loadActivities();
-            },
-            onLongPress: () {
-              showDialog(
-                context: context,
-                builder: (dialogContext) => AlertDialog(
-                  title: const Text('Delete Activity'),
-                  content: Text(
-                    'Are you sure you want to delete "${activity.title}"?',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialogContext),
-                      child: const Text('Cancel'),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        Navigator.pop(dialogContext);
-                        _deleteActivity(activity.id);
-                      },
-                      child: const Text(
-                        'Delete',
-                        style: TextStyle(color: AppColors.error),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-
-  // ==========================================
-  // TAB 2: EVENTS (GROUP ACTIVITIES)
-  // ==========================================
-  Widget _buildEventsTab() {
-    // A failed load keeps its error and a retry, not an empty list.
-    if (_eventsError != null) {
-      return ErrorState(message: _eventsError!, onRetry: _loadEventsData);
-    }
-    return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 20),
-      children: [
-        _buildEventsSectionTitle('My upcoming events'),
-        const SizedBox(height: 15),
-        if (_upcomingJoinedEvents.isEmpty)
-          const EmptyState(
-            icon: Icons.event_available_outlined,
-            title: 'No upcoming events',
-            subtitle: 'Events you join show up here.',
-          )
-        else
-          SizedBox(
-            height: EventPreviewCard.size,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              padding: const EdgeInsets.symmetric(horizontal: 24.0),
-              itemCount: _upcomingJoinedEvents.length,
-              itemBuilder: (context, index) {
-                final event = _upcomingJoinedEvents[index];
-                return EventPreviewCard(
-                  event: event,
-                  onTap: () => _openEventDetails(event.id),
-                );
-              },
-            ),
-          ),
-        const SizedBox(height: 20),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0),
-          child: AppButton(
-            text: 'Find events',
-            icon: Icons.search,
-            variant: AppButtonVariant.outline,
-            onPressed: _openEventsFeed,
-          ),
-        ),
-        if (_pastJoinedEvents.isNotEmpty) ...[
-          const SizedBox(height: 35),
-          _buildEventsSectionTitle('Past events'),
-          const SizedBox(height: 15),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0),
-            child: Column(
-              children: [
-                for (final event in _pastJoinedEvents)
-                  EventPreviewCard(
-                    event: event,
-                    fullWidth: true,
-                    onTap: () => _openEventDetails(event.id),
-                  ),
-              ],
-            ),
-          ),
-        ],
       ],
-    );
-  }
-
-  Widget _buildEventsSectionTitle(String title) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24.0),
-      child: Text(
-        title,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-      ),
-    );
-  }
-
-  Future<void> _openEventDetails(int id) async {
-    await Navigator.pushNamed(context, AppRoutes.eventDetails, arguments: id);
-    if (!mounted) return;
-    _loadAllData();
-  }
-
-  Future<void> _openEventsFeed() async {
-    await Navigator.pushNamed(context, AppRoutes.feed);
-    if (!mounted) return;
-    _loadEventsData();
-  }
-
-  // ==========================================
-  // TAB 3: CONNECTED TRAIL
-  // ==========================================
-  Widget _buildTrailTab() {
-    return const EmptyState(
-      icon: Icons.map_outlined,
-      title: 'Connected trail coming soon',
-      subtitle: 'The connected campus trail is not available yet.',
     );
   }
 }
