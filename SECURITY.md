@@ -10,11 +10,11 @@ Only the latest release and the `main` branch receive security fixes. Until the 
 
 Do not open a public issue, pull request or discussion for a vulnerability, and do not post details in a chat.
 
-1. Open the repository on GitHub, go to **Security**, and choose **Report a vulnerability** (private vulnerability reporting).
+1. Email **support@campusmotion.ch** with `Security` at the start of the subject.
 2. Describe the problem, how to reproduce it, the platform and app version, and what an attacker could do.
 3. Say whether health data, another member's data, credentials or tokens are involved. Please do not include real personal data in the report.
 
-If the **Report a vulnerability** button is not available, ask an owner of the Campus-Motion organization on GitHub for a private channel (the owners are listed on the organization's **People** page). Do not describe the vulnerability in that first message.
+If the repository shows **Report a vulnerability** under its **Security** tab (GitHub private vulnerability reporting), you can use it instead of email.
 
 ## What to expect
 
