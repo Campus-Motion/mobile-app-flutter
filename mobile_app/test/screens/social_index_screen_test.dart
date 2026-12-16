@@ -1123,10 +1123,10 @@ void main() {
     );
   });
 
-  group('member ID card in Find people tab', () {
+  group('username card in Find people tab', () {
     testWidgets(
-      'displays signed-in member ID in an AppCard, exposes an accessible copy '
-      'button, and copies ID to clipboard with confirmation',
+      'displays signed-in username in an AppCard, exposes an accessible copy '
+      'button, and copies username to clipboard with confirmation',
       (tester) async {
         final copiedValues = <String>[];
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -1148,17 +1148,17 @@ void main() {
 
         await openFindPeople(tester);
 
-        final memberIdCard = find.ancestor(
-          of: find.text('Your member ID'),
+        final usernameCard = find.ancestor(
+          of: find.text('Your username'),
           matching: find.byType(AppCard),
         );
-        expect(memberIdCard, findsOneWidget);
+        expect(usernameCard, findsOneWidget);
         expect(
-          find.descendant(of: memberIdCard, matching: find.text('1')),
+          find.descendant(of: usernameCard, matching: find.text('Robin.Doe')),
           findsOneWidget,
         );
 
-        final copyButton = find.byTooltip('Copy member ID');
+        final copyButton = find.byTooltip('Copy username');
         expect(copyButton, findsOneWidget);
         expect(
           find.descendant(
@@ -1174,22 +1174,22 @@ void main() {
         await tester.tap(copyButton);
         await tester.pumpAndSettle();
 
-        expect(copiedValues, ['1']);
+        expect(copiedValues, ['Robin.Doe']);
         expect(find.byType(SnackBar), findsOneWidget);
-        expect(find.text('Member ID 1 copied to clipboard'), findsOneWidget);
+        expect(find.text('Username copied to clipboard'), findsOneWidget);
       },
     );
 
     testWidgets(
-      'omits the member ID card without crashing when no current user is loaded',
+      'omits the username card without crashing when no current user is loaded',
       (tester) async {
         AuthService().clearCurrentUser();
 
         await openFindPeople(tester);
 
         expect(tester.takeException(), isNull);
-        expect(find.text('Your member ID'), findsNothing);
-        expect(find.byTooltip('Copy member ID'), findsNothing);
+        expect(find.text('Your username'), findsNothing);
+        expect(find.byTooltip('Copy username'), findsNothing);
         expect(find.byType(AppCard), findsNothing);
         expect(
           find.text('Type at least 2 letters of a username.'),
@@ -1199,7 +1199,39 @@ void main() {
     );
 
     testWidgets(
-      'renders member ID card without overflow on a 320 px screen with keyboard open',
+      'omits the username card without crashing when the current user has an '
+      'empty username',
+      (tester) async {
+        MockDataService().requestOverride = (method, path) {
+          if (method == 'GET' && path == '/users/me') {
+            return http.Response(
+              json.encode({'id': 1, 'username': '', 'role': 'student'}),
+              200,
+            );
+          }
+          return null;
+        };
+        await AuthService().getProfile();
+        MockDataService().requestOverride = null;
+
+        expect(AuthService().currentUser, isNotNull);
+        expect(AuthService().currentUser?.username, '');
+
+        await openFindPeople(tester);
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Your username'), findsNothing);
+        expect(find.byTooltip('Copy username'), findsNothing);
+        expect(find.byType(AppCard), findsNothing);
+        expect(
+          find.text('Type at least 2 letters of a username.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'renders username card without overflow on a 320 px screen with keyboard open',
       (tester) async {
         tester.view.physicalSize = const Size(320, 568);
         tester.view.devicePixelRatio = 1.0;
@@ -1224,9 +1256,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.text('Your member ID'), findsOneWidget);
-        expect(find.text('1'), findsOneWidget);
-        expect(find.byTooltip('Copy member ID'), findsOneWidget);
+        expect(find.text('Your username'), findsOneWidget);
+        expect(find.text('Robin.Doe'), findsOneWidget);
+        expect(find.byTooltip('Copy username'), findsOneWidget);
       },
     );
   });

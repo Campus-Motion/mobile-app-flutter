@@ -470,17 +470,17 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
     );
   }
 
-  Future<void> _copyMemberId(int memberId) async {
-    await Clipboard.setData(ClipboardData(text: '$memberId'));
+  Future<void> _copyUsername(String username) async {
+    await Clipboard.setData(ClipboardData(text: username));
     if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.hideCurrentSnackBar();
     messenger?.showSnackBar(
-      SnackBar(content: Text('Member ID $memberId copied to clipboard')),
+      const SnackBar(content: Text('Username copied to clipboard')),
     );
   }
 
-  Widget _buildMemberIdCard(int memberId) {
+  Widget _buildUsernameCard(String username) {
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       border: Border.all(color: AppColors.divider),
@@ -506,7 +506,7 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text(
-                  'Your member ID',
+                  'Your username',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppColors.textSecondary,
@@ -514,7 +514,9 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '$memberId',
+                  username,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
@@ -525,9 +527,9 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
             ),
           ),
           IconButton(
-            onPressed: () => _copyMemberId(memberId),
+            onPressed: () => _copyUsername(username),
             icon: const Icon(Icons.copy_outlined, color: AppColors.primaryDark),
-            tooltip: 'Copy member ID',
+            tooltip: 'Copy username',
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           ),
         ],
@@ -536,13 +538,14 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
   }
 
   Widget _buildSearchTab() {
-    final currentUserId = _authService.currentUser?.id;
+    final currentUsername = _authService.currentUser?.username;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
       child: Column(
         children: [
-          if (currentUserId != null) _buildMemberIdCard(currentUserId),
+          if (currentUsername != null && currentUsername.isNotEmpty)
+            _buildUsernameCard(currentUsername),
           SearchField(
             controller: _searchController,
             onChanged: _onSearchChanged,
