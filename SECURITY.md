@@ -32,8 +32,10 @@ Report these elsewhere:
 - **Backend or API problems** go to the backend repository (`Campus-Motion/Back_End_App`) through the same private process.
 - **Problems in a third-party package** should be reported to that package first; tell us if it affects this app.
 
-Lower priority, because they cannot affect a release build:
+Lower priority, because they cannot affect a store build:
 
-- Behaviour that only exists in debug builds or in the offline demo (`--dart-define=MOCK_API=true`).
+- Behaviour that only exists in debug builds.
+
+The offline web demo is a release build with `--dart-define=MOCK_API=true`, so a problem in demo or mock behaviour is rated by its impact like any other.
 
 A problem that needs physical access to an unlocked device is still in scope. It is rated by what it exposes, so one that exposes health data or another member's data is the highest severity.
