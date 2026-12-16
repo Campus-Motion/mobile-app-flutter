@@ -38,11 +38,14 @@ Future<void> confirmDeleteAccount(BuildContext context) async {
   );
 
   if (!context.mounted || confirmed != true) return;
+  // Back must not close the loader: the later pop would then close the
+  // screen underneath, and Edit Profile would lose its unsaved changes.
   showDialog(
     context: context,
     barrierDismissible: false,
-    builder: (context) => const Center(
-      child: CircularProgressIndicator(color: AppColors.primary),
+    builder: (context) => const PopScope(
+      canPop: false,
+      child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
     ),
   );
 
@@ -54,6 +57,9 @@ Future<void> confirmDeleteAccount(BuildContext context) async {
       localErasureFailed = true;
     }
     await AuthService().logout();
+    // Logout clears the drafts again; warn only if they are still there.
+    localErasureFailed =
+        localErasureFailed && ActivityDraftService().hasPendingErasure;
 
     if (!context.mounted) return;
     Navigator.pop(context); // Dismiss loading dialog

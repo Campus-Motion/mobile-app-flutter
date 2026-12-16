@@ -600,7 +600,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
-                    color: Colors.grey,
+                    color: AppColors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 15),
