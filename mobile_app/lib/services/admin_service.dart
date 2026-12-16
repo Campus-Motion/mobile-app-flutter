@@ -1,6 +1,4 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:http/http.dart' as http;
 import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/models/organization_proposal.dart';
 import 'package:mobile_app/services/api_service.dart';
@@ -26,7 +24,7 @@ class AdminService {
       queryParameters: status == null ? null : {'status': status.name},
     );
     final response = await _apiService.get('$path');
-    _check(response, 'load club proposals');
+    checkResponse(response, 'load club proposals', 'AdminService');
     final list = json.decode(response.body)['data'] as List? ?? [];
     return list
         .cast<Map<String, dynamic>>()
@@ -45,7 +43,7 @@ class AdminService {
       '/admin/organization-proposals/$id/approve',
       {'strava_club_id': stravaClubId.trim(), 'sport_types': sportTypes},
     );
-    _check(response, 'approve the proposal');
+    checkResponse(response, 'approve the proposal', 'AdminService');
     return Organization.fromJson(json.decode(response.body));
   }
 
@@ -56,15 +54,7 @@ class AdminService {
       '/admin/organization-proposals/$id/reject',
       {'reason': reason.trim()},
     );
-    _check(response, 'reject the proposal');
+    checkResponse(response, 'reject the proposal', 'AdminService');
     return OrganizationProposal.fromJson(json.decode(response.body));
-  }
-
-  static void _check(http.Response response, String action) {
-    if (response.statusCode >= 200 && response.statusCode < 300) return;
-    final message = extractServerErrorMessage(response);
-    if (message != null) throw UserFacingException(message);
-    debugPrint('[AdminService] $action failed (${response.statusCode})');
-    throw Exception('Could not $action');
   }
 }

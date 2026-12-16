@@ -124,6 +124,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Approve club'), findsOneWidget);
+      expect(find.textContaining('service account'), findsOneWidget);
       TextButton confirmButton() => tester.widget<TextButton>(
         find.widgetWithText(TextButton, 'Confirm approval'),
       );
@@ -206,140 +207,183 @@ void main() {
     },
   );
 
-  testWidgets('buttons show loading state and cannot be pressed twice', (
-    tester,
-  ) async {
-    final completer = Completer<void>();
-    var approveCalls = 0;
-    final proposal = OrganizationProposal(
-      id: 9,
-      clubName: 'Campus Swim Club',
-      stravaUrl: 'https://www.strava.com/clubs/987654',
-      description: 'Morning pool sessions.',
-      contactName: 'Robin Doe',
-      contactEmail: 'robin.doe@epfl.ch',
-      isOrganizer: true,
-    );
+  testWidgets(
+    'buttons show loading state, block dismiss and cannot be pressed twice',
+    (tester) async {
+      final completer = Completer<bool>();
+      var approveCalls = 0;
+      final proposal = OrganizationProposal(
+        id: 9,
+        clubName: 'Campus Swim Club',
+        stravaUrl: 'https://www.strava.com/clubs/987654',
+        description: 'Morning pool sessions.',
+        contactName: 'Robin Doe',
+        contactEmail: 'robin.doe@epfl.ch',
+        isOrganizer: true,
+      );
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showModalBottomSheet<void>(
-                context: context,
-                isScrollControlled: true,
-                builder: (_) => ProposalDetailSheet(
-                  proposal: proposal,
-                  onApprove: (_, _) {
-                    approveCalls++;
-                    return completer.future;
-                  },
-                  onReject: (_) async {},
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => ProposalDetailSheet(
+                    proposal: proposal,
+                    onApprove: (_, _) {
+                      approveCalls++;
+                      return completer.future;
+                    },
+                    onReject: (_) async => true,
+                  ),
                 ),
+                child: const Text('Open sheet'),
               ),
-              child: const Text('Open sheet'),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    await tester.tap(find.text('Open sheet'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Open sheet'));
+      await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Approve'));
-    await tester.tap(find.text('Approve'));
-    await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Approve'));
+      await tester.tap(find.text('Approve'));
+      await tester.pumpAndSettle();
 
-    // Numeric ID is prefilled from the URL, so selecting a sport enables confirm.
-    expect(find.text('987654'), findsOneWidget);
-    await tester.tap(find.text('Swim'));
-    await tester.pump();
+      // Numeric ID is prefilled from the URL, so selecting a sport enables confirm.
+      expect(find.text('987654'), findsOneWidget);
+      await tester.tap(find.text('Swim'));
+      await tester.pump();
 
-    await tester.tap(find.text('Confirm approval'));
-    await tester.pump();
+      await tester.tap(find.text('Confirm approval'));
+      await tester.pump();
 
-    expect(approveCalls, 1);
-    final buttons = tester
-        .widgetList<AppButton>(find.byType(AppButton))
-        .toList();
-    expect(buttons.first.isLoading, isTrue);
-    expect(buttons.first.onPressed, isNull);
-    expect(buttons.last.onPressed, isNull);
+      expect(approveCalls, 1);
+      final buttons = tester
+          .widgetList<AppButton>(find.byType(AppButton))
+          .toList();
+      expect(buttons.first.isLoading, isTrue);
+      expect(buttons.first.onPressed, isNull);
+      expect(buttons.last.onPressed, isNull);
 
-    await tester.tap(find.byType(AppButton).first, warnIfMissed: false);
-    await tester.pump();
-    expect(approveCalls, 1);
+      final popScope = tester.widget<PopScope>(
+        find.descendant(
+          of: find.byType(ProposalDetailSheet),
+          matching: find.byType(PopScope),
+        ),
+      );
+      expect(popScope.canPop, isFalse);
 
-    completer.complete();
-    await tester.pumpAndSettle();
-    expect(find.byType(ProposalDetailSheet), findsNothing);
-  });
+      await Navigator.maybePop(
+        tester.element(find.byType(ProposalDetailSheet)),
+      );
+      await tester.pump();
+      expect(find.byType(ProposalDetailSheet), findsOneWidget);
 
-  testWidgets('shows SnackBar on approve error and ErrorState on load error', (
-    tester,
-  ) async {
-    mock.requestOverride = (method, path) {
-      if (method == 'GET' && path == '/admin/organization-proposals') {
-        return http.Response('error', 500);
-      }
-      return null;
-    };
+      await tester.tap(find.byType(AppButton).first, warnIfMissed: false);
+      await tester.pump();
+      expect(approveCalls, 1);
 
-    await pumpScreen(tester);
-    expect(
-      find.text('Could not load club proposals. Please try again.'),
-      findsOneWidget,
-    );
+      completer.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.byType(ProposalDetailSheet), findsNothing);
+    },
+  );
 
-    mock.requestOverride = null;
-    await tester.tap(find.text('Try again'));
-    await tester.pumpAndSettle();
-    expect(find.text('Dorigny Cycling Club'), findsOneWidget);
+  testWidgets(
+    'keeps sheet open with preserved input on approve/reject errors and shows ErrorState on load error',
+    (tester) async {
+      mock.requestOverride = (method, path) {
+        if (method == 'GET' && path == '/admin/organization-proposals') {
+          return http.Response('error', 500);
+        }
+        return null;
+      };
 
-    // Duplicate Strava club ID '1001' returns 409 from MockOrganizationStore.
-    await tester.tap(find.text('Dorigny Cycling Club'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Approve'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Strava club ID'),
-      '1001',
-    );
-    await tester.tap(find.text('Cycle'));
-    await tester.pump();
-    await tester.tap(find.text('Confirm approval'));
-    await tester.pumpAndSettle();
+      await pumpScreen(tester);
+      expect(
+        find.text('Could not load club proposals. Please try again.'),
+        findsOneWidget,
+      );
 
-    expect(
-      find.text('Another club already uses this Strava club id'),
-      findsOneWidget,
-    );
-    expect(find.text('Dorigny Cycling Club'), findsOneWidget);
+      mock.requestOverride = null;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dorigny Cycling Club'), findsOneWidget);
 
-    mock.requestOverride = (method, path) {
-      if (method == 'POST' && path.endsWith('/reject')) {
-        return http.Response('error', 500);
-      }
-      return null;
-    };
-    await tester.tap(find.text('Dorigny Cycling Club'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Reject'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Rejection reason'),
-      'Cannot verify this club right now.',
-    );
-    await tester.pump();
-    await tester.tap(find.text('Confirm rejection'));
-    await tester.pumpAndSettle();
+      // Duplicate Strava club ID '1001' returns 409 from MockOrganizationStore.
+      await tester.tap(find.text('Dorigny Cycling Club'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Approve'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Strava club ID'),
+        '1001',
+      );
+      await tester.tap(find.text('Cycle'));
+      await tester.pump();
+      await tester.tap(find.text('Confirm approval'));
+      await tester.pumpAndSettle();
 
-    expect(
-      find.text('Could not reject proposal. Please try again.'),
-      findsOneWidget,
-    );
-    expect(find.text('Dorigny Cycling Club'), findsOneWidget);
-  });
+      expect(
+        find.text('Another club already uses this Strava club id'),
+        findsOneWidget,
+      );
+      expect(find.byType(ProposalDetailSheet), findsOneWidget);
+      final buttonsAfterApproveError = tester
+          .widgetList<AppButton>(find.byType(AppButton))
+          .toList();
+      expect(buttonsAfterApproveError.first.isLoading, isFalse);
+      expect(buttonsAfterApproveError.first.onPressed, isNotNull);
+      expect(buttonsAfterApproveError.last.onPressed, isNotNull);
+
+      // Reopening the approve dialog preserves the entered club ID and sport.
+      await tester.tap(find.text('Approve'));
+      await tester.pumpAndSettle();
+      expect(find.text('1001'), findsOneWidget);
+      final approveConfirm = tester.widget<TextButton>(
+        find.widgetWithText(TextButton, 'Confirm approval'),
+      );
+      expect(approveConfirm.onPressed, isNotNull);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      mock.requestOverride = (method, path) {
+        if (method == 'POST' && path.endsWith('/reject')) {
+          return http.Response('error', 500);
+        }
+        return null;
+      };
+      await tester.tap(find.text('Reject'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Rejection reason'),
+        'Cannot verify this club right now.',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Confirm rejection'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Could not reject proposal. Please try again.'),
+        findsOneWidget,
+      );
+      expect(find.byType(ProposalDetailSheet), findsOneWidget);
+      final buttonsAfterRejectError = tester
+          .widgetList<AppButton>(find.byType(AppButton))
+          .toList();
+      expect(buttonsAfterRejectError.last.isLoading, isFalse);
+      expect(buttonsAfterRejectError.last.onPressed, isNotNull);
+
+      // Reopening the reject dialog preserves the typed reason.
+      await tester.tap(find.text('Reject'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cannot verify this club right now.'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    },
+  );
 }

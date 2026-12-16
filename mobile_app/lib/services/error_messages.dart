@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 import 'package:mobile_app/models/user_facing_exception.dart';
 import 'network_error_stub.dart' if (dart.library.io) 'network_error_io.dart';
@@ -31,6 +32,16 @@ String? extractServerErrorMessage(http.Response response) {
     // Non-JSON error body; fall back to the generic message.
   }
   return null;
+}
+
+/// Throws a [UserFacingException] with the server's message on a 4xx
+/// [response], or a generic [Exception] for other non-2xx statuses.
+void checkResponse(http.Response response, String action, String tag) {
+  if (response.statusCode >= 200 && response.statusCode < 300) return;
+  final message = extractServerErrorMessage(response);
+  if (message != null) throw UserFacingException(message);
+  debugPrint('[$tag] $action failed (${response.statusCode})');
+  throw Exception('Could not $action');
 }
 
 /// Maps any thrown [error] to a short, plain-language sentence safe to show in

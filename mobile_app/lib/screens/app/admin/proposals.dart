@@ -80,7 +80,7 @@ class _AdminProposalsScreenState extends State<AdminProposalsScreen> {
     }
   }
 
-  Future<void> _approveProposal(
+  Future<bool> _approveProposal(
     OrganizationProposal proposal,
     String stravaClubId,
     List<String> sportTypes,
@@ -91,33 +91,37 @@ class _AdminProposalsScreenState extends State<AdminProposalsScreen> {
         stravaClubId: stravaClubId,
         sportTypes: sportTypes,
       );
-      if (!mounted) return;
+      if (!mounted) return true;
       setState(() {
         _replaceProposal(proposal.copyWith(status: ProposalStatus.approved));
       });
       _showSnackBar('Approved ${proposal.clubName}.');
+      return true;
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       _showSnackBar(
         friendlyErrorMessage(e, action: 'Could not approve proposal'),
       );
+      return false;
     }
   }
 
-  Future<void> _rejectProposal(
+  Future<bool> _rejectProposal(
     OrganizationProposal proposal,
     String reason,
   ) async {
     try {
       final updated = await _service.rejectProposal(proposal.id, reason);
-      if (!mounted) return;
+      if (!mounted) return true;
       setState(() => _replaceProposal(updated));
       _showSnackBar('Rejected ${proposal.clubName}.');
+      return true;
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       _showSnackBar(
         friendlyErrorMessage(e, action: 'Could not reject proposal'),
       );
+      return false;
     }
   }
 
