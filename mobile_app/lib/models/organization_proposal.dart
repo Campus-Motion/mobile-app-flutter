@@ -52,6 +52,24 @@ class OrganizationProposal {
     );
   }
 
+  OrganizationProposal copyWith({
+    ProposalStatus? status,
+    String? rejectionReason,
+  }) {
+    return OrganizationProposal(
+      id: id,
+      clubName: clubName,
+      stravaUrl: stravaUrl,
+      description: description,
+      contactName: contactName,
+      contactEmail: contactEmail,
+      isOrganizer: isOrganizer,
+      status: status ?? this.status,
+      rejectionReason: rejectionReason ?? this.rejectionReason,
+      submittedAt: submittedAt,
+    );
+  }
+
   /// The body of `POST /organization-proposals`: the fields the form fills in.
   Map<String, dynamic> toRequestJson() {
     return {

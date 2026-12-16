@@ -92,6 +92,11 @@ void main() {
         proposal.toJson(),
         containsPair('submitted_at', '2026-12-01T09:30:00.000Z'),
       );
+
+      final updated = proposal.copyWith(status: ProposalStatus.approved);
+      expect(updated.status, ProposalStatus.approved);
+      expect(updated.clubName, 'Night Riders');
+      expect(updated.rejectionReason, 'No public Strava page.');
     });
   });
 

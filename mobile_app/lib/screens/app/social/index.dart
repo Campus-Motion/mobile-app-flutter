@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/screens/app/organizations/clubs_tab.dart';
+import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/follow_button.dart';
 import 'package:mobile_app/widgets/search_field.dart';
 import 'package:mobile_app/screens/app/feed/events_feed_view.dart';
@@ -468,11 +470,79 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
     );
   }
 
+  Future<void> _copyMemberId(int memberId) async {
+    await Clipboard.setData(ClipboardData(text: '$memberId'));
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(content: Text('Member ID $memberId copied to clipboard')),
+    );
+  }
+
+  Widget _buildMemberIdCard(int memberId) {
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      border: Border.all(color: AppColors.divider),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Icon(
+              Icons.badge_outlined,
+              color: AppColors.primaryDark,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Your member ID',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '$memberId',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () => _copyMemberId(memberId),
+            icon: const Icon(Icons.copy_outlined, color: AppColors.primaryDark),
+            tooltip: 'Copy member ID',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSearchTab() {
+    final currentUserId = _authService.currentUser?.id;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
       child: Column(
         children: [
+          if (currentUserId != null) _buildMemberIdCard(currentUserId),
           SearchField(
             controller: _searchController,
             onChanged: _onSearchChanged,
@@ -486,23 +556,29 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
 
   Widget _buildSearchResults() {
     if (_searchQuery.length < _minSearchLength) {
-      return const EmptyState(
-        icon: Icons.person_search_outlined,
-        title: 'Find people',
-        subtitle: 'Type at least 2 letters of a username.',
+      return _buildScrollablePlaceholder(
+        const EmptyState(
+          icon: Icons.person_search_outlined,
+          title: 'Find people',
+          subtitle: 'Type at least 2 letters of a username.',
+        ),
       );
     }
     if (_isSearching) return const LoadingState();
     if (_searchFailed) {
-      return ErrorState(
-        message: 'Search is unavailable right now.',
-        onRetry: () => _searchUsers(_searchQuery),
+      return _buildScrollablePlaceholder(
+        ErrorState(
+          message: 'Search is unavailable right now.',
+          onRetry: () => _searchUsers(_searchQuery),
+        ),
       );
     }
     if (_searchResults.isEmpty) {
-      return EmptyState(
-        icon: Icons.person_off_outlined,
-        title: 'No members match "$_searchQuery"',
+      return _buildScrollablePlaceholder(
+        EmptyState(
+          icon: Icons.person_off_outlined,
+          title: 'No members match "$_searchQuery"',
+        ),
       );
     }
 

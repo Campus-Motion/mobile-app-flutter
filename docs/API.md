@@ -114,6 +114,16 @@ Partner clubs whose Strava events are relayed into the feed. Full contract, incl
 | GET | `/users/me/organization-proposals` | Proposals the user submitted (data export). |
 | POST | `/organization-proposals` | Propose a club. |
 
+### Admin (`AdminService`)
+
+All admin endpoints require the `admin` role and return `403 Forbidden` to other users. Full contract: [api/organizations.md](api/organizations.md#admin-endpoints-adminservice).
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/admin/organization-proposals?status=` | List club proposals (newest first), optionally filtered by `pending`, `approved` or `rejected`. |
+| POST | `/admin/organization-proposals/{id}/approve` | Approve a pending proposal with `strava_club_id` and `sport_types`; returns the new active `Organization`. |
+| POST | `/admin/organization-proposals/{id}/reject` | Reject a pending proposal with `reason` (at least 10 characters); returns the updated `OrganizationProposal`. |
+
 ## Models
 
 Each response is parsed into a model in `mobile_app/lib/models/`: `User`, `UserPreferences`, `HealthData`, `Activity`, `Event`, `NewsItem`, `Organization`, `OrganizationProposal`. JSON keys are `snake_case`; Dart fields are `camelCase`; the mapping lives in each model's `fromJson` and `toJson`. A new field must be optional or defaulted in `fromJson` so older payloads still parse.

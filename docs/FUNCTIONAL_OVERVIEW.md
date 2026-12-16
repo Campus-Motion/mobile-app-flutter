@@ -66,6 +66,6 @@ Any feature that touches health data, location, or what other users can see must
 | Event details screen | In progress |
 | Events feed from partner clubs (Strava) | Working (day-grouped feed in Social > Feed and the full feed opened from Home and Sport, followed clubs first; relayed events link to Strava with "View on Strava"; live Strava relay in progress) |
 | Club directory and following clubs | Working |
-| In-app admin portal | Planned (epic) |
+| In-app admin portal | In progress (role-gated admin hub and club proposal review working; organization and event management planned) |
 
 The GitHub issues and epics are the source of truth for planned work: <https://github.com/Campus-Motion/mobile-app-v2/issues>.

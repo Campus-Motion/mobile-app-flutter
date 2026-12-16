@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/screens/app/admin/index.dart';
+import 'package:mobile_app/screens/app/admin/proposals.dart';
 import 'package:mobile_app/screens/app/profile/settings.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
@@ -36,12 +37,19 @@ void main() {
   group('as an admin', () {
     signInAs('admin');
 
-    testWidgets('the admin route opens the admin hub', (tester) async {
+    testWidgets('the admin route opens the admin hub and links to proposals', (
+      tester,
+    ) async {
       await tester.pumpWidget(app(route: AppRoutes.admin));
       await tester.pumpAndSettle();
 
       expect(find.byType(AdminIndexScreen), findsOneWidget);
-      expect(find.text('No admin tools yet'), findsOneWidget);
+      expect(find.text('Club proposals'), findsOneWidget);
+
+      await tester.tap(find.text('Club proposals'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AdminProposalsScreen), findsOneWidget);
     });
 
     testWidgets('Settings links to the admin hub', (tester) async {
@@ -64,6 +72,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AdminIndexScreen), findsNothing);
+      expect(
+        find.text('You are not authorized to open this page.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the admin proposals route says "not authorized"', (
+      tester,
+    ) async {
+      await tester.pumpWidget(app(route: AppRoutes.adminProposals));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AdminProposalsScreen), findsNothing);
       expect(
         find.text('You are not authorized to open this page.'),
         findsOneWidget,

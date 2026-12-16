@@ -123,6 +123,7 @@ Every screen is registered in `AppRoutes`:
 | `organizationDetails` | `/organizations/details` | `OrganizationDetailsScreen` (a partner club's page; `int` id argument) |
 | `proposeOrganization` | `/organizations/propose` | `ProposeOrganizationScreen` ("Add your club", from Settings and the Clubs tab) |
 | `admin` | `/admin` | `AdminIndexScreen` (admins only; anyone else gets "not authorized") |
+| `adminProposals` | `/admin/proposals` | `AdminProposalsScreen` (admins only; review, approve or reject club proposals) |
 
 To add a screen: add a constant, add a `case` in `generateRoute`, navigate with `Navigator.pushNamed(context, AppRoutes.<name>)`. Pass arguments through `RouteSettings.arguments`, not by constructing `MaterialPageRoute` inline in a screen. This table must be updated in the same PR.
 

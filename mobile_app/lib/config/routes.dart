@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/screens/app/activity/details.dart';
 import 'package:mobile_app/screens/app/admin/index.dart';
+import 'package:mobile_app/screens/app/admin/proposals.dart';
 import 'package:mobile_app/screens/app/activity/index.dart';
 import 'package:mobile_app/screens/app/activity/record.dart';
 import 'package:mobile_app/screens/app/events/details.dart';
@@ -44,6 +45,7 @@ class AppRoutes {
   static const String activityDetails = '/activities/details';
   static const String heatmaps = '/heatmaps';
   static const String admin = '/admin';
+  static const String adminProposals = '/admin/proposals';
   static const String organizationDetails = '/organizations/details';
   static const String proposeOrganization = '/organizations/propose';
 
@@ -258,16 +260,22 @@ class AppRoutes {
           settings: routeSettings,
         );
       case admin:
-        if (AuthService().currentUser?.isAdmin ?? false) {
-          return MaterialPageRoute(
-            builder: (_) => const AdminIndexScreen(),
-            settings: routeSettings,
-          );
-        }
-        return _errorRoute('You are not authorized to open this page.');
+        return _adminRoute((_) => const AdminIndexScreen(), routeSettings);
+      case adminProposals:
+        return _adminRoute((_) => const AdminProposalsScreen(), routeSettings);
       default:
         return _errorRoute('No route defined for ${routeSettings.name}');
     }
+  }
+
+  static Route<dynamic> _adminRoute(
+    WidgetBuilder builder,
+    RouteSettings routeSettings,
+  ) {
+    if (AuthService().currentUser?.isAdmin ?? false) {
+      return MaterialPageRoute(builder: builder, settings: routeSettings);
+    }
+    return _errorRoute('You are not authorized to open this page.');
   }
 
   static Route<dynamic> _errorRoute(String message) {
