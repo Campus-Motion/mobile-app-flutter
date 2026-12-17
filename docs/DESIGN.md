@@ -59,6 +59,9 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `AppButton` | `app_button.dart` | Every button. Variants `primary`, `secondary`, `outline`, `danger`; `isLoading` shows a spinner and blocks taps; optional `icon`. |
 | `StatItem` | `stat_item.dart` | A figure with unit and label ("12.4 km, Distance"). |
 | `ActivityCard` | `activity_card.dart` | One logged activity: sport icon and colour, title, date, duration, public or private badge. Delegates sport icon and colour lookup to `ActivityType`. |
+| `ActivitiesTab` | `activities_tab.dart` | Personal activities tab body for the Activity Hub: start workout button, offline sync banner, `WeeklySummaryCard`, search/sort/type filter bar, and paginated `ActivityCard` list with delete confirmation. |
+| `ActivityEventsTab` | `activity_events_tab.dart` | Events tab body for the Activity Hub: upcoming joined events carousel (`EventPreviewCard`), `Find events` button, past joined events list, and loading/empty/error states. |
+| `ConnectedTrailTab` | `connected_trail_tab.dart` | Placeholder tab body (`EmptyState`) for the upcoming Connected Trail feature in the Activity Hub. |
 | `EventPreviewCard` | `event_preview_card.dart` | An upcoming-event preview: compact square tile for horizontal carousels by default (showing `EventCountdownBadge` for events within 7 days), or a full-width feed card (`fullWidth: true`) with organization logo and name, pin icon, location and `SourceBadge`. |
 | `EventCountdownBadge` | `event_countdown_badge.dart` | Compact pill badge pairing `Icons.schedule` with a relative countdown label (`Today`, `Tomorrow`, `In N days`) using `AppColors.primaryDark` on `AppColors.cardBackground`. |
 | `SourceBadge` | `source_badge.dart` | Small "via Strava" chip shown on relayed partner club events and clubs. |
@@ -85,10 +88,11 @@ Check this list before building anything. Reuse first, compose second, create a 
 | `ActivityTypeFilterDropdown` | `activity_type_filter_dropdown.dart` | Discreet dropdown button opening a vertical multi-select column of `ActivityType.values` (`Run`, `Cycle`, `Walk`, `Hike`, `Swim`, `Other`) for filtering the Activity Hub list. |
 | `ScreenHeader` | `screen_header.dart` | Back button and centred title at the top of a pushed screen (Settings, Admin, Club). |
 | `LabeledTextField` | `labeled_text_field.dart` | Outlined form field with a floating label, optional suffix icon, character counter and validator. |
-| `SearchField` | `search_field.dart` | Filled search input with a search icon (Find people, Clubs). |
+| `LogActivitySheet` | `log_activity_sheet.dart` | Modal bottom-sheet form for manual activity logging and `.FIT` file or folder imports, defaulting visibility to private (`isPublic = false`). |
+| `SearchField` | `search_field.dart` | Filled search input with a search icon, optional clear button, and focus/submit callbacks (Find people, Clubs, Activity Hub). |
 | `FollowButton` | `follow_button.dart` | Compact Follow / Following toggle for members and clubs; the "following" label is configurable ("Unfollow" for members), and `isPending` shows a spinner and ignores taps. |
 | `OrganizationAvatar` | `organization_avatar.dart` | A club's logo, or its initials on the brand tint when it has none. |
-| `OrganizationCard` | `organization_card.dart` | One partner club in a list: `OrganizationAvatar` (logo or initials), name, sports from `ActivityType`, follower count, `SourceBadge` and an optional `FollowButton`. |
+| `OrganizationCard` | `organization_card.dart` | One partner club in a list: `OrganizationAvatar` (logo or initials), name, sports from `ActivityType`, follower count, `SourceBadge`, optional `FollowButton`, and optional `badge` and `footer` slots. |
 | `ProposalCard` | `proposal_card.dart` | One submitted club proposal in the admin review list: club name, icon-and-label status badge (`Pending`, `Approved`, `Rejected`), contact name, submission date and description or rejection preview. |
 | `ActivitySortDropdown` | `activity_sort_dropdown.dart` | Discreet dropdown button opening a menu of `ActivitySortOption` values (`Newest`, `Longest distance`, `Longest duration`) for ordering the Activity Hub list, with a minimum 48x48 tap target. |
 | `PasswordField` | `password_field.dart` | Filled password input with lock prefix icon, error border styling, and an accessible show/hide visibility toggle. |

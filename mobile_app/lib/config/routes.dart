@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_app/models/activity.dart';
+import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/screens/app/activity/details.dart';
 import 'package:mobile_app/screens/app/admin/index.dart';
+import 'package:mobile_app/screens/app/admin/organization_edit.dart';
+import 'package:mobile_app/screens/app/admin/organizations.dart';
 import 'package:mobile_app/screens/app/admin/proposals.dart';
 import 'package:mobile_app/screens/app/activity/index.dart';
 import 'package:mobile_app/screens/app/activity/record.dart';
@@ -46,6 +49,8 @@ class AppRoutes {
   static const String heatmaps = '/heatmaps';
   static const String admin = '/admin';
   static const String adminProposals = '/admin/proposals';
+  static const String adminOrganizations = '/admin/organizations';
+  static const String adminOrganizationEdit = '/admin/organizations/edit';
   static const String organizationDetails = '/organizations/details';
   static const String proposeOrganization = '/organizations/propose';
 
@@ -263,6 +268,24 @@ class AppRoutes {
         return _adminRoute((_) => const AdminIndexScreen(), routeSettings);
       case adminProposals:
         return _adminRoute((_) => const AdminProposalsScreen(), routeSettings);
+      case adminOrganizations:
+        return _adminRoute(
+          (_) => const AdminOrganizationsScreen(),
+          routeSettings,
+        );
+      case adminOrganizationEdit:
+        final args = routeSettings.arguments;
+        final organizationId = args is int
+            ? args
+            : (args is Organization ? args.id : null);
+        final initialOrganization = args is Organization ? args : null;
+        return _adminRoute(
+          (_) => AdminOrganizationEditScreen(
+            organizationId: organizationId,
+            initialOrganization: initialOrganization,
+          ),
+          routeSettings,
+        );
       default:
         return _errorRoute('No route defined for ${routeSettings.name}');
     }

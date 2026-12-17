@@ -552,5 +552,94 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'preserves search query, sort order, and type filter when switching tabs',
+      (tester) async {
+        configureViewport(tester);
+        MockDataService().seedMockActivities([
+          ...buildSeedActivities(),
+          {
+            'id': 13,
+            'title': 'Early Lake Sprint',
+            'type': 'run',
+            'user_id': 1,
+            'is_public': false,
+            'duration': 20.0,
+            'distance_km': 4.0,
+            'created_at': '2026-12-10T08:00:00Z',
+            'started_at': '2026-12-10T08:00:00Z',
+          },
+          {
+            'id': 14,
+            'title': 'Lake Geneva Cycle',
+            'type': 'cycle',
+            'user_id': 1,
+            'is_public': false,
+            'duration': 95.0,
+            'distance_km': 35.0,
+            'created_at': '2026-12-04T09:00:00Z',
+            'started_at': '2026-12-04T09:00:00Z',
+          },
+        ]);
+
+        await tester.pumpWidget(const MaterialApp(home: ActivityIndexScreen()));
+        await tester.pumpAndSettle();
+
+        // Filter by title containing "lake".
+        await tester.enterText(
+          find.byKey(const ValueKey<String>('activity_search_field')),
+          'lake',
+        );
+        await tester.pumpAndSettle();
+
+        // Sort by Longest distance (differs from default Newest order).
+        await tester.tap(
+          find.byKey(const ValueKey<String>('activity_sort_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(
+            const ValueKey<String>('activity_sort_option_longestDistance'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Exclude cycle via ActivityTypeFilterDropdown.
+        await tester.tap(find.byType(ActivityTypeFilterDropdown));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey<String>('activity_filter_option_cycle')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ActivityCard), findsNWidgets(2));
+        expect(
+          tester.getTopLeft(find.text('Morning Lake Jog')).dy,
+          lessThan(tester.getTopLeft(find.text('Early Lake Sprint')).dy),
+        );
+
+        // Switch to Events and back to Activities.
+        await tester.tap(find.text('Events'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Activities'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ActivityCard), findsNWidgets(2));
+        expect(find.text('Lake Geneva Cycle'), findsNothing);
+        expect(find.text('Morges Bike Ride'), findsNothing);
+        expect(find.text('Forest Trail Hike'), findsNothing);
+        expect(
+          find.byKey(const ValueKey<String>('activity_search_clear_button')),
+          findsOneWidget,
+        );
+        expect(
+          tester.getTopLeft(find.text('Morning Lake Jog')).dy,
+          lessThan(tester.getTopLeft(find.text('Early Lake Sprint')).dy),
+        );
+      },
+    );
   });
 }
