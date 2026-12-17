@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/screens/app/activity/index.dart';
+import 'package:mobile_app/screens/app/feed/index.dart';
 import 'package:mobile_app/screens/app/heatmap/index.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
@@ -52,6 +53,7 @@ void main() {
           pickFitFolder: pickFitFolder,
         ),
         AppRoutes.heatmaps: (_) => const HeatmapScreen(),
+        AppRoutes.feed: (_) => const FeedIndexScreen(),
         AppRoutes.dashboard: (_) => const Scaffold(body: Text('Dashboard')),
         AppRoutes.social: (_) => const Scaffold(body: Text('Social')),
         AppRoutes.profile: (_) => const Scaffold(body: Text('Profile')),
@@ -359,7 +361,7 @@ void main() {
     );
 
     testWidgets(
-      'Past Group Events checkbox filters only events in which the user participated',
+      'Events tab lists only joined events and links to the feed to find more',
       (tester) async {
         tester.view.physicalSize = const Size(800, 2800);
         tester.view.devicePixelRatio = 1.0;
@@ -368,27 +370,20 @@ void main() {
         await tester.pumpWidget(buildTestApp());
         await tester.pumpAndSettle();
 
-        // Switch to Events tab
         await tester.tap(find.text('Events'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Past Group Events'), findsOneWidget);
-        expect(find.text('Participated only'), findsOneWidget);
-
-        final checkbox = tester.widget<Checkbox>(find.byType(Checkbox));
-        expect(checkbox.value, isFalse);
-
-        // By default (unchecked), both past events (104 and 105) are shown
-        expect(find.text('Past Campus Welcome Run'), findsOneWidget);
-        expect(find.text('Lakeside Track Recovery Session'), findsOneWidget);
-
-        // Check "Participated only" filter
-        await tester.tap(find.text('Participated only'));
-        await tester.pumpAndSettle();
-
-        // Now only Event 104 (where Robin.Doe participated) is shown
+        expect(find.text('My upcoming events'), findsOneWidget);
+        expect(find.text('Past events'), findsOneWidget);
+        // Robin.Doe joined event 104 but not 105.
         expect(find.text('Past Campus Welcome Run'), findsOneWidget);
         expect(find.text('Lakeside Track Recovery Session'), findsNothing);
+        // Events are joined from the details screen, not from this list.
+        expect(find.text('Join Event'), findsNothing);
+
+        await tester.tap(find.text('Find events'));
+        await tester.pumpAndSettle();
+        expect(find.byType(FeedIndexScreen), findsOneWidget);
       },
     );
 

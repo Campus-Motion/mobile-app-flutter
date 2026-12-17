@@ -487,7 +487,9 @@ void main() {
     ) async {
       configureViewport(tester);
       MockDataService().requestOverride = (method, path) =>
-          method == 'GET' && path == '/events' ? failingResponse : null;
+          method == 'GET' && path == '/users/me/events'
+          ? failingResponse
+          : null;
 
       await tester.pumpWidget(host(const ActivityIndexScreen()));
       await tester.pumpAndSettle();
@@ -497,6 +499,18 @@ void main() {
         findsOneWidget,
       );
       expectNoRawErrorText(tester, within: find.byType(SnackBar));
+
+      // The Events tab keeps the error with a retry instead of an empty list.
+      await tester.tap(find.text('Events'));
+      await tester.pumpAndSettle();
+      expect(find.text('No upcoming events'), findsNothing);
+      expect(find.text('Retry'), findsOneWidget);
+
+      MockDataService().requestOverride = null;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsNothing);
+      expect(find.text('My upcoming events'), findsOneWidget);
     });
 
     testWidgets(

@@ -81,7 +81,7 @@ Special-category data. See [ARCHITECTURE.md](ARCHITECTURE.md#6-privacy-architect
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/events` | List. Query: `limit`, `offset`, `after` (ISO 8601, upcoming only), `organization_ids` (comma-separated), `followed_only` (`true`). |
-| GET | `/users/me/events` | Events the signed-in user joined (includes `joined_at`, used by the Settings data export). Query: `limit` (default `20`, max `100`), `offset`, `after`, `before`. Returns `{ data, meta: { total, limit, offset, has_more } }`. |
+| GET | `/users/me/events` | Events the signed-in user joined (includes `joined_at`), ordered by start time. Used by the Sport tab's Events list and the Settings data export. Query: `limit` (default `20`, max `100`), `offset`, `after`, `before`. Returns `{ data, meta: { total, limit, offset, has_more } }`. |
 | GET | `/events/{id}` | One event. |
 | GET | `/events/{id}/participants` | Participants (list of users). |
 | POST | `/events/{id}/participants` | Join. |
@@ -113,6 +113,15 @@ Partner clubs whose Strava events are relayed into the feed. Full contract, incl
 | GET | `/users/me/organizations` | Organizations the user follows. |
 | GET | `/users/me/organization-proposals` | Proposals the user submitted (data export). |
 | POST | `/organization-proposals` | Propose a club. |
+
+### Admin (`AdminService`)
+
+Admin-only endpoints (403 for non-admins). Full contract: [api/organizations.md](api/organizations.md#admin-endpoints-adminservice).
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/admin/organizations` | All partner organizations, any status. Query: `status` (`active` or `paused`). |
+| PUT | `/admin/organizations/{id}` | Update `name`, `description`, `logo_url`, `strava_club_id` (`null` unlinks from Strava), `sport_types`, or `status` (`active` or `paused`). |
 
 ## Models
 

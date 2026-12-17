@@ -42,7 +42,7 @@ On the backend, organizations extend the existing `communities` table; `events.c
 |---|---|---|---|
 | `source` | `campus_motion` or `strava` | `campus_motion` | Where the event comes from. |
 | `organization` | organization summary or `null` | `null` | Who organizes it; `null` for Campus Motion's own events. |
-| `strava_url` | string or `null` | `null` | Link to the event on Strava (existing column). |
+| `strava_url` | string or `null` | `null` | Link to the event on Strava (existing column). The app shows "View on Strava" only for a group event page, `https://www.strava.com/clubs/<id or slug>/group_events/<id>`. |
 | `location` | string or `null` | `null` | Meeting point. |
 | `is_pinned` | boolean | `false` | Shown first in the feed. |
 
@@ -77,7 +77,7 @@ Admin responses also include `is_hidden` (boolean).
 | GET | `/organizations/{id}/events?after=` | 200, its visible events, by start time | 404 unknown or not active |
 | POST | `/organizations/{id}/followers` | 201 `{ "follower_count": 43 }` | 404, 409 already following |
 | DELETE | `/organizations/{id}/followers` | 200 `{ "follower_count": 42 }` | 404 unknown or not following. Works on a paused organization, so a user can always unfollow. |
-| GET | `/users/me/organizations` | 200, the organizations the user follows, paused ones included (with their `status`), so the data export is complete | |
+| GET | `/users/me/organizations` | 200, the organizations the user follows, paused ones included (with their `status`), so the data export is complete. The feed also uses it to know whether the user follows any club | |
 | GET | `/users/me/organization-proposals` | 200, the proposals the user submitted, for the data export | |
 | POST | `/organization-proposals` | 201, the proposal (`status: pending`) | 400 missing or non-text field, a `strava_url` that is not a Strava club link (`https://www.strava.com/clubs/<id or slug>`), or no consent, 409 the club is already proposed or a partner |
 

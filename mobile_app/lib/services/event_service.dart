@@ -55,6 +55,7 @@ class EventService {
     int? limit,
     String? offset,
     String? after,
+    String? before,
     List<int>? organizationIds,
     bool followedOnly = false,
   }) async {
@@ -62,6 +63,7 @@ class EventService {
     if (limit != null) params['limit'] = limit.toString();
     if (offset != null) params['offset'] = offset;
     if (after != null) params['after'] = after;
+    if (before != null) params['before'] = before;
     if (organizationIds != null) {
       params['organization_ids'] = organizationIds.join(',');
     }
@@ -85,64 +87,76 @@ class EventService {
     }
   }
 
+  /// Events the signed-in user joined, from `GET /users/me/events`, ordered
+  /// by start time.
+  Future<List<Event>> getJoinedEvents({int limit = 100}) async {
+    final page = await _getJoinedEventsPage(limit: limit, offset: 0);
+    return page.items.map(Event.fromJson).toList();
+  }
+
   /// Fetches every page of events the signed-in user joined from
   /// `GET /users/me/events` for the GDPR data export.
   Future<List<Map<String, dynamic>>> exportJoinedEvents({
     int pageSize = 100,
   }) async {
-    final effectiveLimit = pageSize.clamp(1, 100);
     final events = <Map<String, dynamic>>[];
     final seenIds = <Object>{};
     var offset = 0;
 
     while (true) {
-      final query = Uri(
-        queryParameters: {
-          'limit': effectiveLimit.toString(),
-          'offset': offset.toString(),
-        },
-      ).query;
-      final response = await _apiService.get('/users/me/events?$query');
-      if (response.statusCode != 200) {
-        throw Exception('Unable to export joined events');
-      }
-
-      final decoded = json.decode(response.body);
-      final List<dynamic> list;
-      var hasMore = false;
-      if (decoded is Map) {
-        list = decoded['data'] as List? ?? const [];
-        final meta = decoded['meta'];
-        if (meta is Map) {
-          hasMore = meta['has_more'] == true;
-        }
-      } else if (decoded is List) {
-        list = decoded;
-      } else {
-        list = const [];
-      }
-
-      final pageItems = list
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
-      for (final item in pageItems) {
+      final page = await _getJoinedEventsPage(limit: pageSize, offset: offset);
+      for (final item in page.items) {
         final id = item['id'];
         if (id == null || seenIds.add(id)) {
           events.add(item);
         }
       }
 
-      if (!hasMore) {
+      if (!page.hasMore) {
         break;
       }
-      if (pageItems.isEmpty) {
+      if (page.items.isEmpty) {
         throw Exception('Unable to export joined events');
       }
-      offset += pageItems.length;
+      offset += page.items.length;
     }
 
     return events;
+  }
+
+  Future<({List<Map<String, dynamic>> items, bool hasMore})>
+  _getJoinedEventsPage({required int limit, required int offset}) async {
+    final query = Uri(
+      queryParameters: {
+        'limit': limit.clamp(1, 100).toString(),
+        'offset': offset.toString(),
+      },
+    ).query;
+    final response = await _apiService.get('/users/me/events?$query');
+    if (response.statusCode != 200) {
+      throw Exception('Unable to load joined events');
+    }
+
+    final decoded = json.decode(response.body);
+    final List<dynamic> list;
+    var hasMore = false;
+    if (decoded is Map) {
+      list = decoded['data'] as List? ?? const [];
+      final meta = decoded['meta'];
+      if (meta is Map) {
+        hasMore = meta['has_more'] == true;
+      }
+    } else if (decoded is List) {
+      list = decoded;
+    } else {
+      list = const [];
+    }
+
+    final items = list
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    return (items: items, hasMore: hasMore);
   }
 
   Future<Event> getEvent(int id) async {

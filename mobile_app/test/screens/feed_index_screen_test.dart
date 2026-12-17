@@ -17,6 +17,7 @@ import 'package:mobile_app/screens/app/social/index.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
+import 'package:mobile_app/services/organization_service.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
 import 'package:mobile_app/widgets/loading_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
@@ -197,9 +198,13 @@ void main() {
           ],
         };
 
+        // The user follows no club here, so no "From your clubs" section.
         mock.requestOverride = (method, path) {
           if (method == 'GET' && path == '/events') {
             return http.Response(json.encode(payload), 200);
+          }
+          if (method == 'GET' && path == '/users/me/organizations') {
+            return http.Response(json.encode({'data': <dynamic>[]}), 200);
           }
           return null;
         };
@@ -267,6 +272,8 @@ void main() {
       'paginates near the end of the list and avoids duplicates on refresh',
       (tester) async {
         usePhoneViewport(tester);
+        // Without followed clubs, every card comes from the paginated list.
+        await OrganizationService().unfollow(1);
 
         await tester.pumpWidget(
           const MaterialApp(
@@ -276,17 +283,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Initial page loads 3 events with the pinned event already on page 1.
-        expect(find.byType(EventPreviewCard), findsNWidgets(3));
+        // Initial page loads 3 events with the pinned event already on page 1,
+        // below the ongoing "Lunchtime Campus Loop" under "Happening now".
+        expect(find.byType(EventPreviewCard), findsNWidgets(4));
+        expect(find.text('Happening now'), findsOneWidget);
         expect(find.text('Sunday Long Run'), findsOneWidget);
-        expect(
-          tester
-              .widgetList<EventPreviewCard>(find.byType(EventPreviewCard))
-              .first
-              .event
-              .isPinned,
-          isTrue,
-        );
+        final firstCards = tester
+            .widgetList<EventPreviewCard>(find.byType(EventPreviewCard))
+            .toList();
+        expect(firstCards.first.event.title, 'Lunchtime Campus Loop');
+        expect(firstCards[1].event.isPinned, isTrue);
 
         // Scroll to trigger next pages.
         await tester.drag(find.byType(ListView), const Offset(0, -600));
@@ -295,7 +301,7 @@ void main() {
         final loadedCardsBeforeDetails = tester
             .widgetList<EventPreviewCard>(find.byType(EventPreviewCard))
             .toList();
-        expect(loadedCardsBeforeDetails.length, greaterThan(3));
+        expect(loadedCardsBeforeDetails.length, greaterThan(4));
 
         // Opening an event from page 2 and returning preserves loaded pages.
         final secondPageTitle = loadedCardsBeforeDetails.last.event.title;
@@ -312,7 +318,7 @@ void main() {
           tester
               .widgetList<EventPreviewCard>(find.byType(EventPreviewCard))
               .length,
-          greaterThan(3),
+          greaterThan(4),
         );
 
         // Pull to refresh resets to the first page with no duplicates.
@@ -326,7 +332,7 @@ void main() {
             .widgetList<EventPreviewCard>(find.byType(EventPreviewCard))
             .toList();
         final ids = cardsAfterRefresh.map((c) => c.event.id).toList();
-        expect(ids.length, 3);
+        expect(ids.length, 4);
         expect(ids.toSet().length, ids.length);
       },
     );

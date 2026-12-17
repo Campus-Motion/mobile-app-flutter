@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:mobile_app/widgets/empty_state.dart';
+import 'package:mobile_app/config/routes.dart';
+import 'package:mobile_app/constants/colors.dart';
+import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/screen_header.dart';
 
@@ -14,12 +16,57 @@ class AdminIndexScreen extends StatelessWidget {
       padding: EdgeInsets.zero,
       children: [
         const ScreenHeader(title: 'Admin'),
-        const EmptyState(
-          icon: Icons.admin_panel_settings_outlined,
-          title: 'No admin tools yet',
-          subtitle:
-              'Club proposals, partner clubs and event moderation '
-              'will appear here.',
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: AppCard(
+            padding: const EdgeInsets.all(16),
+            borderRadius: 16,
+            border: Border.all(color: AppColors.divider),
+            onTap: () =>
+                Navigator.pushNamed(context, AppRoutes.adminOrganizations),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: const BoxDecoration(
+                    color: AppColors.primaryLight,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.groups_outlined,
+                    color: AppColors.primaryDark,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Partner clubs',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Edit clubs, sports and pause or resume the relay',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+              ],
+            ),
+          ),
         ),
       ],
     );

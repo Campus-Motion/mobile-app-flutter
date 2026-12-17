@@ -103,7 +103,10 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
     final totalSecs = (paceMin * 60.0).round();
     final mins = totalSecs ~/ 60;
     final secs = totalSecs % 60;
-    return "$mins:${secs.toString().padLeft(2, '0')}";
+    final formatted = "$mins:${secs.toString().padLeft(2, '0')}";
+    return ActivityCard.isDistanceEstimated(activity)
+        ? '~$formatted'
+        : formatted;
   }
 
   (int, int)? _calculateElevationGainLoss() =>
