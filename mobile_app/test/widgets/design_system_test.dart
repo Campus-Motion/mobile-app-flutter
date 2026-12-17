@@ -106,7 +106,7 @@ void main() {
       );
 
       expect(find.text('Morning Run'), findsOneWidget);
-      expect(find.text('5.8 km'), findsOneWidget);
+      expect(find.text('~5.8 km'), findsOneWidget);
       expect(find.text('35m'), findsOneWidget);
       expect(find.text('RUN'), findsOneWidget);
       expect(find.byIcon(Icons.lock_outline), findsOneWidget);

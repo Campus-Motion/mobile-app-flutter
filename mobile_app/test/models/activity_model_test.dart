@@ -176,12 +176,13 @@ void main() {
         createdAt: DateTime(2026, 11, 16),
       );
 
+      expect(ActivityCard.isDistanceEstimated(activity), isFalse);
       expect(ActivityCard.getActivityDistanceKm(activity), 6.4);
       expect(ActivityCard.getActivityDistanceString(activity), '6.4 km');
       expect(ActivityCard.getActivityDurationString(activity.duration), '30m');
     });
 
-    test('falls back to pace estimate when distanceKm is null', () {
+    test('marks pace-estimated distance with ~ when distanceKm is null', () {
       final cycle = Activity(
         id: 2,
         title: 'Afternoon Cycle',
@@ -192,8 +193,9 @@ void main() {
         createdAt: DateTime(2026, 11, 16),
       );
 
+      expect(ActivityCard.isDistanceEstimated(cycle), isTrue);
       expect(ActivityCard.getActivityDistanceKm(cycle), 30.0);
-      expect(ActivityCard.getActivityDistanceString(cycle), '30.0 km');
+      expect(ActivityCard.getActivityDistanceString(cycle), '~30.0 km');
       expect(ActivityCard.getActivityDurationString(cycle.duration), '1h 30m');
     });
 
@@ -207,6 +209,7 @@ void main() {
         createdAt: DateTime(2026, 11, 16),
       );
 
+      expect(ActivityCard.isDistanceEstimated(empty), isFalse);
       expect(ActivityCard.getActivityDistanceKm(empty), isNull);
       expect(ActivityCard.getActivityDistanceString(empty), '--');
       expect(ActivityCard.getActivityDurationString(empty.duration), '--');

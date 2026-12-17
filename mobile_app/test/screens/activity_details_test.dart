@@ -85,6 +85,7 @@ void main() {
       expect(find.text('Pace'), findsOneWidget);
       expect(find.text('Elevation'), findsOneWidget);
       expect(find.text('6.2'), findsOneWidget);
+      expect(find.text('5:34'), findsOneWidget);
       expect(find.text('35'), findsOneWidget);
       expect(find.text('min'), findsOneWidget);
       expect(find.text('+13 / -13'), findsOneWidget);
@@ -371,5 +372,41 @@ void main() {
       expect(find.byType(ActivityDetailsScreen), findsOneWidget);
       expect(find.text('Morning Campus Run'), findsOneWidget);
     });
+
+    testWidgets(
+      'prefixes estimated distance and pace with ~ when distanceKm is null',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        final estimated = await ActivityService().createActivity(
+          Activity(
+            id: 0,
+            title: 'Afternoon Cycle',
+            type: 'cycle',
+            userId: 1,
+            isPublic: false,
+            createdAt: DateTime.now(),
+            duration: 90.0,
+          ),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ActivityDetailsScreen(
+              activityId: estimated.id,
+              tileProvider: FakeTileProvider(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('~30.0'), findsOneWidget);
+        expect(find.text('km'), findsOneWidget);
+        expect(find.text('~3:00'), findsOneWidget);
+        expect(find.text('min/km'), findsOneWidget);
+      },
+    );
   });
 }
