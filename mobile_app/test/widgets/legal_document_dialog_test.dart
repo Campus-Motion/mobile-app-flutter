@@ -99,8 +99,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Privacy Policy'), findsOneWidget);
-      expect(find.text('1. Overview'), findsOneWidget);
-      expect(find.text('6. Contact Us'), findsOneWidget);
+      expect(find.text('1. Who is responsible'), findsOneWidget);
+      expect(find.text('8. Changes and contact'), findsOneWidget);
     });
   });
 }

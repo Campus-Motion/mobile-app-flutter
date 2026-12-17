@@ -45,7 +45,7 @@ Health and body data are treated as the most sensitive data the app handles. The
 - **Private by default.** A newly logged, recorded or FIT-imported activity is visible only to its owner until they choose to make it public.
 - **Your data, under your control.** From Settings, users can export their profile, preferences, health data (if stored) and activities as a JSON file, request deletion of their health data, or request deletion of their account.
 - **Limited retention.** New health records set a 2-year retention date (`retain_until`, kept unchanged on updates), unless consent is withdrawn or deletion is requested earlier.
-- **No third-party cloud.** Personal and health data go only to Campus Motion's own backend, with no Firebase, analytics SDK or tracking. Route and heatmap screens load background map tiles from third-party tile providers (OpenStreetMap and Esri ArcGIS) without sending GPS tracks to them.
+- **No third-party cloud.** Personal and health data go only to Campus Motion's own backend, hosted in Switzerland, with no Firebase, analytics SDK or tracking. Maps load from Campus Motion's own tile server; only the optional Satellite view loads imagery from swisstopo, and GPS tracks are never sent to it.
 - **Transparency.** A privacy policy matching the current app is accessible from Sign-Up and Settings, so users can see what is stored about them and why.
 
 Any feature that touches health data, location, or what other users can see must keep these promises. [ARCHITECTURE.md](ARCHITECTURE.md#6-privacy-architecture-gdpr) describes how the code enforces them.

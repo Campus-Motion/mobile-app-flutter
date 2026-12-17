@@ -161,7 +161,7 @@ Health metrics are special-category data (GDPR Article 9). The mechanisms are de
 4. **Erasure.** Never remove or bypass `UserService.deleteHealth()` or `UserService.deleteMe()`.
 5. **Portability.** The JSON export in Settings must include any new personal data you add.
 6. **Retention.** Health records keep `retain_until`.
-7. **No third parties.** No data leaves the device except to the Campus Motion API.
+7. **No third parties.** No data leaves the device except to the Campus Motion API (`api.campusmotion.ch`) and the Campus Motion tile server (`tiles.campusmotion.ch`). The only third-party exceptions the owners allow are map tiles from MapTiler and the optional Satellite view from swisstopo (`wmts.geo.admin.ch`) (decision of 2026-12-15).
 
 When a change touches health data, location or another user's data, load the `campus-motion-privacy` skill.
 
