@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/colors.dart';
+import 'package:mobile_app/constants/typography.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
 
@@ -89,6 +90,7 @@ class _MyAppState extends State<MyApp> {
       scaffoldMessengerKey: _scaffoldMessengerKey,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary),
+        fontFamily: AppType.family,
       ),
       //Routes
       initialRoute: widget.initialRoute,

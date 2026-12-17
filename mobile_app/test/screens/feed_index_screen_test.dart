@@ -23,6 +23,7 @@ import 'package:mobile_app/widgets/loading_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/screen_header.dart';
 import 'package:mobile_app/widgets/source_badge.dart';
+import 'package:mobile_app/widgets/tab_field.dart';
 
 void main() {
   final mock = MockDataService();
@@ -428,7 +429,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final tabBar = tester.widget<TabBar>(find.byType(TabBar));
-      expect(tabBar.labelColor, AppColors.primaryDark);
+      expect(tabBar.labelColor, TabField.tabBarLabelColor);
       expect(find.text('Feed'), findsOneWidget);
       expect(find.byType(EventsFeedView), findsOneWidget);
       expect(find.text('Sunday Long Run'), findsOneWidget);

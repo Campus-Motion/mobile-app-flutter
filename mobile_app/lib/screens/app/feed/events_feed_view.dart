@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:mobile_app/constants/typography.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/event.dart';
@@ -534,27 +535,39 @@ class _EventsFeedViewState extends State<EventsFeedView> {
                   0,
                   8,
                 ),
-                child: Row(
-                  children: [
-                    if (entry.isPinned) ...[
-                      const Icon(
-                        Icons.push_pin,
-                        size: 16,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    Expanded(
-                      child: Text(
-                        entry.label,
-                        style: TextStyle(
-                          fontSize: entry.isSection ? 18 : 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
+                child: LayoutBuilder(
+                  // The label takes only the width it needs, leaving at least
+                  // 32 px of rule; long dates wrap instead of overflowing.
+                  builder: (context, constraints) => Row(
+                    children: [
+                      if (entry.isPinned) ...[
+                        const Icon(
+                          Icons.push_pin,
+                          size: 16,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth:
+                              (constraints.maxWidth -
+                                      (entry.isPinned ? 24 : 0) -
+                                      44)
+                                  .clamp(0, double.infinity),
+                        ),
+                        child: Text(
+                          entry.label,
+                          style: AppType.display(
+                            entry.isSection ? 18 : 15,
+                            color: AppColors.primaryDark,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      const Expanded(child: Divider(color: AppColors.divider)),
+                    ],
+                  ),
                 ),
               ),
               _FeedEventEntry() => EventPreviewCard(

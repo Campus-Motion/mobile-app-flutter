@@ -9,7 +9,6 @@ import 'package:mobile_app/screens/app/activity/index.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
-import 'package:mobile_app/widgets/event_countdown_badge.dart';
 
 void main() {
   final mock = MockDataService();
@@ -28,7 +27,7 @@ void main() {
   });
 
   testWidgets(
-    'ActivityIndexScreen Events tab shows countdown badges only on upcoming events within 7 days',
+    'ActivityIndexScreen Events tab shows the countdown only on upcoming events within 7 days',
     (tester) async {
       tester.view.physicalSize = const Size(1080, 4200);
       tester.view.devicePixelRatio = 2.0;
@@ -132,9 +131,10 @@ void main() {
       expect(find.text('Later Campus Trail'), findsOneWidget);
       expect(find.text('Past Track Session'), findsOneWidget);
 
-      expect(find.byType(EventCountdownBadge), findsNWidgets(2));
-      expect(find.text('Today'), findsOneWidget);
-      expect(find.text('In 3 days'), findsOneWidget);
+      // The countdown leads the tile's bottom line, within 7 days only.
+      expect(find.textContaining(RegExp(r'^Today · ')), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^In 3 days · ')), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^In \d+ days')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

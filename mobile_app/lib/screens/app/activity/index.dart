@@ -19,6 +19,7 @@ import 'package:mobile_app/widgets/activity_sort_dropdown.dart';
 import 'package:mobile_app/widgets/bottom_bar.dart';
 import 'package:mobile_app/widgets/connected_trail_tab.dart';
 import 'package:mobile_app/widgets/master_container.dart';
+import 'package:mobile_app/widgets/tab_field.dart';
 
 export 'package:mobile_app/widgets/activity_sort_dropdown.dart'
     show ActivitySortOption;
@@ -173,7 +174,9 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
   Widget build(BuildContext context) {
     return MasterContainer(
       scrollable: false,
+      useSafeArea: false,
       padding: EdgeInsets.zero,
+      backgroundColor: AppColors.surfaceWarm,
       bottomNavigationBar: const CampusMotionBottomBar(currentIndex: 1),
       onRefresh: _loadAllData,
       floatingActionButton: _tabController.index == 0
@@ -184,23 +187,33 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
             )
           : null,
       children: [
-        const SizedBox(height: 50),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24.0),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Activity Hub',
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -1,
-                color: AppColors.textPrimary,
-              ),
+        TabField(
+          title: 'Activity Hub',
+          bottom: TabBar(
+            controller: _tabController,
+            indicatorColor: TabField.tabBarIndicatorColor,
+            indicatorWeight: 3,
+            dividerColor: AppColors.transparent,
+            // Narrow label padding keeps "Connected Trail" on one line.
+            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            labelColor: TabField.tabBarLabelColor,
+            unselectedLabelColor: TabField.tabBarLabelColor,
+            labelStyle: const TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 14,
             ),
+            unselectedLabelStyle: const TextStyle(
+              fontWeight: FontWeight.w500,
+              fontSize: 14,
+            ),
+            tabs: const [
+              Tab(text: 'Activities'),
+              Tab(text: 'Events'),
+              Tab(text: 'Connected Trail'),
+            ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         if (ApiService.mockMode) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -223,21 +236,6 @@ class _ActivityIndexScreenState extends State<ActivityIndexScreen>
           ),
           const SizedBox(height: 12),
         ],
-        TabBar(
-          controller: _tabController,
-          indicatorColor: AppColors.primary,
-          labelColor: AppColors.primary,
-          unselectedLabelColor: AppColors.textMuted,
-          labelStyle: const TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 14,
-          ),
-          tabs: const [
-            Tab(text: 'Activities'),
-            Tab(text: 'Events'),
-            Tab(text: 'Connected Trail'),
-          ],
-        ),
         Expanded(
           child: TabBarView(
             controller: _tabController,

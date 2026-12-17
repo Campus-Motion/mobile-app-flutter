@@ -178,6 +178,55 @@ void main() {
   });
 
   group('WeeklySummaryCard widget tests', () {
+    testWidgets('shows one bar per day with the week minutes', (tester) async {
+      final now = DateTime(2026, 12, 9, 14, 0); // Wednesday
+      final activities = [
+        _activity(
+          id: 1,
+          createdAt: DateTime(2026, 12, 7, 7, 30),
+          distanceKm: 6.2,
+          duration: 35.0,
+        ),
+        _activity(
+          id: 2,
+          createdAt: DateTime(2026, 12, 9, 9, 0),
+          distanceKm: 10.3,
+          duration: 60.0,
+        ),
+        // No recorded duration: a session, but no minutes on its day.
+        _activity(
+          id: 3,
+          createdAt: DateTime(2026, 12, 8, 18, 0),
+          distanceKm: 3.0,
+          duration: null,
+        ),
+      ];
+
+      expect(WeeklySummaryCard.minutesPerDay(activities, now: now), [
+        35,
+        0,
+        60,
+        0,
+        0,
+        0,
+        0,
+      ]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WeeklySummaryCard(activities: activities, now: now),
+          ),
+        ),
+      );
+      for (final day in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
+        expect(find.text(day), findsOneWidget);
+      }
+      expect(find.bySemanticsLabel('Wed: 60 min'), findsOneWidget);
+      expect(find.bySemanticsLabel('Tue: 0 min'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
       'composes AppCard and three StatItem tiles with formatted totals and WCAG AA valueColor',
       (tester) async {

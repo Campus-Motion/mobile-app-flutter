@@ -32,6 +32,14 @@ void main() {
     ),
   ];
 
+  // The weekly summary is tall enough to push the list below an 800x600
+  // view, so the list tests use a taller one.
+  void useTallView(WidgetTester tester) {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+  }
+
   Widget buildTab({
     List<Activity>? activities,
     List<Activity> pendingActivities = const [],
@@ -105,6 +113,7 @@ void main() {
     testWidgets(
       'renders activities, pending sync banner, tap, and delete confirmation',
       (tester) async {
+        useTallView(tester);
         var started = 0;
         var synced = 0;
         Activity? tapped;
@@ -151,6 +160,7 @@ void main() {
     testWidgets('handles search, clear button, and load-more footer states', (
       tester,
     ) async {
+      useTallView(tester);
       var loadedMore = 0;
       await tester.pumpWidget(
         buildTab(hasMore: true, onLoadMore: () => loadedMore++),

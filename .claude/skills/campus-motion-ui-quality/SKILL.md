@@ -23,7 +23,7 @@ Read `AGENTS.md`, `docs/DESIGN.md` (tokens and the widget catalog) and `docs/ARC
 
 Search `lib/widgets/` and use this order:
 
-1. An existing widget as is (`AppCard`, `AppButton`, `StatItem`, `ActivityCard`, `EventPreviewCard`, `NewsCard`, `SectionHeader`, `TopAppBar`, ...).
+1. An existing widget as is (`AppCard`, `AppButton`, `StatItem`, `ActivityCard`, `EventPreviewCard`, `NewsCard`, `SectionHeader`, `TabField`, ...).
 2. A composition of existing widgets.
 3. A new widget in `lib/widgets/<name>.dart` when an element repeats or carries more than a few lines of layout.
 

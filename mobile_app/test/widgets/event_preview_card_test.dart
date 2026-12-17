@@ -3,8 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/organization.dart';
-import 'package:mobile_app/widgets/event_countdown_badge.dart';
 import 'package:mobile_app/widgets/event_preview_card.dart';
+import 'package:mobile_app/widgets/event_sport_tile.dart';
 import 'package:mobile_app/widgets/source_badge.dart';
 
 Event _event({
@@ -46,8 +46,76 @@ void main() {
       await tester.pumpWidget(_wrap(EventPreviewCard(event: _event())));
 
       expect(find.text('Campus Fun Run'), findsOneWidget);
-      expect(find.text('Oct 12, 18:30'), findsOneWidget);
+      expect(find.text('18:30'), findsOneWidget);
+      expect(find.text('Mon 12 Oct · 12 going'), findsOneWidget);
       expect(find.byIcon(Icons.event), findsOneWidget);
+    });
+
+    testWidgets('shows the sport tile with the time and a countdown or date', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(EventPreviewCard(event: _event(), now: DateTime(2026, 10, 9))),
+      );
+      expect(find.byType(EventSportTile), findsOneWidget);
+      expect(find.text('18:30'), findsOneWidget);
+      expect(find.text('In 3 days · 12 going'), findsOneWidget);
+
+      await tester.pumpWidget(
+        _wrap(EventPreviewCard(event: _event(), now: DateTime(2026, 9, 1))),
+      );
+      expect(find.text('Mon 12 Oct · 12 going'), findsOneWidget);
+    });
+
+    testWidgets('leaves out the going count for events relayed from Strava', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          EventPreviewCard(
+            event: _event(source: EventSource.strava),
+            now: DateTime(2026, 9, 1),
+          ),
+        ),
+      );
+      expect(find.text('Mon 12 Oct'), findsOneWidget);
+      expect(find.textContaining('going'), findsNothing);
+    });
+
+    testWidgets('shows the whole start time at 1x and 2x text', (tester) async {
+      for (final scale in [1.0, 2.0]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+              child: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    height: EventPreviewCard.size,
+                    child: EventPreviewCard(event: _event()),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Painted bounds, after any scale-down: between the sport tile and
+        // the card's inner right edge (12 margin + 12 padding).
+        final time = find.text('18:30');
+        final card = find.byType(EventPreviewCard);
+        expect(
+          tester.getTopLeft(time).dx,
+          greaterThanOrEqualTo(
+            tester.getTopRight(find.byType(EventSportTile)).dx,
+          ),
+        );
+        expect(
+          tester.getTopRight(time).dx,
+          lessThanOrEqualTo(tester.getTopRight(card).dx - 24 + 0.01),
+        );
+        expect(tester.takeException(), isNull);
+      }
     });
 
     testWidgets('invokes onTap when tapped', (tester) async {
@@ -137,7 +205,7 @@ void main() {
     });
 
     testWidgets(
-      'renders countdown badge with schedule icon for Today, Tomorrow, In 3 days, and In 7 days',
+      'shows the countdown for Today, Tomorrow, In 3 days, and In 7 days',
       (tester) async {
         final now = DateTime(2026, 10, 12, 10, 0);
         final cases = <(DateTime, String)>[
@@ -157,16 +225,14 @@ void main() {
             ),
           );
 
-          expect(find.byType(EventCountdownBadge), findsOneWidget);
-          expect(find.byIcon(Icons.schedule), findsOneWidget);
-          expect(find.text(expectedLabel), findsOneWidget);
+          expect(find.text('$expectedLabel · 12 going'), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
       },
     );
 
     testWidgets(
-      'fits inside EventPreviewCard.size with long 2-line title and badge at 1.3x text scale',
+      'fits inside EventPreviewCard.size with long 2-line title and countdown at 1.3x text scale',
       (tester) async {
         final now = DateTime(2026, 10, 12, 10, 0);
         for (final startTime in [
@@ -196,14 +262,18 @@ void main() {
             ),
           );
 
-          expect(find.byType(EventCountdownBadge), findsOneWidget);
+          expect(find.byType(EventSportTile), findsOneWidget);
+          expect(
+            find.textContaining(RegExp(r'^(Tomorrow|In 7 days) · 12 going$')),
+            findsOneWidget,
+          );
           expect(tester.takeException(), isNull);
         }
       },
     );
 
     testWidgets(
-      'preserves at least one full title line with badge at 2.0x text scale',
+      'preserves at least one full title line with countdown at 2.0x text scale',
       (tester) async {
         const longTitle = 'Evening Campus Endurance Relay and Sprint Challenge';
         final now = DateTime(2026, 10, 12, 10, 0);
@@ -240,16 +310,22 @@ void main() {
           );
           final slotSize = tester.getSize(slotFinder.first);
 
-          expect(find.byType(EventCountdownBadge), findsOneWidget);
+          expect(find.byType(EventSportTile), findsOneWidget);
           expect(titleSize.height, greaterThanOrEqualTo(14 * 2.0 * 1.2));
           expect(slotSize.height, greaterThanOrEqualTo(titleSize.height));
+          expect(
+            find.textContaining(
+              RegExp(r'^(Today|Tomorrow|In 7 days) · 12 going$'),
+            ),
+            findsOneWidget,
+          );
           expect(tester.takeException(), isNull);
         }
       },
     );
 
     testWidgets(
-      'omits countdown badge for past events and events more than 7 days away',
+      'omits the countdown for past events and events more than 7 days away',
       (tester) async {
         final now = DateTime(2026, 10, 12, 10, 0);
 
@@ -267,8 +343,9 @@ void main() {
             ),
           );
 
-          expect(find.byType(EventCountdownBadge), findsNothing);
-          expect(find.byIcon(Icons.schedule), findsNothing);
+          expect(find.textContaining('Today'), findsNothing);
+          expect(find.textContaining('Tomorrow'), findsNothing);
+          expect(find.textContaining('In '), findsNothing);
           expect(tester.takeException(), isNull);
         }
       },

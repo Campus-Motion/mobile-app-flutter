@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/colors.dart';
+import 'package:mobile_app/widgets/campus_icon.dart';
 
 class CampusMotionBottomBar extends StatelessWidget {
   final int currentIndex;
@@ -19,22 +20,23 @@ class CampusMotionBottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: AppColors.cardBackground,
-        boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 10)],
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        border: Border(top: BorderSide(color: AppColors.divider)),
       ),
       child: SafeArea(
         // Ensures it doesn't overlap with iPhone "home bar"
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _buildNavItem(context, 0, Icons.home_rounded, "Home"),
-            _buildNavItem(context, 1, Icons.sports_soccer_rounded, "Sport"),
-            _buildNavItem(context, 2, Icons.supervisor_account, "Social"),
-            _buildNavItem(context, 3, Icons.person_rounded, "Profile"),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _buildNavItem(context, 0, CampusIconType.home, "Home"),
+              _buildNavItem(context, 1, CampusIconType.sport, "Sport"),
+              _buildNavItem(context, 2, CampusIconType.social, "Social"),
+              _buildNavItem(context, 3, CampusIconType.profile, "Profile"),
+            ],
+          ),
         ),
       ),
     );
@@ -43,7 +45,7 @@ class CampusMotionBottomBar extends StatelessWidget {
   Widget _buildNavItem(
     BuildContext context,
     int index,
-    IconData icon,
+    CampusIconType icon,
     String label,
   ) {
     final bool isActive = currentIndex == index;
@@ -59,12 +61,31 @@ class CampusMotionBottomBar extends StatelessWidget {
         onTap: () => _handleTap(context, index),
         behavior: HitTestBehavior.opaque, // Makes the whole area clickable
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          constraints: const BoxConstraints(minWidth: 72, minHeight: 48),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, color: color),
+              // The active tab sits in a light terracotta pill.
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeOutCubic,
+                width: 64,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: isActive
+                      ? AppColors.primaryLight
+                      : AppColors.transparent,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                alignment: Alignment.center,
+                child: CampusIcon(
+                  icon,
+                  color: color,
+                  knockoutColor: AppColors.primaryLight,
+                  active: isActive,
+                ),
+              ),
               const SizedBox(height: 4),
               Text(
                 label,

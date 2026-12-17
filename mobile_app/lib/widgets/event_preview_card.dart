@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile_app/constants/colors.dart';
+import 'package:mobile_app/constants/typography.dart';
 import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/widgets/app_card.dart';
-import 'package:mobile_app/widgets/event_countdown_badge.dart';
+import 'package:mobile_app/widgets/event_date_tile.dart';
+import 'package:mobile_app/widgets/event_sport_tile.dart';
 import 'package:mobile_app/widgets/source_badge.dart';
 
 /// Preview card for an upcoming [Event].
 ///
-/// Defaults to the compact square tile used in horizontal sliders, displaying an
-/// [EventCountdownBadge] when the event starts within the next 7 days. Set
+/// Defaults to the compact square tile used in horizontal sliders: an
+/// [EventSportTile] with the start time, the title, then a relative countdown
+/// within the next 7 days (else the date) and who is going. Set
 /// [fullWidth] to `true` for vertical event lists (such as the events feed),
 /// showing the organizing club logo and name, a pin indicator when pinned,
 /// and [SourceBadge] when relayed from Strava.
@@ -59,23 +62,44 @@ class EventPreviewCard extends StatelessWidget {
       return _buildFeedCard(dateFormat);
     }
 
-    final countdown = formatRelativeCountdown(event.startTime, now: now);
+    final start = event.startTime.toLocal();
+    final countdown = formatRelativeCountdown(start, now: now);
+    // Sign-ups for relayed events happen on Strava, so no count here.
+    final going = event.source == EventSource.strava
+        ? null
+        : '${event.participantCount} going';
 
     return SizedBox(
       width: size,
       child: AppCard(
-        margin: const EdgeInsets.only(right: 16),
+        margin: const EdgeInsets.only(right: 12),
         padding: const EdgeInsets.all(12),
-        backgroundColor: AppColors.primaryLight,
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
         onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (countdown != null)
-              EventCountdownBadge(label: countdown)
-            else
-              const Icon(Icons.event, color: AppColors.primary, size: 24),
+            Row(
+              children: [
+                EventSportTile(sport: event.sport),
+                const SizedBox(width: 8),
+                // Scales down rather than clipping at large text sizes.
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      DateFormat('HH:mm').format(start),
+                      maxLines: 1,
+                      style: AppType.display(
+                        18,
+                        color: AppColors.primaryDark,
+                        weight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 4),
             Expanded(
               child: LayoutBuilder(
@@ -104,7 +128,10 @@ class EventPreviewCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              dateFormat.format(event.startTime),
+              [
+                countdown ?? DateFormat('EEE d MMM').format(start),
+                ?going,
+              ].join(' · '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -126,122 +153,137 @@ class EventPreviewCard extends StatelessWidget {
 
     return AppCard(
       margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
       border: event.isPinned
           ? Border.all(color: AppColors.primary.withValues(alpha: 0.35))
           : null,
       onTap: onTap,
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Row(
+          EventDateTile(
+            date: event.startTime,
+            relayed: event.source == EventSource.strava,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    if (organization != null)
-                      _OrganizationLogo(organization: organization)
-                    else
-                      const CircleAvatar(
-                        radius: 14,
-                        backgroundColor: AppColors.primaryLight,
+                    Expanded(
+                      child: Row(
+                        children: [
+                          if (organization != null)
+                            _OrganizationLogo(organization: organization)
+                          else
+                            const CircleAvatar(
+                              radius: 14,
+                              backgroundColor: AppColors.primaryLight,
+                              child: Icon(
+                                Icons.event,
+                                size: 16,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              organization?.name ?? 'Campus Motion',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (event.isPinned) ...[
+                      const SizedBox(width: 8),
+                      const Tooltip(
+                        message: 'Pinned event',
                         child: Icon(
-                          Icons.event,
+                          Icons.push_pin,
                           size: 16,
                           color: AppColors.primary,
                         ),
                       ),
-                    const SizedBox(width: 8),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  event.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    height: 1.25,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.schedule,
+                      size: 14,
+                      color: AppColors.textSecondary,
+                    ),
+                    const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        organization?.name ?? 'Campus Motion',
+                        dateFormat.format(event.startTime),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: AppColors.textSecondary,
                         ),
                       ),
                     ),
                   ],
                 ),
-              ),
-              if (event.isPinned) ...[
-                const SizedBox(width: 8),
-                const Tooltip(
-                  message: 'Pinned event',
-                  child: Icon(
-                    Icons.push_pin,
-                    size: 16,
-                    color: AppColors.primary,
+                if (location != null && location.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 14,
+                        color: AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          location,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-              if (event.source == EventSource.strava) ...[
-                const SizedBox(width: 8),
-                const SourceBadge(),
-              ],
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            event.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              height: 1.25,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const Icon(
-                Icons.schedule,
-                size: 14,
-                color: AppColors.textSecondary,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  dateFormat.format(event.startTime),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (location != null && location.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                const Icon(
-                  Icons.location_on_outlined,
-                  size: 14,
-                  color: AppColors.textSecondary,
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    location,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
+                ],
+                // Relayed events say where they come from under the details,
+                // so the header row stays clear on narrow screens.
+                if (event.source == EventSource.strava) ...[
+                  const SizedBox(height: 8),
+                  const SourceBadge(),
+                ],
               ],
             ),
-          ],
+          ),
         ],
       ),
     );

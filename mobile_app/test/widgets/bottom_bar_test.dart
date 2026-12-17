@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/widgets/bottom_bar.dart';
+import 'package:mobile_app/widgets/campus_icon.dart';
 
 class _RecordingNavigatorObserver extends NavigatorObserver {
   final List<String?> pushedRoutes = [];
@@ -44,18 +45,23 @@ void main() {
 
         final sportText = tester.widget<Text>(find.text('Sport'));
         final homeText = tester.widget<Text>(find.text('Home'));
-        final sportIcon = tester.widget<Icon>(
-          find.byIcon(Icons.sports_soccer_rounded),
+        final icons = tester
+            .widgetList<CampusIcon>(find.byType(CampusIcon))
+            .toList();
+        final sportIcon = icons.firstWhere(
+          (i) => i.type == CampusIconType.sport,
         );
-        final homeIcon = tester.widget<Icon>(find.byIcon(Icons.home_rounded));
+        final homeIcon = icons.firstWhere((i) => i.type == CampusIconType.home);
 
         expect(sportText.style?.color, AppColors.primaryDark);
         expect(sportText.style?.fontWeight, FontWeight.bold);
         expect(sportIcon.color, AppColors.primaryDark);
+        expect(sportIcon.active, isTrue);
 
         expect(homeText.style?.color, AppColors.textMuted);
         expect(homeText.style?.fontWeight, FontWeight.normal);
         expect(homeIcon.color, AppColors.textMuted);
+        expect(homeIcon.active, isFalse);
       },
     );
 
