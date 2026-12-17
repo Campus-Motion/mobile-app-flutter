@@ -109,6 +109,22 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('renders optional badge and footer slots', (tester) async {
+      await tester.pumpWidget(
+        host(
+          const OrganizationCard(
+            organization: club,
+            badge: Text('Paused'),
+            footer: Text('Admin actions'),
+          ),
+          width: 320,
+        ),
+      );
+      expect(find.text('Paused'), findsOneWidget);
+      expect(find.text('Admin actions'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('LabeledTextField', () {
