@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_app/screens/app/profile/delete_account.dart';
+import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/labeled_text_field.dart';
 import 'package:mobile_app/widgets/error_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
@@ -588,6 +590,25 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                       },
                     ),
                   ),
+                ),
+
+                const SizedBox(height: 30),
+
+                // 4. Account
+                const Text(
+                  'Account',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 15),
+                AppButton(
+                  text: 'Delete Account',
+                  icon: Icons.no_accounts_outlined,
+                  variant: AppButtonVariant.danger,
+                  onPressed: () => confirmDeleteAccount(context),
                 ),
 
                 const SizedBox(height: 40),

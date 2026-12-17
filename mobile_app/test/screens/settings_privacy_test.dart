@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile_app/config/routes.dart';
+import 'package:mobile_app/screens/app/profile/edit.dart';
 import 'package:mobile_app/screens/app/profile/settings.dart';
 import 'package:mobile_app/screens/auth/welcome.dart';
 import 'package:mobile_app/services/activity_draft_service.dart';
@@ -436,6 +438,131 @@ void main() {
     );
 
     testWidgets(
+      'Edit Profile offers the same deletion below the personal data',
+      (tester) async {
+        await signInMockUser();
+        configureViewport(tester);
+        await tester.pumpWidget(
+          MaterialApp(
+            // Not `home`: AppRoutes.login is '/', which would resolve to it.
+            initialRoute: '/test-edit',
+            onGenerateRoute: (routeSettings) =>
+                routeSettings.name == '/test-edit'
+                ? MaterialPageRoute<void>(
+                    builder: (_) => const ProfileEditScreen(),
+                  )
+                : AppRoutes.generateRoute(routeSettings),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final lifecycleCalls = <String>[];
+        MockDataService().requestOverride = (method, path) {
+          if ((method == 'DELETE' && path == '/users/me') ||
+              (method == 'POST' && path == '/auth/logout')) {
+            lifecycleCalls.add('$method $path');
+          }
+          return null;
+        };
+
+        final deleteButton = find.text('Delete Account');
+        expect(
+          tester.getTopLeft(deleteButton).dy,
+          greaterThan(tester.getTopLeft(find.text('Date of Birth')).dy),
+        );
+        await tester.ensureVisible(deleteButton);
+        await tester.tap(deleteButton);
+        await tester.pumpAndSettle();
+        expect(find.text('Request account deletion'), findsOneWidget);
+
+        await tester.tap(find.text('Request deletion'));
+        await tester.pumpAndSettle();
+
+        expect(lifecycleCalls, ['DELETE /users/me', 'POST /auth/logout']);
+        expect(ApiService().isAuthenticated, isFalse);
+        expect(find.byType(WelcomeScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Back does not close the loader or Edit Profile while the request runs',
+      (tester) async {
+        await signInMockUser();
+        final storage = _BlockingDraftStorage();
+        ActivityDraftService().setStorageForTesting(storage);
+        configureViewport(tester);
+        await tester.pumpWidget(
+          MaterialApp(
+            initialRoute: '/test-edit',
+            onGenerateRoute: (routeSettings) =>
+                routeSettings.name == '/test-edit'
+                ? MaterialPageRoute<void>(
+                    builder: (_) => const ProfileEditScreen(),
+                  )
+                : AppRoutes.generateRoute(routeSettings),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final deleteButton = find.text('Delete Account');
+        await tester.ensureVisible(deleteButton);
+        await tester.tap(deleteButton);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Request deletion'));
+        try {
+          await tester.pump();
+          await tester.pump();
+          expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+          // The request is still running (drafts are being cleared): Back is
+          // ignored, so the later pop cannot close Edit Profile instead.
+          await tester.binding.handlePopRoute();
+          await tester.pump();
+          expect(find.byType(CircularProgressIndicator), findsOneWidget);
+          expect(find.byType(ProfileEditScreen), findsOneWidget);
+        } finally {
+          // Let the flow finish inside the test, even when an expectation
+          // fails, so tearDown does not wait on the held clearing.
+          storage.release.complete();
+          await tester.pumpAndSettle();
+        }
+        expect(find.byType(WelcomeScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'does not warn about local drafts when the cleanup at sign-out succeeds',
+      (tester) async {
+        await signInMockUser();
+        final storage = _SwitchableFailingDraftStorage();
+        ActivityDraftService().setStorageForTesting(storage);
+        await openSettingsOnStack(tester);
+
+        // The cleanup inside deleteMe fails; the one run by logout succeeds.
+        MockDataService().requestOverride = (method, path) {
+          if (method == 'POST' && path == '/auth/logout') {
+            storage.failing = false;
+          }
+          return null;
+        };
+
+        await tapSettingsRow(tester, 'Delete Account');
+        await tester.tap(find.text('Request deletion'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(WelcomeScreen), findsOneWidget);
+        expect(ActivityDraftService().hasPendingErasure, isFalse);
+        expect(
+          find.text(
+            'Account deletion request submitted. Local workout drafts were cleared and you have been signed out.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Retry'), findsNothing);
+      },
+    );
+
+    testWidgets(
       'reports submitted deletion request with Retry when local workout drafts fail to clear',
       (tester) async {
         await signInMockUser();
@@ -494,6 +621,66 @@ void main() {
       },
     );
   });
+}
+
+/// Holds the first clearing of local drafts until [release] completes, so a
+/// test can act while the deletion request is still running. Later clearings,
+/// such as the one in tearDown, are not held.
+class _BlockingDraftStorage extends FlutterSecureStorage {
+  final Completer<void> release = Completer<void>();
+  bool _held = false;
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (key == 'workout_local_state' && !_held) {
+      _held = true;
+      await release.future;
+    }
+  }
+}
+
+/// Fails to clear local drafts while [failing] is true.
+class _SwitchableFailingDraftStorage extends FlutterSecureStorage {
+  bool failing = true;
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (failing && key == 'workout_local_state') {
+      throw StateError('storage unavailable');
+    }
+  }
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (failing && key == 'workout_local_state') {
+      throw StateError('storage unavailable');
+    }
+  }
 }
 
 class _FailingDraftStorage extends FlutterSecureStorage {
