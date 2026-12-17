@@ -5,6 +5,7 @@ import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/screens/app/home/index.dart';
 import 'package:mobile_app/screens/app/events/details.dart';
 import 'package:mobile_app/services/api_service.dart';
+import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/event_service.dart';
 import 'package:mobile_app/services/mock_data_service.dart';
 import 'package:mobile_app/widgets/master_container.dart';
@@ -89,6 +90,30 @@ void main() {
       expect(find.byType(EventDetailsScreen), findsOneWidget);
     },
   );
+
+  testWidgets('HomeIndexScreen picks up a join made elsewhere on refresh', (
+    tester,
+  ) async {
+    configureViewport(tester);
+    // Signed in, so Home can tell that the participant list includes the user.
+    await tester.runAsync(
+      () => AuthService().login('robin.doe@epfl.ch', 'password123'),
+    );
+    addTearDown(() => AuthService().logout());
+    await tester.runAsync(() => EventService().leaveEvent(101));
+    await pumpHome(tester);
+    expect(find.text('Join'), findsOneWidget);
+
+    await tester.runAsync(() => EventService().joinEvent(101));
+    final refreshIndicator = tester.widget<RefreshIndicator>(
+      find.byType(RefreshIndicator),
+    );
+    await refreshIndicator.onRefresh();
+    await tester.pumpAndSettle();
+
+    expect(find.text('You are in'), findsOneWidget);
+    expect(find.text('Join'), findsNothing);
+  });
 
   testWidgets('HomeIndexScreen shows an error card when events fail', (
     tester,

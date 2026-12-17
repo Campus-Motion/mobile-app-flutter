@@ -82,6 +82,42 @@ void main() {
       expect(find.textContaining('going'), findsNothing);
     });
 
+    testWidgets('shows the whole start time at 1x and 2x text', (tester) async {
+      for (final scale in [1.0, 2.0]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+              child: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    height: EventPreviewCard.size,
+                    child: EventPreviewCard(event: _event()),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Painted bounds, after any scale-down: between the sport tile and
+        // the card's inner right edge (12 margin + 12 padding).
+        final time = find.text('18:30');
+        final card = find.byType(EventPreviewCard);
+        expect(
+          tester.getTopLeft(time).dx,
+          greaterThanOrEqualTo(
+            tester.getTopRight(find.byType(EventSportTile)).dx,
+          ),
+        );
+        expect(
+          tester.getTopRight(time).dx,
+          lessThanOrEqualTo(tester.getTopRight(card).dx - 24 + 0.01),
+        );
+        expect(tester.takeException(), isNull);
+      }
+    });
+
     testWidgets('invokes onTap when tapped', (tester) async {
       var tapped = false;
       await tester.pumpWidget(

@@ -119,6 +119,8 @@ class _HomeIndexScreenState extends State<HomeIndexScreen> {
   }
 
   Future<void> _refreshDashboard() async {
+    // The user may have joined or left the next event elsewhere.
+    _joinEventId = null;
     setState(() {
       _newsFuture = _newsService.fetchLatestNews();
     });

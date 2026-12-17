@@ -95,6 +95,34 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('puts the action at the right edge in a centred column', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: Column(
+                children: [
+                  SectionHeader(
+                    title: 'News',
+                    trailing: TextButton(
+                      onPressed: () {},
+                      child: const Text('See all'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.getSize(find.byType(SectionHeader)).width, 320);
+      expect(tester.getTopRight(find.byType(TextButton)).dx, 320);
+    });
+
     testWidgets('moves the action under the title at 2x text', (tester) async {
       await tester.pumpWidget(
         MaterialApp(

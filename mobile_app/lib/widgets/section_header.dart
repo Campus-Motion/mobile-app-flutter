@@ -25,11 +25,15 @@ class SectionHeader extends StatelessWidget {
           ? Align(alignment: Alignment.centerLeft, child: titleWidget)
           // The trailing action moves under the title when both do not fit,
           // so the title never breaks mid-word at large text sizes.
-          : Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              children: [titleWidget, trailing!],
+          // Full width, so the action sits at the right edge in any parent.
+          : SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [titleWidget, trailing!],
+              ),
             ),
     );
   }
