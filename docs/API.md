@@ -6,7 +6,7 @@ The REST contract the app consumes, as implemented in `mobile_app/lib/services/`
 
 | | |
 |---|---|
-| Base URL | `https://api.campusmotion.ch` (`ApiService.baseUrl`). Debug and profile builds can use another server with `--dart-define=API_BASE_URL=http://localhost:3000`; release builds ignore the override |
+| Base URL | `https://api.campusmotion.ch` (`ApiService.baseUrl`). Debug and profile builds can use another server with `--dart-define=API_BASE_URL=http://localhost:3000`; release builds accept the override only for the staging API, `https://api.staging.campusmotion.ch`, and ignore any other value |
 | Format | JSON request and response bodies, `Content-Type: application/json; charset=UTF-8` |
 | Auth | `Authorization: Bearer <access_token>`, token returned by `POST /auth/login`, stored in platform secure storage and held in memory by `ApiService` |
 | List envelope | List endpoints return `{ "data": [ ... ] }` |

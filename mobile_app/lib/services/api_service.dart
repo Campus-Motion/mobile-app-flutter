@@ -17,12 +17,24 @@ class ApiService {
     defaultValue: _productionBaseUrl,
   );
 
-  /// The production API. A debug or profile build can point at another server
-  /// with `--dart-define=API_BASE_URL=...`; release builds ignore the override
-  /// so credentials and tokens only ever go to the production API.
-  static const String baseUrl = kReleaseMode
-      ? _productionBaseUrl
-      : _baseUrlOverride;
+  static const String stagingBaseUrl = 'https://api.staging.campusmotion.ch';
+
+  /// The API address for this build. A debug or profile build can point at any
+  /// server with `--dart-define=API_BASE_URL=...`. A release build accepts the
+  /// override only for the staging API, so credentials and tokens never go to
+  /// an unknown server and the web build deployed to staging talks to staging.
+  static final String baseUrl = resolveBaseUrl(
+    releaseMode: kReleaseMode,
+    override: _baseUrlOverride,
+  );
+
+  @visibleForTesting
+  static String resolveBaseUrl({
+    required bool releaseMode,
+    required String override,
+  }) => !releaseMode || override == stagingBaseUrl
+      ? override
+      : _productionBaseUrl;
 
   static const String _tokenStorageKey = 'access_token';
 
