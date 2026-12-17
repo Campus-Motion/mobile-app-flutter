@@ -10,6 +10,8 @@ How a change goes from an idea to `main`: issues, branches, commits, pull reques
 - How screens look: [docs/DESIGN.md](docs/DESIGN.md)
 - Writing issues: [docs/ISSUES.md](docs/ISSUES.md)
 - Working with an AI agent: [docs/STUDENT_WORKFLOW_GUIDE.md](docs/STUDENT_WORKFLOW_GUIDE.md)
+- Reporting a vulnerability: [SECURITY.md](SECURITY.md) (never in a public issue)
+- Release history: [CHANGELOG.md](CHANGELOG.md)
 - Agent contract: [AGENTS.md](AGENTS.md)
 
 ## Who can contribute
