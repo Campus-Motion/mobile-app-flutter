@@ -18,57 +18,90 @@ class AdminIndexScreen extends StatelessWidget {
         const ScreenHeader(title: 'Admin'),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: AppCard(
-            padding: const EdgeInsets.all(16),
-            borderRadius: 16,
-            border: Border.all(color: AppColors.divider),
-            onTap: () =>
-                Navigator.pushNamed(context, AppRoutes.adminOrganizations),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: const BoxDecoration(
-                    color: AppColors.primaryLight,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.groups_outlined,
-                    color: AppColors.primaryDark,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Partner clubs',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Edit clubs, sports and pause or resume the relay',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Icon(Icons.chevron_right, color: AppColors.textSecondary),
-              ],
-            ),
+          child: Column(
+            children: [
+              _AdminHubTile(
+                icon: Icons.inbox_outlined,
+                title: 'Club proposals',
+                subtitle: 'Review, approve or reject submitted Strava clubs',
+                onTap: () =>
+                    Navigator.pushNamed(context, AppRoutes.adminProposals),
+              ),
+              const SizedBox(height: 16),
+              _AdminHubTile(
+                icon: Icons.groups_outlined,
+                title: 'Partner clubs',
+                subtitle: 'Edit clubs, sports and pause or resume the relay',
+                onTap: () =>
+                    Navigator.pushNamed(context, AppRoutes.adminOrganizations),
+              ),
+            ],
           ),
         ),
       ],
+    );
+  }
+}
+
+class _AdminHubTile extends StatelessWidget {
+  const _AdminHubTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      borderRadius: 16,
+      border: Border.all(color: AppColors.divider),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: const BoxDecoration(
+              color: AppColors.primaryLight,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: AppColors.primaryDark),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+        ],
+      ),
     );
   }
 }

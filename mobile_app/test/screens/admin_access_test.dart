@@ -4,6 +4,7 @@ import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/screens/app/admin/index.dart';
 import 'package:mobile_app/screens/app/admin/organization_edit.dart';
 import 'package:mobile_app/screens/app/admin/organizations.dart';
+import 'package:mobile_app/screens/app/admin/proposals.dart';
 import 'package:mobile_app/screens/app/profile/settings.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
@@ -42,14 +43,24 @@ void main() {
   group('as an admin', () {
     signInAs('admin');
 
-    testWidgets('the admin route opens the admin hub with Partner clubs', (
+    testWidgets('the admin route opens the admin hub and links to proposals', (
       tester,
     ) async {
       await tester.pumpWidget(app(route: AppRoutes.admin));
       await tester.pumpAndSettle();
 
       expect(find.byType(AdminIndexScreen), findsOneWidget);
+      expect(find.text('Club proposals'), findsOneWidget);
       expect(find.text('Partner clubs'), findsOneWidget);
+
+      await tester.tap(find.text('Club proposals'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AdminProposalsScreen), findsOneWidget);
+    });
+
+    testWidgets('the admin hub links to Partner clubs', (tester) async {
+      await tester.pumpWidget(app(route: AppRoutes.admin));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Partner clubs'));
       await tester.pumpAndSettle();
@@ -98,6 +109,7 @@ void main() {
     testWidgets('all admin routes say "not authorized"', (tester) async {
       for (final route in [
         AppRoutes.admin,
+        AppRoutes.adminProposals,
         AppRoutes.adminOrganizations,
         AppRoutes.adminOrganizationEdit,
       ]) {
@@ -105,6 +117,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(AdminIndexScreen), findsNothing);
+        expect(find.byType(AdminProposalsScreen), findsNothing);
         expect(find.byType(AdminOrganizationsScreen), findsNothing);
         expect(find.byType(AdminOrganizationEditScreen), findsNothing);
         expect(

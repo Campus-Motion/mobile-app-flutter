@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 import 'api_service.dart';
 import 'error_messages.dart';
@@ -35,7 +34,7 @@ class OrganizationService {
 
   Future<Organization> getOrganization(int id) async {
     final response = await _apiService.get('/organizations/$id');
-    _check(response, 'load the organization');
+    checkResponse(response, 'load the organization', 'OrganizationService');
     return Organization.fromJson(json.decode(response.body));
   }
 
@@ -55,7 +54,7 @@ class OrganizationService {
       null,
     );
     if (response.statusCode == 409) return null;
-    _check(response, 'follow the organization');
+    checkResponse(response, 'follow the organization', 'OrganizationService');
     return json.decode(response.body)['follower_count'] as int?;
   }
 
@@ -64,7 +63,7 @@ class OrganizationService {
   Future<int?> unfollow(int id) async {
     final response = await _apiService.delete('/organizations/$id/followers');
     if (response.statusCode == 404) return null;
-    _check(response, 'unfollow the organization');
+    checkResponse(response, 'unfollow the organization', 'OrganizationService');
     return json.decode(response.body)['follower_count'] as int?;
   }
 
@@ -88,7 +87,7 @@ class OrganizationService {
       '/organization-proposals',
       proposal.toRequestJson(),
     );
-    _check(response, 'send the proposal');
+    checkResponse(response, 'send the proposal', 'OrganizationService');
     return OrganizationProposal.fromJson(json.decode(response.body));
   }
 
@@ -97,18 +96,8 @@ class OrganizationService {
     T Function(Map<String, dynamic>) fromJson,
   ) {
     if (response.statusCode == 404) return [];
-    _check(response, 'load the list');
+    checkResponse(response, 'load the list', 'OrganizationService');
     final list = json.decode(response.body)['data'] as List? ?? [];
     return list.cast<Map<String, dynamic>>().map(fromJson).toList();
-  }
-
-  /// Throws a [UserFacingException] with the server's message on a 4xx, or a
-  /// generic [Exception] otherwise.
-  static void _check(http.Response response, String action) {
-    if (response.statusCode >= 200 && response.statusCode < 300) return;
-    final message = extractServerErrorMessage(response);
-    if (message != null) throw UserFacingException(message);
-    debugPrint('[OrganizationService] $action failed (${response.statusCode})');
-    throw Exception('Could not $action');
   }
 }

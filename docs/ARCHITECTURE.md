@@ -123,6 +123,7 @@ Every screen is registered in `AppRoutes`:
 | `organizationDetails` | `/organizations/details` | `OrganizationDetailsScreen` (a partner club's page; `int` id argument) |
 | `proposeOrganization` | `/organizations/propose` | `ProposeOrganizationScreen` ("Add your club", from Settings and the Clubs tab) |
 | `admin` | `/admin` | `AdminIndexScreen` (admins only; anyone else gets "not authorized") |
+| `adminProposals` | `/admin/proposals` | `AdminProposalsScreen` (admins only; review, approve or reject club proposals) |
 | `adminOrganizations` | `/admin/organizations` | `AdminOrganizationsScreen` (admins only; list, filter and pause/resume partner clubs) |
 | `adminOrganizationEdit` | `/admin/organizations/edit` | `AdminOrganizationEditScreen` (admins only; edit club details, sports, Strava club ID and relay status; `int` id or `Organization` argument) |
 

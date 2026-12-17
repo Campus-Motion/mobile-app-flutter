@@ -115,6 +115,67 @@ void main() {
     });
   });
 
+  group('checkResponse', () {
+    test('returns normally for 2xx responses', () {
+      expect(
+        () => checkResponse(http.Response('{}', 200), 'load data', 'Test'),
+        returnsNormally,
+      );
+      expect(
+        () => checkResponse(http.Response('{}', 201), 'create item', 'Test'),
+        returnsNormally,
+      );
+    });
+
+    test('throws UserFacingException with server message on 4xx JSON', () {
+      final response = http.Response(
+        json.encode({'message': 'Club id already used'}),
+        409,
+      );
+      expect(
+        () => checkResponse(response, 'approve the proposal', 'AdminService'),
+        throwsA(
+          isA<UserFacingException>().having(
+            (e) => e.message,
+            'message',
+            'Club id already used',
+          ),
+        ),
+      );
+    });
+
+    test('throws generic Exception on 5xx or 4xx without message', () {
+      expect(
+        () => checkResponse(
+          http.Response('error', 500),
+          'load proposals',
+          'AdminService',
+        ),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'toString',
+            'Exception: Could not load proposals',
+          ),
+        ),
+      );
+      expect(
+        () => checkResponse(
+          http.Response('not json', 400),
+          'send the proposal',
+          'OrganizationService',
+        ),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'toString',
+            'Exception: Could not send the proposal',
+          ),
+        ),
+      );
+    });
+  });
+
   group('service exceptions omit raw status codes and response bodies', () {
     setUp(() {
       ApiService.mockMode = true;

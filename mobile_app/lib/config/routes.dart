@@ -5,6 +5,7 @@ import 'package:mobile_app/screens/app/activity/details.dart';
 import 'package:mobile_app/screens/app/admin/index.dart';
 import 'package:mobile_app/screens/app/admin/organization_edit.dart';
 import 'package:mobile_app/screens/app/admin/organizations.dart';
+import 'package:mobile_app/screens/app/admin/proposals.dart';
 import 'package:mobile_app/screens/app/activity/index.dart';
 import 'package:mobile_app/screens/app/activity/record.dart';
 import 'package:mobile_app/screens/app/events/details.dart';
@@ -47,6 +48,7 @@ class AppRoutes {
   static const String activityDetails = '/activities/details';
   static const String heatmaps = '/heatmaps';
   static const String admin = '/admin';
+  static const String adminProposals = '/admin/proposals';
   static const String adminOrganizations = '/admin/organizations';
   static const String adminOrganizationEdit = '/admin/organizations/edit';
   static const String organizationDetails = '/organizations/details';
@@ -264,6 +266,8 @@ class AppRoutes {
         );
       case admin:
         return _adminRoute((_) => const AdminIndexScreen(), routeSettings);
+      case adminProposals:
+        return _adminRoute((_) => const AdminProposalsScreen(), routeSettings);
       case adminOrganizations:
         return _adminRoute(
           (_) => const AdminOrganizationsScreen(),

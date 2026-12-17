@@ -116,10 +116,13 @@ Partner clubs whose Strava events are relayed into the feed. Full contract, incl
 
 ### Admin (`AdminService`)
 
-Admin-only endpoints (403 for non-admins). Full contract: [api/organizations.md](api/organizations.md#admin-endpoints-adminservice).
+All admin endpoints require the `admin` role and return `403 Forbidden` to other users. Full contract: [api/organizations.md](api/organizations.md#admin-endpoints-adminservice).
 
 | Method | Path | Purpose |
 |---|---|---|
+| GET | `/admin/organization-proposals?status=` | List club proposals (newest first), optionally filtered by `pending`, `approved` or `rejected`. |
+| POST | `/admin/organization-proposals/{id}/approve` | Approve a pending proposal with `strava_club_id` and `sport_types`; returns the new active `Organization`. |
+| POST | `/admin/organization-proposals/{id}/reject` | Reject a pending proposal with `reason` (at least 10 characters); returns the updated `OrganizationProposal`. |
 | GET | `/admin/organizations` | All partner organizations, any status. Query: `status` (`active` or `paused`). |
 | PUT | `/admin/organizations/{id}` | Update `name`, `description`, `logo_url`, `strava_club_id` (`null` unlinks from Strava), `sport_types`, or `status` (`active` or `paused`). |
 
