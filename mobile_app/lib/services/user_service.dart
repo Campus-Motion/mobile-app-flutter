@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mobile_app/services/activity_draft_service.dart';
 import 'api_service.dart';
 import 'error_messages.dart';
+import 'health_key_service.dart';
 import '../models/user.dart';
 import '../models/user_preferences.dart';
 import '../models/health.dart';
@@ -129,12 +130,13 @@ class UserService {
     }
   }
 
+  /// Loads the health record and decrypts it on the device.
   Future<HealthData?> getHealth() async {
     final response = await _apiService.get('/health');
 
     if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      return HealthData.fromJson(data);
+      final data = json.decode(response.body) as Map<String, dynamic>;
+      return _decodeHealth(data);
     } else if (response.statusCode == 404) {
       return null;
     } else {
@@ -143,11 +145,14 @@ class UserService {
   }
 
   Future<HealthData> createHealth(HealthData health) async {
-    final response = await _apiService.post('/health', health.toJson());
+    final response = await _apiService.post(
+      '/health',
+      await _encodeHealth(health),
+    );
 
     if (response.statusCode == 201) {
-      final data = json.decode(response.body);
-      return HealthData.fromJson(data);
+      final data = json.decode(response.body) as Map<String, dynamic>;
+      return _decodeHealth(data);
     } else {
       debugPrint('[UserService] createHealth failed (${response.statusCode})');
       throw Exception('Failed to create health record');
@@ -155,15 +160,38 @@ class UserService {
   }
 
   Future<HealthData> updateHealth(HealthData health) async {
-    final response = await _apiService.put('/health', health.toJson());
+    final response = await _apiService.put(
+      '/health',
+      await _encodeHealth(health),
+    );
 
     if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      return HealthData.fromJson(data);
+      final data = json.decode(response.body) as Map<String, dynamic>;
+      return _decodeHealth(data);
     } else {
       debugPrint('[UserService] updateHealth failed (${response.statusCode})');
       throw Exception('Failed to update health record');
     }
+  }
+
+  Future<Map<String, dynamic>> _encodeHealth(HealthData health) async =>
+      health.toJson(
+        sensitiveData: await HealthKeyService().encrypt(
+          json.encode(health.toSensitiveJson()),
+        ),
+      );
+
+  Future<HealthData> _decodeHealth(Map<String, dynamic> data) async {
+    final version = data['client_key_version'] as int? ?? 1;
+    final sensitive = data['sensitive_data'] as String?;
+    if (version < HealthData.encryptedKeyVersion || sensitive == null) {
+      return HealthData.fromJson(data);
+    }
+    final decrypted = await HealthKeyService().decrypt(sensitive);
+    return HealthData.fromJson(
+      data,
+      decrypted: json.decode(decrypted) as Map<String, dynamic>,
+    );
   }
 
   Future<void> deleteHealth() async {

@@ -24,21 +24,24 @@ void main() {
         expect(health.consentGivenAt, consentAt);
         expect(health.retainUntil, '2028-04-10');
 
-        final serialized = health.toJson();
-        expect(serialized['born'], '2001-07-19');
+        final serialized = health.toJson(sensitiveData: 'ciphertext');
+        expect(serialized['sensitive_data'], 'ciphertext');
         expect(serialized['retain_until'], '2028-04-10');
-        expect(serialized['client_key_version'], 2);
+        expect(
+          serialized['client_key_version'],
+          HealthData.encryptedKeyVersion,
+        );
         expect(serialized['consent_given_at'], consentAt.toIso8601String());
+        expect(serialized.containsKey('born'), isFalse);
         expect(serialized.containsKey('weight_kg'), isFalse);
         expect(serialized.containsKey('height_cm'), isFalse);
 
-        final sensitive =
-            json.decode(serialized['sensitive_data'] as String)
-                as Map<String, dynamic>;
+        final sensitive = health.toSensitiveJson();
         expect(sensitive['weight_kg'], 64.5);
         expect(sensitive['height_cm'], 172.0);
+        expect(sensitive['born'], '2001-07-19');
 
-        final reparsed = HealthData.fromJson(serialized);
+        final reparsed = HealthData.fromJson(serialized, decrypted: sensitive);
         expect(reparsed.born, '2001-07-19');
         expect(reparsed.retainUntil, '2028-04-10');
         expect(reparsed.weightKg, 64.5);
@@ -55,9 +58,8 @@ void main() {
       expect(health.born, '2002-04-12');
       expect(health.retainUntil, '2028-05-01');
 
-      final serialized = health.toJson();
-      expect(serialized['born'], '2002-04-12');
-      expect(serialized['retain_until'], '2028-05-01');
+      expect(health.toSensitiveJson()['born'], '2002-04-12');
+      expect(health.toJson(sensitiveData: 'x')['retain_until'], '2028-05-01');
     });
 
     test('returns null for missing birth date and omits it in toJson', () {
@@ -65,11 +67,11 @@ void main() {
         'sensitive_data': json.encode({'weight_kg': 70}),
       });
       expect(missing.born, isNull);
-      expect(missing.toJson().containsKey('born'), isFalse);
+      expect(missing.toSensitiveJson().containsKey('born'), isFalse);
 
       final explicitNull = HealthData.fromJson({'born': null});
       expect(explicitNull.born, isNull);
-      expect(explicitNull.toJson().containsKey('born'), isFalse);
+      expect(explicitNull.toSensitiveJson().containsKey('born'), isFalse);
     });
 
     test('rejects invalid birth dates instead of returning literal null', () {
@@ -84,7 +86,7 @@ void main() {
         final health = HealthData.fromJson({'born': raw});
         expect(health.born, isNull, reason: 'input: $raw');
         expect(
-          health.toJson().containsKey('born'),
+          health.toSensitiveJson().containsKey('born'),
           isFalse,
           reason: 'input: $raw',
         );

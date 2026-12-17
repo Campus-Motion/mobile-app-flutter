@@ -26,7 +26,7 @@ For each field the change reads, stores, sends or shows, decide:
 | Invariant | Check |
 |---|---|
 | Consent | Health data is collected and sent only when consent is given (`consent_given_at` set). Withdrawing consent calls `UserService.deleteHealth()`. There is no path that saves health fields without the checkbox. |
-| Encapsulation | Health metrics go only inside `sensitive_data` with `client_key_version` (`HealthData.toJson`). They do not appear in other payloads, logs, `debugPrint` output, analytics or error messages. |
+| Encapsulation | Weight, height and birth date go only inside `sensitive_data`, encrypted by `HealthKeyService` (`client_key_version: 2`, `HealthData.toJson`). They do not appear in other payloads, logs, `debugPrint` output, analytics or error messages. |
 | Private by default | New activities and any new user-generated content default to private (`is_public: false`). Making something public is an explicit user action. |
 | Minimisation | Only the fields the feature needs are fetched and shown. Another user's profile shows only what they made public. |
 | Erasure | `deleteHealth()` and `deleteMe()` still work and still reach the backend. New personal data is deleted with the account. |
@@ -38,7 +38,7 @@ For each field the change reads, stores, sends or shows, decide:
 
 ### 3. Test
 
-- Model: `HealthData` round trip keeps metrics inside `sensitive_data`.
+- Model: `HealthData` round trip keeps metrics inside `sensitive_data`, and request bodies contain no plaintext health value.
 - Flow: in mock mode, saving without consent sends nothing; withdrawing consent deletes.
 - Default: a newly created activity or content item is private.
 - Export: new fields appear in the export.

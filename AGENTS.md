@@ -156,7 +156,7 @@ Keep code in the narrowest layer that owns the responsibility. Full detail in [d
 Health metrics are special-category data (GDPR Article 9). The mechanisms are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#6-privacy-architecture-gdpr).
 
 1. **Consent.** Weight, height and birth date are collected or sent only after explicit opt-in (`consent_given_at`). Withdrawing consent deletes the data. Consent is revocable from Profile.
-2. **Encapsulation.** Health metrics travel inside `sensitive_data` with `client_key_version`. Do not add plaintext health fields to other payloads.
+2. **Encapsulation.** Weight, height and birth date travel only encrypted inside `sensitive_data` (`client_key_version: 2`, `HealthKeyService`). Do not add plaintext health fields to any payload.
 3. **Private by default.** New activities start with `is_public: false`. Any new user-generated content follows the same default.
 4. **Erasure.** Never remove or bypass `UserService.deleteHealth()` or `UserService.deleteMe()`.
 5. **Portability.** The JSON export in Settings must include any new personal data you add.

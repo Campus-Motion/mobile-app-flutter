@@ -2,6 +2,10 @@ import 'dart:convert';
 
 class HealthData {
   static const int retentionYears = 2;
+
+  /// `client_key_version` of records whose `sensitive_data` is encrypted on
+  /// the device (HealthKeyService). Version 1 records hold plain JSON.
+  static const int encryptedKeyVersion = 2;
   static final RegExp _isoDatePrefix = RegExp(r'^(\d{4})-(\d{2})-(\d{2})');
 
   final String? born; // ISO8601 date YYYY-MM-DD
@@ -67,11 +71,22 @@ class HealthData {
     return formatDate(DateTime.utc(targetYear, utc.month, targetDay));
   }
 
-  factory HealthData.fromJson(Map<String, dynamic> jsonMap) {
+  /// Parses a record. [decrypted] is the decrypted `sensitive_data` of an
+  /// encrypted record (weight, height and birth date); without it the
+  /// plaintext fields of a version 1 record are read.
+  factory HealthData.fromJson(
+    Map<String, dynamic> jsonMap, {
+    Map<String, dynamic>? decrypted,
+  }) {
     double? wKg = _parseDouble(jsonMap['weight_kg']);
     double? hCm = _parseDouble(jsonMap['height_cm']);
+    dynamic born = jsonMap['born'];
 
-    if (jsonMap['sensitive_data'] != null) {
+    if (decrypted != null) {
+      wKg = _parseDouble(decrypted['weight_kg']);
+      hCm = _parseDouble(decrypted['height_cm']);
+      born = decrypted['born'];
+    } else if (jsonMap['sensitive_data'] != null) {
       try {
         final sensitive = json.decode(jsonMap['sensitive_data']);
         if (sensitive['weight_kg'] != null) {
@@ -84,7 +99,7 @@ class HealthData {
     }
 
     return HealthData(
-      born: normalizeDate(jsonMap['born']),
+      born: normalizeDate(born),
       weightKg: wKg,
       heightCm: hCm,
       sensitiveData: jsonMap['sensitive_data'] as String?,
@@ -106,20 +121,29 @@ class HealthData {
     return null;
   }
 
-  Map<String, dynamic> toJson() {
-    final Map<String, dynamic> sensitiveMap = {};
-    if (weightKg != null) sensitiveMap['weight_kg'] = weightKg;
-    if (heightCm != null) sensitiveMap['height_cm'] = heightCm;
-    final normalizedBorn = normalizeDate(born);
-    final normalizedRetainUntil = normalizeDate(retainUntil);
+  /// The values that are encrypted before they leave the device.
+  Map<String, dynamic> toSensitiveJson() => {
+    'weight_kg': ?weightKg,
+    'height_cm': ?heightCm,
+    'born': ?normalizeDate(born),
+  };
 
-    return {
-      'born': ?normalizedBorn,
-      'sensitive_data': json.encode(sensitiveMap),
-      'client_key_version': clientKeyVersion ?? 1,
-      if (consentGivenAt != null)
-        'consent_given_at': consentGivenAt!.toUtc().toIso8601String(),
-      'retain_until': ?normalizedRetainUntil,
-    };
-  }
+  /// The decrypted record for Settings, Export My Data.
+  Map<String, dynamic> toExportJson() => {
+    ...toSensitiveJson(),
+    ..._consentJson(),
+  };
+
+  /// The request body, with [sensitiveData] the encrypted [toSensitiveJson].
+  Map<String, dynamic> toJson({required String sensitiveData}) => {
+    'sensitive_data': sensitiveData,
+    'client_key_version': encryptedKeyVersion,
+    ..._consentJson(),
+  };
+
+  Map<String, dynamic> _consentJson() => {
+    if (consentGivenAt != null)
+      'consent_given_at': consentGivenAt!.toUtc().toIso8601String(),
+    'retain_until': ?normalizeDate(retainUntil),
+  };
 }

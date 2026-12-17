@@ -8,7 +8,7 @@ globs: mobile_app/lib/**/*.dart
 Source of truth: AGENTS.md section 8 and docs/ARCHITECTURE.md section 6. For any change touching health data, consent, export, deletion or other users' data, follow the `campus-motion-privacy` skill in .agents/skills/.
 
 1. Weight, height and birth date are collected or sent only after explicit opt-in (`consent_given_at`). Withdrawing consent deletes the data.
-2. Health metrics travel inside `sensitive_data` with `client_key_version`.
+2. Weight, height and birth date travel only encrypted inside `sensitive_data` (`client_key_version: 2`, `HealthKeyService`).
 3. New activities and other user-generated content default to private (`is_public: false`).
 4. Never remove or bypass `UserService.deleteHealth()` or `UserService.deleteMe()`.
 5. The JSON export in Settings includes any new personal data.
