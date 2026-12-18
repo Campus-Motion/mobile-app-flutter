@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'api_service.dart';
+import 'error_messages.dart';
 import '../models/news_item.dart';
 
 class NewsService {
@@ -14,6 +15,7 @@ class NewsService {
 
       return newsList.map((json) => NewsItem.fromJson(json)).toList();
     } else {
+      checkResponse(response, 'load news', 'NewsService');
       throw Exception('Failed to load news');
     }
   }

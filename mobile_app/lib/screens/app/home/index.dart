@@ -217,7 +217,10 @@ class _HomeIndexScreenState extends State<HomeIndexScreen> {
       nextCard = AppCard(
         margin: EdgeInsets.zero,
         child: ErrorState(
-          message: 'Failed to load events',
+          message: friendlyErrorMessage(
+            _eventsError!,
+            action: 'Could not load events',
+          ),
           onRetry: _retryEvents,
         ),
       );
@@ -331,7 +334,10 @@ class _HomeIndexScreenState extends State<HomeIndexScreen> {
                   return const LoadingState(height: 160);
                 } else if (snapshot.hasError) {
                   return ErrorState(
-                    message: 'Failed to load news',
+                    message: friendlyErrorMessage(
+                      snapshot.error!,
+                      action: 'Could not load news',
+                    ),
                     onRetry: _retryNews,
                   );
                 } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
