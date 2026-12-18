@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mobile_app/constants/auth_rules.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
@@ -37,6 +38,14 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
   Future<void> _submit() async {
     if (!_canSubmit) return;
+
+    final ruleError = AuthRules.newPasswordError(_newPasswordController.text);
+    if (ruleError != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(ruleError)));
+      return;
+    }
 
     setState(() => _isSubmitting = true);
 

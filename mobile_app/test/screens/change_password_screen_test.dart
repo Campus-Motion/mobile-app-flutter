@@ -11,6 +11,7 @@ import 'package:mobile_app/screens/app/profile/change_password.dart';
 import 'package:mobile_app/screens/app/profile/settings.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/auth_service.dart';
+import 'package:mobile_app/services/mock_data_service.dart';
 import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 
@@ -52,6 +53,37 @@ void main() {
   });
 
   group('ChangePasswordScreen', () {
+    testWidgets(
+      'a new password under 8 characters shows the rule and sends nothing',
+      (tester) async {
+        final requests = <String>[];
+        MockDataService().requestOverride = (method, path) {
+          requests.add('$method $path');
+          return null;
+        };
+        addTearDown(() => MockDataService().requestOverride = null);
+
+        await tester.pumpWidget(
+          hostApp(initialRoute: AppRoutes.changePassword),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(fieldByHint('Current password'), 'old');
+        await tester.enterText(fieldByHint('New password'), '1234567');
+        await tester.enterText(fieldByHint('Confirm new password'), '1234567');
+        await tester.pump();
+        await tester.tap(find.byType(AppButton));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Password must be at least 8 characters.'),
+          findsOneWidget,
+        );
+        expect(find.byType(ChangePasswordScreen), findsOneWidget);
+        expect(requests.where((r) => r.contains('/auth/password')), isEmpty);
+      },
+    );
+
     testWidgets(
       'opens from Settings and disables submit until all fields are filled and new passwords match',
       (tester) async {

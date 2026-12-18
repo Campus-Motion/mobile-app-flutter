@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_app/constants/auth_rules.dart';
 import 'package:mobile_app/constants/colors.dart';
 
 /// A filled password input matching the Campus Motion auth form style,
-/// with a built-in visibility toggle.
+/// with a built-in visibility toggle. Input stops at
+/// [AuthRules.passwordMaxLength] characters.
 class PasswordField extends StatefulWidget {
   const PasswordField({
     super.key,
@@ -58,6 +60,7 @@ class _PasswordFieldState extends State<PasswordField> {
       obscureText: !_isVisible,
       autocorrect: false,
       enableSuggestions: false,
+      maxLength: AuthRules.passwordMaxLength,
       textInputAction: widget.textInputAction,
       autofillHints: widget.autofillHints,
       onChanged: widget.onChanged,
@@ -65,6 +68,7 @@ class _PasswordFieldState extends State<PasswordField> {
       style: const TextStyle(color: AppColors.textPrimary),
       decoration: InputDecoration(
         hintText: widget.hintText,
+        counterText: '',
         hintStyle: const TextStyle(color: AppColors.textSecondary),
         errorText: widget.errorText,
         errorStyle: const TextStyle(color: AppColors.error),
