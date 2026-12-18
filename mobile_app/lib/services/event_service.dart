@@ -83,6 +83,7 @@ class EventService {
     } else if (response.statusCode == 404) {
       return [];
     } else {
+      checkResponse(response, 'load events', 'EventService');
       throw Exception('Failed to load events');
     }
   }
@@ -166,6 +167,7 @@ class EventService {
       final data = json.decode(response.body);
       return Event.fromJson(data);
     } else {
+      checkResponse(response, 'load the event', 'EventService');
       throw Exception('Failed to load event');
     }
   }
@@ -201,6 +203,7 @@ class EventService {
     } else if (response.statusCode == 404) {
       return [];
     } else {
+      checkResponse(response, 'load event participants', 'EventService');
       throw Exception('Failed to load event participants');
     }
   }

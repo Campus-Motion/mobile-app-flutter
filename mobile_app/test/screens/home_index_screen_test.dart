@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -115,6 +117,21 @@ void main() {
     expect(find.text('Join'), findsNothing);
   });
 
+  testWidgets(
+    'HomeIndexScreen shows the rate-limit message on events and news',
+    (tester) async {
+      configureViewport(tester);
+      const message = 'Too many requests. Wait a minute and try again.';
+      MockDataService().requestOverride = (method, path) =>
+          path.startsWith('/events') || path.startsWith('/news')
+          ? http.Response(json.encode({'message': message}), 429)
+          : null;
+      await pumpHome(tester);
+
+      expect(find.text(message), findsNWidgets(2));
+    },
+  );
+
   testWidgets('HomeIndexScreen shows an error card when events fail', (
     tester,
   ) async {
@@ -123,7 +140,10 @@ void main() {
         path.startsWith('/events') ? http.Response('{}', 500) : null;
     await pumpHome(tester);
 
-    expect(find.text('Failed to load events'), findsOneWidget);
+    expect(
+      find.text('Could not load events. Please try again.'),
+      findsOneWidget,
+    );
     expect(find.text('Join'), findsNothing);
     // No made-up zeroes above the error.
     expect(find.text('km of routes'), findsNothing);
