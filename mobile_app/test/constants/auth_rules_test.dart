@@ -67,11 +67,31 @@ void main() {
     expect(result.text, 'camille.b@epfl.ch');
   });
 
+  test('backendLength counts like the backend', () {
+    expect(AuthRules.backendLength('password'), 8);
+    expect(AuthRules.backendLength('\u{1F600}'), 1); // emoji: 2 code units
+    expect(AuthRules.backendLength('\u2764\uFE0F'), 1); // heart + selector
+    expect(AuthRules.backendLength('\u00E9'), 1);
+  });
+
   group('AuthRules.newPasswordError', () {
     test('accepts 8 and 128 characters, including spaces', () {
       for (final password in ['12345678', ' padded ', 'p' * 128]) {
         expect(AuthRules.newPasswordError(password), isNull);
       }
+    });
+
+    test('counts an emoji once, like the backend', () {
+      const emoji = '\u{1F600}';
+      expect(AuthRules.newPasswordError(emoji * 128), isNull);
+      expect(
+        AuthRules.newPasswordError(emoji * 129),
+        'Password must be at most 128 characters.',
+      );
+      expect(
+        AuthRules.newPasswordError(emoji * 4),
+        'Password must be at least 8 characters.',
+      );
     });
 
     test('rejects 7 and 129 characters', () {

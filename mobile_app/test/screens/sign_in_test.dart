@@ -328,6 +328,33 @@ void main() {
       expect(body['password'], ' pass word ');
     });
 
+    testWidgets('Back does not close the spinner while sign-in is pending', (
+      tester,
+    ) async {
+      ApiService.mockMode = false;
+      final response = Completer<http.Response>();
+
+      await openScreenOnStack(tester, const SignInScreen());
+      await tester.enterText(find.byType(TextField).at(0), 'robin.doe@epfl.ch');
+      await tester.enterText(find.byType(TextField).at(1), 'wrong-password');
+
+      await http.runWithClient(() async {
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
+        await tester.pump();
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+        response.complete(rejected(http.Request('POST', Uri())));
+        await tester.pumpAndSettle();
+      }, () => MockClient((request) => response.future));
+
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(SignInScreen), findsOneWidget);
+    });
+
     testWidgets(
       'Sign In waits 2 seconds after a failure and 4 seconds after a second one',
       (tester) async {

@@ -65,12 +65,16 @@ class _SignInScreenState extends State<SignInScreen> {
       return;
     }
 
-    // Show loading indicator
+    // Show loading indicator. Back cannot close it: the fields must stay as
+    // submitted, and the pops below expect the dialog to be on top.
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
+      builder: (context) => const PopScope(
+        canPop: false,
+        child: Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
       ),
     );
 

@@ -27,6 +27,14 @@ abstract final class AuthRules {
     FilteringTextInputFormatter.deny(RegExp(r'\s')),
   ];
 
+  /// Length as the backend counts it (validator.js `isLength`): one per code
+  /// point, so an emoji counts once, and the variation selectors U+FE0E and
+  /// U+FE0F are not counted. `String.length` would count an emoji twice.
+  static int backendLength(String value) =>
+      value.runes.length - _variationSelector.allMatches(value).length;
+
+  static final RegExp _variationSelector = RegExp('[\uFE0E\uFE0F]');
+
   /// The sign-up username rule, or null when [username] follows it.
   static String? usernameError(String username) =>
       _usernamePattern.hasMatch(username)
@@ -36,17 +44,18 @@ abstract final class AuthRules {
 
   /// The sign-up email rule, or null when [email] (already trimmed) follows it.
   static String? emailError(String email) =>
-      email.length <= emailMaxLength && _emailPattern.hasMatch(email)
+      backendLength(email) <= emailMaxLength && _emailPattern.hasMatch(email)
       ? null
       : 'Enter a valid email address.';
 
   /// The rule for a new password, or null when [password] follows it.
   /// Passwords are never trimmed.
   static String? newPasswordError(String password) {
-    if (password.length < passwordMinLength) {
+    final length = backendLength(password);
+    if (length < passwordMinLength) {
       return 'Password must be at least $passwordMinLength characters.';
     }
-    if (password.length > passwordMaxLength) {
+    if (length > passwordMaxLength) {
       return 'Password must be at most $passwordMaxLength characters.';
     }
     return null;
