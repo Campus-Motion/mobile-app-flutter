@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_app/models/activity.dart';
 import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/screens/app/activity/details.dart';
+import 'package:mobile_app/screens/app/admin/events.dart';
 import 'package:mobile_app/screens/app/admin/index.dart';
 import 'package:mobile_app/screens/app/admin/organization_edit.dart';
 import 'package:mobile_app/screens/app/admin/organizations.dart';
@@ -51,6 +52,7 @@ class AppRoutes {
   static const String adminProposals = '/admin/proposals';
   static const String adminOrganizations = '/admin/organizations';
   static const String adminOrganizationEdit = '/admin/organizations/edit';
+  static const String adminEvents = '/admin/events';
   static const String organizationDetails = '/organizations/details';
   static const String proposeOrganization = '/organizations/propose';
 
@@ -286,6 +288,8 @@ class AppRoutes {
           ),
           routeSettings,
         );
+      case adminEvents:
+        return _adminRoute((_) => const AdminEventsScreen(), routeSettings);
       default:
         return _errorRoute('No route defined for ${routeSettings.name}');
     }

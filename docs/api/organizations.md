@@ -106,7 +106,7 @@ All return **403** `{ "message": "Forbidden" }` to anyone who is not an `admin`.
 | GET | `/admin/organizations/{id}/managers` | | 200, users (`id`, `username`, `photo_url`) | 404 |
 | POST | `/admin/organizations/{id}/managers/{user_id}` | | 201, the managers | 404, 409 already a manager |
 | DELETE | `/admin/organizations/{id}/managers/{user_id}` | | 200, the managers | 404 |
-| GET | `/admin/events?after=&organization_id=&source=` | | 200, events including hidden ones, with `is_hidden` | |
+| GET | `/admin/events?after=&organization_id=&source=` | | 200, events by start time, including hidden ones, with `is_hidden` | |
 | PUT | `/admin/events/{id}` | `{ "is_hidden": true }` and/or `{ "is_pinned": true }` | 200, the event | 404 |
 
 ### Approving a club

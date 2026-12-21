@@ -126,7 +126,8 @@ Every screen is registered in `AppRoutes`:
 | `admin` | `/admin` | `AdminIndexScreen` (admins only; anyone else gets "not authorized") |
 | `adminProposals` | `/admin/proposals` | `AdminProposalsScreen` (admins only; review, approve or reject club proposals) |
 | `adminOrganizations` | `/admin/organizations` | `AdminOrganizationsScreen` (admins only; list, filter and pause/resume partner clubs) |
-| `adminOrganizationEdit` | `/admin/organizations/edit` | `AdminOrganizationEditScreen` (admins only; edit club details, sports, Strava club ID and relay status; `int` id or `Organization` argument) |
+| `adminOrganizationEdit` | `/admin/organizations/edit` | `AdminOrganizationEditScreen` (admins only; edit club details, sports, Strava club ID, relay status and community managers; `int` id or `Organization` argument) |
+| `adminEvents` | `/admin/events` | `AdminEventsScreen` (admins only; upcoming events filtered by club and source, hide / unhide and pin / unpin) |
 
 To add a screen: add a constant, add a `case` in `generateRoute`, navigate with `Navigator.pushNamed(context, AppRoutes.<name>)`. Pass arguments through `RouteSettings.arguments`, not by constructing `MaterialPageRoute` inline in a screen. This table must be updated in the same PR.
 

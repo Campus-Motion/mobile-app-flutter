@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/models/organization_proposal.dart';
 import 'package:mobile_app/services/admin_service.dart';
@@ -261,5 +262,66 @@ void main() {
         );
       },
     );
+  });
+
+  group('AdminService community managers', () {
+    test('lists, adds once and removes managers', () async {
+      expect((await admin.getManagers(1)).map((u) => u.username), ['Marc.V']);
+
+      final added = await admin.addManager(1, 2);
+      expect(added.map((u) => u.id), [3, 2]);
+      expect(
+        admin.addManager(1, 2),
+        throwsA(
+          isA<UserFacingException>().having(
+            (e) => e.message,
+            'message',
+            'Already a manager',
+          ),
+        ),
+      );
+
+      final removed = await admin.removeManager(1, 3);
+      expect(removed.map((u) => u.id), [2]);
+      expect(admin.removeManager(1, 3), throwsA(isA<UserFacingException>()));
+    });
+  });
+
+  group('AdminService events', () {
+    test('lists upcoming events by start time, hidden ones included', () async {
+      final events = await admin.getEvents(after: DateTime.now());
+      expect(events.map((e) => e.id), [201, 203, 205, 206, 202, 204]);
+      expect(events.firstWhere((e) => e.id == 206).isHidden, isTrue);
+      expect(events.firstWhere((e) => e.id == 202).isPinned, isTrue);
+
+      final club2 = await admin.getEvents(
+        after: DateTime.now(),
+        organizationId: 2,
+        source: EventSource.strava,
+      );
+      expect(club2.map((e) => e.id), [203, 204]);
+      expect(
+        await admin.getEvents(
+          after: DateTime.now(),
+          source: EventSource.campusMotion,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('hides and pins an event; hidden events leave the feed', () async {
+      final hidden = await admin.updateEvent(201, isHidden: true);
+      expect(hidden.isHidden, isTrue);
+      expect(
+        (await EventService().getEvents()).map((e) => e.id),
+        isNot(contains(201)),
+      );
+
+      final pinned = await admin.updateEvent(203, isPinned: true);
+      expect(pinned.isPinned, isTrue);
+      expect(pinned.isHidden, isFalse);
+
+      expect(admin.updateEvent(999, isPinned: true), throwsA(isA<Exception>()));
+    });
   });
 }

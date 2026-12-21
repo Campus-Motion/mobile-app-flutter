@@ -1,12 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_app/config/routes.dart';
 import 'package:mobile_app/screens/app/organizations/clubs_tab.dart';
 import 'package:mobile_app/widgets/app_card.dart';
 import 'package:mobile_app/widgets/follow_button.dart';
-import 'package:mobile_app/widgets/search_field.dart';
 import 'package:mobile_app/widgets/tab_field.dart';
 import 'package:mobile_app/screens/app/feed/events_feed_view.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
@@ -20,6 +17,7 @@ import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/models/user.dart';
 import 'package:mobile_app/widgets/user_list_tile.dart';
+import 'package:mobile_app/widgets/user_search_field.dart';
 
 class SocialIndexScreen extends StatefulWidget {
   const SocialIndexScreen({super.key});
@@ -47,15 +45,6 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
       TextEditingController();
   String _followingFilterQuery = '';
   String _followersFilterQuery = '';
-
-  // Find people state
-  static const int _minSearchLength = 2;
-  final TextEditingController _searchController = TextEditingController();
-  Timer? _searchDebounce;
-  String _searchQuery = '';
-  List<User> _searchResults = [];
-  bool _isSearching = false;
-  bool _searchFailed = false;
 
   @override
   void initState() {
@@ -125,49 +114,6 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
     }
   }
 
-  /// Waits for a pause in typing so one request is sent, not one per key.
-  void _onSearchChanged(String text) {
-    _searchDebounce?.cancel();
-    final query = text.trim();
-    if (query.length < _minSearchLength) {
-      setState(() {
-        _searchQuery = query;
-        _searchResults = [];
-        _isSearching = false;
-        _searchFailed = false;
-      });
-      return;
-    }
-    _searchDebounce = Timer(
-      const Duration(milliseconds: 300),
-      () => _searchUsers(query),
-    );
-  }
-
-  Future<void> _searchUsers(String query) async {
-    setState(() {
-      _searchQuery = query;
-      _isSearching = true;
-      _searchFailed = false;
-    });
-
-    try {
-      final results = await _userService.searchUsers(query);
-      // Ignore a response that arrives after the user changed the query.
-      if (!mounted || query != _searchQuery) return;
-      setState(() {
-        _searchResults = results;
-        _isSearching = false;
-      });
-    } catch (_) {
-      if (!mounted || query != _searchQuery) return;
-      setState(() {
-        _searchFailed = true;
-        _isSearching = false;
-      });
-    }
-  }
-
   Future<void> _toggleFollowUser(User user, bool isFollowing) async {
     if (_pendingFollowUserIds.contains(user.id)) return;
     setState(() {
@@ -219,8 +165,6 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
 
   @override
   void dispose() {
-    _searchDebounce?.cancel();
-    _searchController.dispose();
     _followingFilterController.dispose();
     _followersFilterController.dispose();
     super.dispose();
@@ -539,56 +483,18 @@ class _SocialIndexScreenState extends State<SocialIndexScreen> {
         children: [
           if (currentUsername != null && currentUsername.isNotEmpty)
             _buildUsernameCard(currentUsername),
-          SearchField(
-            controller: _searchController,
-            onChanged: _onSearchChanged,
-            hintText: 'Search by username',
+          Expanded(
+            child: UserSearchField(
+              onSearch: _userService.searchUsers,
+              resultBuilder: (context, user) => UserListTile(
+                user: user,
+                onTap: () => _openUserProfile(user),
+                trailing: _buildFollowButton(user),
+              ),
+            ),
           ),
-          Expanded(child: _buildSearchResults()),
         ],
       ),
-    );
-  }
-
-  Widget _buildSearchResults() {
-    if (_searchQuery.length < _minSearchLength) {
-      return _buildScrollablePlaceholder(
-        const EmptyState(
-          icon: Icons.person_search_outlined,
-          title: 'Find people',
-          subtitle: 'Type at least 2 letters of a username.',
-        ),
-      );
-    }
-    if (_isSearching) return const LoadingState();
-    if (_searchFailed) {
-      return _buildScrollablePlaceholder(
-        ErrorState(
-          message: 'Search is unavailable right now.',
-          onRetry: () => _searchUsers(_searchQuery),
-        ),
-      );
-    }
-    if (_searchResults.isEmpty) {
-      return _buildScrollablePlaceholder(
-        EmptyState(
-          icon: Icons.person_off_outlined,
-          title: 'No members match "$_searchQuery"',
-        ),
-      );
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: 20),
-      itemCount: _searchResults.length,
-      itemBuilder: (context, index) {
-        final user = _searchResults[index];
-        return UserListTile(
-          user: user,
-          onTap: () => _openUserProfile(user),
-          trailing: _buildFollowButton(user),
-        );
-      },
     );
   }
 }

@@ -7,10 +7,12 @@ import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/widgets/app_button.dart';
 import 'package:mobile_app/widgets/empty_state.dart';
 import 'package:mobile_app/widgets/error_state.dart';
+import 'package:mobile_app/widgets/filter_choice_chip.dart';
 import 'package:mobile_app/widgets/loading_state.dart';
 import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/organization_card.dart';
 import 'package:mobile_app/widgets/screen_header.dart';
+import 'package:mobile_app/widgets/status_badge.dart';
 
 /// Asks the admin to confirm pausing [organization]'s Strava relay and explains
 /// the effect on the feed and club directory.
@@ -255,27 +257,10 @@ class _AdminOrganizationsScreenState extends State<AdminOrganizationsScreen> {
   }
 
   Widget _filterChip(String label, OrganizationStatus? status) {
-    final selected = _statusFilter == status;
-    return ChoiceChip(
-      label: Text(
-        label,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: selected ? FontWeight.bold : FontWeight.w500,
-          color: selected ? AppColors.background : AppColors.textPrimary,
-        ),
-      ),
-      selected: selected,
-      showCheckmark: false,
-      backgroundColor: AppColors.surfaceLight,
-      selectedColor: AppColors.primaryDark,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: BorderSide(
-          color: selected ? AppColors.primaryDark : AppColors.divider,
-        ),
-      ),
-      onSelected: (_) => _selectFilter(status),
+    return FilterChoiceChip(
+      label: label,
+      selected: _statusFilter == status,
+      onSelected: () => _selectFilter(status),
     );
   }
 
@@ -338,38 +323,10 @@ class _AdminOrganizationsScreenState extends State<AdminOrganizationsScreen> {
       OrganizationStatus.paused => 'Paused',
       OrganizationStatus.pending => 'Pending',
     };
-    final icon = isActive
-        ? Icons.check_circle_outline
-        : Icons.pause_circle_outline;
-    final foreground = isActive ? AppColors.primaryDark : AppColors.textPrimary;
-    final background = isActive
-        ? AppColors.primaryLight
-        : AppColors.surfaceLight;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: isActive ? AppColors.primaryLight : AppColors.divider,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: foreground),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: foreground,
-            ),
-          ),
-        ],
-      ),
+    return StatusBadge(
+      icon: isActive ? Icons.check_circle_outline : Icons.pause_circle_outline,
+      label: label,
+      highlighted: isActive,
     );
   }
 }

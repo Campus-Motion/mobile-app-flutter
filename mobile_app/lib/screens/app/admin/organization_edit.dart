@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_app/constants/colors.dart';
 import 'package:mobile_app/models/activity_type.dart';
 import 'package:mobile_app/models/organization.dart';
+import 'package:mobile_app/screens/app/admin/organization_managers.dart';
 import 'package:mobile_app/screens/app/admin/organizations.dart';
 import 'package:mobile_app/screens/app/organizations/propose.dart';
 import 'package:mobile_app/services/admin_service.dart';
@@ -16,7 +17,7 @@ import 'package:mobile_app/widgets/master_container.dart';
 import 'package:mobile_app/widgets/screen_header.dart';
 
 /// Admin form for editing a partner organization's metadata, sport types,
-/// Strava club ID and relay status.
+/// Strava club ID, relay status and community managers.
 class AdminOrganizationEditScreen extends StatefulWidget {
   const AdminOrganizationEditScreen({
     super.key,
@@ -367,6 +368,8 @@ class _AdminOrganizationEditScreenState
               ],
             ),
           ),
+          const SizedBox(height: 24),
+          OrganizationManagersSection(organizationId: organization.id),
           const SizedBox(height: 32),
         ],
       ),

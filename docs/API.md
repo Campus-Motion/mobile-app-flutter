@@ -125,6 +125,11 @@ All admin endpoints require the `admin` role and return `403 Forbidden` to other
 | POST | `/admin/organization-proposals/{id}/reject` | Reject a pending proposal with `reason` (at least 10 characters); returns the updated `OrganizationProposal`. |
 | GET | `/admin/organizations` | All partner organizations, any status. Query: `status` (`active` or `paused`). |
 | PUT | `/admin/organizations/{id}` | Update `name`, `description`, `logo_url`, `strava_club_id` (`null` unlinks from Strava), `sport_types`, or `status` (`active` or `paused`). |
+| GET | `/admin/organizations/{id}/managers` | The organization's community managers (`id`, `username`, `photo_url`). |
+| POST | `/admin/organizations/{id}/managers/{user_id}` | Make a user a community manager; returns the managers. 409 when they already are one. |
+| DELETE | `/admin/organizations/{id}/managers/{user_id}` | Remove a community manager; returns the managers. |
+| GET | `/admin/events?after=&organization_id=&source=` | Events by start time, hidden ones included, with `is_hidden`. `source` is `strava` or `campus_motion`. |
+| PUT | `/admin/events/{id}` | Hide or show (`is_hidden`) and pin or unpin (`is_pinned`) an event; returns the event. |
 
 ## Models
 

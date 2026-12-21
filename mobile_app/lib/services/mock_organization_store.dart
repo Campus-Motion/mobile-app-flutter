@@ -526,7 +526,12 @@ class MockOrganizationStore {
                   (source == null || e['source'] == source),
             )
             .map((e) => _eventJson(e, admin: true))
-            .toList(),
+            .toList()
+          ..sort(
+            (a, b) => (a['start_time'] as String).compareTo(
+              b['start_time'] as String,
+            ),
+          ),
       );
     }
 

@@ -31,6 +31,9 @@ class Event {
   final String? location;
   final bool isPinned;
 
+  /// Hidden from the feed by an admin. Only admin responses carry it.
+  final bool isHidden;
+
   Event({
     required this.id,
     required this.title,
@@ -48,6 +51,7 @@ class Event {
     this.externalUrl,
     this.location,
     this.isPinned = false,
+    this.isHidden = false,
   });
 
   factory Event.fromJson(Map<String, dynamic> json) {
@@ -93,6 +97,7 @@ class Event {
       externalUrl: json['strava_url'] as String?,
       location: json['location'] as String?,
       isPinned: json['is_pinned'] as bool? ?? false,
+      isHidden: json['is_hidden'] as bool? ?? false,
     );
   }
 

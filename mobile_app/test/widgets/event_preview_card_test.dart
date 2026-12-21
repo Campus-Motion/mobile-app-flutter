@@ -204,6 +204,32 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('full-width card shows a footer below the details', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: EventPreviewCard(
+                fullWidth: true,
+                event: _event(),
+                footer: const Text('Admin actions'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Admin actions'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Admin actions')).dy,
+        greaterThan(tester.getBottomLeft(find.text('Campus Fun Run')).dy),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
       'shows the countdown for Today, Tomorrow, In 3 days, and In 7 days',
       (tester) async {
