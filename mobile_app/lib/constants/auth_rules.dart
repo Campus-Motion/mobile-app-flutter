@@ -27,13 +27,22 @@ abstract final class AuthRules {
     FilteringTextInputFormatter.deny(RegExp(r'\s')),
   ];
 
-  /// Length as the backend counts it (validator.js `isLength`): one per code
-  /// point, so an emoji counts once, and the variation selectors U+FE0E and
-  /// U+FE0F are not counted. `String.length` would count an emoji twice.
+  /// Length as the backend counts it, ported from validator.js `isLength`
+  /// (13.15.35): UTF-16 length, minus one per surrogate pair (an emoji counts
+  /// once) and one per variation selector (U+FE0E, U+FE0F) that directly
+  /// follows a character that is not itself a selector. A selector after
+  /// another selector still counts, as on the server.
   static int backendLength(String value) =>
-      value.runes.length - _variationSelector.allMatches(value).length;
+      value.length -
+      _presentationSequence.allMatches(value).length -
+      _surrogatePair.allMatches(value).length;
 
-  static final RegExp _variationSelector = RegExp('[\uFE0E\uFE0F]');
+  static final RegExp _presentationSequence = RegExp(
+    r'[^\uFE0F\uFE0E][\uFE0F\uFE0E]',
+  );
+  static final RegExp _surrogatePair = RegExp(
+    r'[\uD800-\uDBFF][\uDC00-\uDFFF]',
+  );
 
   /// The sign-up username rule, or null when [username] follows it.
   static String? usernameError(String username) =>

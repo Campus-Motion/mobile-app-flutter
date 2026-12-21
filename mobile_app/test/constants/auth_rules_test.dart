@@ -72,6 +72,19 @@ void main() {
     expect(AuthRules.backendLength('\u{1F600}'), 1); // emoji: 2 code units
     expect(AuthRules.backendLength('\u2764\uFE0F'), 1); // heart + selector
     expect(AuthRules.backendLength('\u00E9'), 1);
+    // Values from validator.js 13.15.35 isLength on the same strings.
+    expect(AuthRules.backendLength('a\uFE0F\uFE0F'), 2);
+    expect(AuthRules.backendLength('\uFE0Fa'), 2);
+    expect(AuthRules.backendLength('\u{1F600}\uFE0F'), 1);
+    expect(AuthRules.backendLength('abcdefgh${'\uFE0F' * 122}'), 129);
+  });
+
+  test('a password padded with selectors is rejected like the backend', () {
+    expect(
+      AuthRules.newPasswordError('abcdefgh${'\uFE0F' * 122}'),
+      'Password must be at most 128 characters.',
+    );
+    expect(AuthRules.newPasswordError('abcdefgh${'\uFE0F' * 121}'), isNull);
   });
 
   group('AuthRules.newPasswordError', () {
