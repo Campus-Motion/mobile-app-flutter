@@ -48,7 +48,7 @@ Log your workouts, join campus sports events and find people to train with.
 
 ## Full description (Google Play) and description (App Store)
 
-The same text for both stores. 2,173 / 4,000 characters. Play shows the text as is; the App Store does not render bullets specially, so the hyphens stay as plain characters.
+The same text for both stores. 2,277 / 4,000 characters. Play shows the text as is; the App Store does not render bullets specially, so the hyphens stay as plain characters.
 
 ```text
 Campus Motion is the sports and health community app for students and staff at EPFL and UNIL. It brings the sport happening on campus into one place: events you can join, your own activities, and the people you train with.
@@ -64,7 +64,7 @@ ACTIVITIES
 - Log a workout after the fact, then search, sort and delete your activities.
 - Ask for suggested running loops of a chosen distance that start on the EPFL campus.
 - Import FIT files to save activities with their GPS route.
-- See statistics per sport (number of activities, total distance, total time and total elevation) and a heatmap of your GPS routes.
+- See statistics per sport (number of activities, total distance, total time and, except for swimming, total elevation) and a heatmap of your GPS routes. Activities logged as Other are only counted.
 
 COMMUNITY
 - Find other members by username and follow them.
@@ -73,7 +73,7 @@ COMMUNITY
 
 YOUR DATA
 - Every new activity is private. Only you see it until you choose to make it public.
-- Weight, height and date of birth are optional. They are stored only if you give explicit consent, and you can withdraw that consent at any time.
+- Weight, height and date of birth are optional. They are stored only if you give explicit consent, which then requires a date of birth, and you can withdraw that consent at any time.
 - From Settings you can export your data as a JSON file, and request the deletion of your health data or of your whole account.
 - The app contains no advertising, analytics, tracking or crash-reporting software. Your account, activities and health data go only to the Campus Motion servers.
 - Maps load from the Campus Motion map server. The optional Satellite view loads aerial imagery from swisstopo, the Swiss Federal Office of Topography, which receives your IP address and the map area shown, never your routes.
@@ -95,11 +95,11 @@ Each claim and where it comes from:
 | Log, search, sort, delete | FUNCTIONAL_OVERVIEW section 6 |
 | Suggested loops starting on the EPFL campus | `LoopRouteService.planRoutes` (`POST /routes/generate`) |
 | FIT import with GPS route | `ActivityService.importFitFile` and `importFitFolder`, [API.md](../API.md) |
-| Statistics per sport and heatmap | FUNCTIONAL_OVERVIEW section 6 (elevation is not counted for swimming; the text does not claim it is) |
+| Statistics per sport and heatmap | `lib/screens/app/heatmap/index.dart` (no elevation for swimming; Other shows only a count and no heatmap) |
 | Search by username, follow, followers and following | `lib/screens/app/social/index.dart` |
 | Follow and propose clubs | `lib/screens/app/organizations/` |
 | Private by default | `Activity.isPublic` defaults to `false`; AGENTS.md section 8 |
-| Health data only with consent | `lib/screens/app/profile/edit.dart`, ARCHITECTURE section 6 |
+| Health data only with consent, date of birth required once consent is given | `lib/screens/app/profile/edit.dart`, ARCHITECTURE section 6. Withdrawing consent fails until Back_End_App#41 is deployed. |
 | Export, health deletion request, account deletion request | `lib/screens/app/profile/settings.dart` (`Export My Data`, `Delete Health Data`, `Delete Account`) |
 | No advertising, analytics, tracking or crash reporting | `pubspec.yaml` has none of these packages; AGENTS.md section 7 |
 | Maps from `tiles.campusmotion.ch`, optional swisstopo Satellite | `lib/widgets/route_map.dart`, [RELEASE.md](../RELEASE.md#6-privacy-declarations) section 6 |

@@ -6,7 +6,7 @@ What to give the Google Play and App Store reviewers (#157): an account they can
 
 - One dedicated account on `api.campusmotion.ch`, used only for store review, created by a project owner with a username such as `store-review`.
 - **The password is never written in this repository, an issue or a pull request.** It is kept in the owners' password manager and typed only into the Play Console (App content > App access) and App Store Connect (App Review Information > Sign-in information).
-- Before each submission the owner checks that the account still signs in, has no health data stored, and has two or three sample activities (one recorded, one logged, one imported from a FIT file) so the heatmap and statistics are not empty.
+- Before each submission the owner checks that the account still signs in, has no health data stored, and has two or three sample activities (one recorded, one logged, one run imported from a FIT file, because the heatmap opens on running) so the heatmap and statistics are not empty.
 - The account follows one or two other test accounts and one partner club, so the Social tab shows content. Those accounts also belong to the project, never to real members.
 - After the review, the owner changes the password. If the review account asks for deletion during the review, the owner recreates it.
 
@@ -22,12 +22,12 @@ Sign in with the review account given in the sign-in fields. You can also create
 Suggested path:
 1. Home: upcoming campus sports events and news.
 2. Sport > Activities: record a workout (start, pause, finish, save) or log one. New activities are private; open one to see the Private/Public setting.
-3. Profile > My Heatmaps & Statistics: statistics per sport and the heatmap of GPS routes from the sample activities.
+3. Profile > My Heatmaps & Statistics: statistics per sport and the heatmap of GPS routes from the sample activities. It opens on running, which has the sample route.
 4. Social: search members by username, follow and unfollow, browse partner clubs.
-5. Profile > Edit Profile: weight, height and date of birth can only be saved after ticking the consent box. Unticking it and saving deletes them.
+5. Profile > Edit Profile: weight, height and date of birth can only be saved after ticking the consent box.
 6. Settings: Export My Data, Delete Health Data, and Delete Account (please do not delete the review account; if you do, contact us and we will recreate it).
 
-Members only share a username and a profile photo with each other. There are no posts, comments or messages.
+Members see each other's username, profile photo, role, join date, followers and following. There are no posts, comments or messages.
 
 The app does not use the device location. GPS routes come only from FIT files the member imports.
 
@@ -40,6 +40,7 @@ Add, once decided:
 
 - How to report or block a member, and which address receives reports ([MODERATION.md](../MODERATION.md) sections 5 and 6, #154).
 - Whether objectionable usernames and photos are screened before other members see them (same section).
+- That unticking the consent box and saving deletes the health data, once Back_End_App#41 is deployed. Until then the backend cannot delete it and the app shows an error, so Delete Health Data in step 6 depends on the same fix.
 - What happens after Delete Account, in the words of the deployed backend (Back_End_App#42, #47).
 
 ## What the team tests before submitting

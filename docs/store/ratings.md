@@ -6,7 +6,7 @@ The answers for the Google Play content rating questionnaire (IARC), the Play ta
 
 - The app has no violence, sexual content, profanity, drugs, alcohol, tobacco, gambling, horror or crude humour, and no in-app purchases or advertising (`pubspec.yaml` has no billing or ad package).
 - Members see each other's username, profile photo, role, join date, followers and following ([MODERATION.md](../MODERATION.md) section 1). There are no posts, comments, messages or chat. Club proposals are read only by admins.
-- The app does not read the device location and does not show one member's location to another. Public activities and their routes are not shown to other members by any screen today.
+- The app does not read the device location and does not show where a member currently is. Public activities and their routes are not shown to other members by any screen today. A past event can show the route its organizer imported to members who open the event.
 - Links to Strava open outside the app. The app has no web browser and no free web access.
 - The Terms of Service (`TermsDialog`) say that Campus Motion gives no medical advice.
 - Minimum age 18, from the privacy policy in PR #219 (open).

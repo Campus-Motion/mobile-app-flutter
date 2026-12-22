@@ -32,9 +32,9 @@ The same list for every device size. The first three are the ones most people se
 |---|---|---|---|
 | 1 | Home | Sign in | Events carousel with upcoming events and the news list |
 | 2 | Record a workout | Sport > Activities > record | Sport selected, timer running, pause control |
-| 3 | My Heatmaps & Statistics | Profile > My Heatmaps & Statistics | Per-sport statistics and a route heatmap from the test account's imported activities |
+| 3 | My Heatmaps & Statistics | Profile > My Heatmaps & Statistics | Per-sport statistics and a route heatmap from the test account's imported runs (the screen opens on running) |
 | 4 | Events feed | Social > Feed | Events grouped by day, a partner club event with its logo |
-| 5 | Event details | Tap an event | Title, date, place, Join button |
+| 5 | Event details | Tap an upcoming event that is not relayed from Strava and that the test account has not joined | Title, date, place, Join button |
 | 6 | Activities list | Sport > Activities | Several activities with the private (lock) marker |
 | 7 | Activity details | Tap an activity | Route map and the Private/Public setting |
 | 8 | Find people | Social > Find people | Search results of test accounts with a Follow button |

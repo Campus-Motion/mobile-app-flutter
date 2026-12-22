@@ -17,6 +17,7 @@ The inventory both forms are built from. "Required" means a member cannot use th
 | Date of birth | Edit Profile, only after the consent checkbox | No | Campus Motion API | No |
 | Activities: type, title, duration, distance, date | Record, Log, FIT import | No | Campus Motion API | Only activities the member makes public; no screen shows another member's activities today ([MODERATION.md](../MODERATION.md) section 1) |
 | GPS routes (coordinates and timestamps) | FIT files the member imports. The app does not read the device location: the Android manifest declares only `INTERNET` and `ACCESS_NETWORK_STATE`, and `Info.plist` has no location usage description. | No | Campus Motion API. The original FIT file and its health and sensor fields are discarded by the server ([API.md](../API.md)). | Same as activities (**#219** says a public activity shows its route to other members) |
+| Event GPS route | FIT file the organizer imports for a past event | No | Campus Motion API | Yes, to members who open the event, whatever the visibility of the organizer's own activities. The backend access rule of `/events/{id}/waypoints` is not in this repository. |
 | Fitness preferences: sports, levels, intensity, goals, distances | Profile | No | Campus Motion API | No |
 | Follows, followers, joined events, followed clubs | Social and Sport tabs | No | Campus Motion API | Follows and followers: yes |
 | Club proposal: club name, Strava link, description, contact name and email | Social > Clubs > Propose | No | Campus Motion API | No (admins only) |
@@ -94,7 +95,7 @@ All types below are **linked to the user** (they are stored under the account) a
 | Other Data | Other Data Types | Date of birth, with consent; follows, joined events, followed clubs |
 | Identifiers or Diagnostics | Device ID or Other Diagnostic Data | Security log entries (open question 4); purpose: App Functionality, for security |
 
-Not collected: Financial Info, Sensitive Info, Contacts, Browsing History, Search History, Purchases, Usage Data (no analytics), Diagnostics (no crash reporting), Photos or Videos (no upload screen), Audio Data, Gameplay Content, Customer Support data, Physical Address, Phone Number, Coarse Location.
+Not collected: Financial Info, Sensitive Info, Contacts, Browsing History, Search History (open question 8), Purchases, Usage Data (no analytics), Diagnostics (no crash reporting), Photos or Videos (no upload screen), Audio Data, Gameplay Content, Customer Support data, Physical Address, Phone Number, Coarse Location.
 
 Date of birth is listed under Other Data because Apple has no birth date type; if reviewers or the form text suggest Health instead, move it.
 
@@ -102,7 +103,7 @@ Date of birth is listed under Other Data because Apple has no birth date type; i
 
 | Item | Answer |
 |---|---|
-| Privacy policy URL | Open question 1 in [listing.md](listing.md#open-questions) |
+| Privacy policy URL | Open question 2 in [listing.md](listing.md#open-questions) |
 | Account deletion inside the app (guideline 5.1.1(v)) | Settings > Delete Account. It submits a deletion request; see open question 5. |
 | Privacy manifest (`PrivacyInfo.xcprivacy`) | Not in `ios/Runner` today. Flutter plugins ship their own; check the warnings App Store Connect gives on the first upload. |
 
@@ -129,4 +130,5 @@ Date of birth is listed under Other Data because Apple has no birth date type; i
 5. **What deletion really does.** Today `DELETE /users/me` only flags the account and `DELETE /health` fails on the backend (PRIVACY_VERIFICATION sections 1 and 2; Back_End_App#41, #42, #47). Answering "users can request deletion" is true, but Play and Apple expect the deletion to happen. Both must be fixed and deployed before submission.
 6. **Club logo URLs.** Club logos are fetched from any HTTPS host an admin enters, which sends the device IP address to that host. This is not in RELEASE.md section 6, the privacy policy (#219) or `AGENTS.md` section 8 rule 7. Either serve logos from the Campus Motion API or disclose it, then update these answers.
 7. **Health data encryption (#222, #224, both open with the same title).** The answers say only "encrypted in transit". If client-side encryption ships before submission, nothing here changes, but the listing may then mention it. The two issues look like duplicates; one should be closed.
-8. **Profile photo.** If a photo upload screen is added before the release, add Photos to both forms, and reporting and blocking become more pressing (#154).
+8. **Member search.** The app sends each search text to `/users/search`. The answers say Search History is not collected, which holds only if the backend and its proxy do not keep those texts in their logs. The backend owners confirm, or Search History is declared.
+9. **Profile photo.** If a photo upload screen is added before the release, add Photos to both forms, and reporting and blocking become more pressing (#154).
