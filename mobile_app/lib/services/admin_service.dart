@@ -1,6 +1,10 @@
 import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:mobile_app/models/event.dart';
 import 'package:mobile_app/models/organization.dart';
 import 'package:mobile_app/models/organization_proposal.dart';
+import 'package:mobile_app/models/user.dart';
 import 'package:mobile_app/services/api_service.dart';
 import 'package:mobile_app/services/error_messages.dart';
 
@@ -121,5 +125,73 @@ class AdminService {
     return Organization.fromJson(
       json.decode(response.body) as Map<String, dynamic>,
     );
+  }
+
+  /// Lists the community managers of organization [organizationId].
+  Future<List<User>> getManagers(int organizationId) async {
+    final response = await _apiService.get(
+      '/admin/organizations/$organizationId/managers',
+    );
+    checkResponse(response, 'load community managers', 'AdminService');
+    return _users(response);
+  }
+
+  /// Makes user [userId] a community manager of organization
+  /// [organizationId] and returns the updated managers. The backend answers
+  /// 409 when they already are one.
+  Future<List<User>> addManager(int organizationId, int userId) async {
+    final response = await _apiService.post(
+      '/admin/organizations/$organizationId/managers/$userId',
+      null,
+    );
+    checkResponse(response, 'add the community manager', 'AdminService');
+    return _users(response);
+  }
+
+  /// Removes user [userId] from the community managers of organization
+  /// [organizationId] and returns the updated managers.
+  Future<List<User>> removeManager(int organizationId, int userId) async {
+    final response = await _apiService.delete(
+      '/admin/organizations/$organizationId/managers/$userId',
+    );
+    checkResponse(response, 'remove the community manager', 'AdminService');
+    return _users(response);
+  }
+
+  List<User> _users(http.Response response) {
+    final list = json.decode(response.body)['data'] as List? ?? [];
+    return list.cast<Map<String, dynamic>>().map(User.fromJson).toList();
+  }
+
+  /// Lists events starting after [after], hidden ones included, optionally
+  /// filtered by [organizationId] and [source].
+  Future<List<Event>> getEvents({
+    required DateTime after,
+    int? organizationId,
+    EventSource? source,
+  }) async {
+    final path = Uri(
+      path: '/admin/events',
+      queryParameters: {
+        'after': after.toUtc().toIso8601String(),
+        'organization_id': ?organizationId?.toString(),
+        if (source != null)
+          'source': source == EventSource.strava ? 'strava' : 'campus_motion',
+      },
+    );
+    final response = await _apiService.get('$path');
+    checkResponse(response, 'load events', 'AdminService');
+    final list = json.decode(response.body)['data'] as List? ?? [];
+    return list.cast<Map<String, dynamic>>().map(Event.fromJson).toList();
+  }
+
+  /// Hides or shows and pins or unpins event [id]; returns the updated event.
+  Future<Event> updateEvent(int id, {bool? isHidden, bool? isPinned}) async {
+    final response = await _apiService.put('/admin/events/$id', {
+      'is_hidden': ?isHidden,
+      'is_pinned': ?isPinned,
+    });
+    checkResponse(response, 'update the event', 'AdminService');
+    return Event.fromJson(json.decode(response.body) as Map<String, dynamic>);
   }
 }

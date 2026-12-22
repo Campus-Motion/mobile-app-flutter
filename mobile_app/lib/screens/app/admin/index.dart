@@ -35,6 +35,14 @@ class AdminIndexScreen extends StatelessWidget {
                 onTap: () =>
                     Navigator.pushNamed(context, AppRoutes.adminOrganizations),
               ),
+              const SizedBox(height: 16),
+              _AdminHubTile(
+                icon: Icons.push_pin_outlined,
+                title: 'Relayed events',
+                subtitle: 'Hide or pin upcoming events in the feed',
+                onTap: () =>
+                    Navigator.pushNamed(context, AppRoutes.adminEvents),
+              ),
             ],
           ),
         ),

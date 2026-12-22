@@ -16,12 +16,15 @@ import 'package:mobile_app/widgets/source_badge.dart';
 /// within the next 7 days (else the date) and who is going. Set
 /// [fullWidth] to `true` for vertical event lists (such as the events feed),
 /// showing the organizing club logo and name, a pin indicator when pinned,
-/// and [SourceBadge] when relayed from Strava.
+/// and [SourceBadge] when relayed from Strava, then an optional [footer].
 class EventPreviewCard extends StatelessWidget {
   final Event event;
   final VoidCallback? onTap;
   final bool fullWidth;
   final DateTime? now;
+
+  /// Content below the full-width card's details (e.g. admin actions).
+  final Widget? footer;
 
   static const double size = 140;
 
@@ -31,6 +34,7 @@ class EventPreviewCard extends StatelessWidget {
     this.onTap,
     this.fullWidth = false,
     this.now,
+    this.footer,
   });
 
   /// Returns a short relative countdown label for an upcoming [startTime]
@@ -158,132 +162,138 @@ class EventPreviewCard extends StatelessWidget {
           ? Border.all(color: AppColors.primary.withValues(alpha: 0.35))
           : null,
       onTap: onTap,
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          EventDateTile(
-            date: event.startTime,
-            relayed: event.source == EventSource.strava,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              EventDateTile(
+                date: event.startTime,
+                relayed: event.source == EventSource.strava,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          if (organization != null)
-                            _OrganizationLogo(organization: organization)
-                          else
-                            const CircleAvatar(
-                              radius: 14,
-                              backgroundColor: AppColors.primaryLight,
-                              child: Icon(
-                                Icons.event,
-                                size: 16,
-                                color: AppColors.primary,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              if (organization != null)
+                                _OrganizationLogo(organization: organization)
+                              else
+                                const CircleAvatar(
+                                  radius: 14,
+                                  backgroundColor: AppColors.primaryLight,
+                                  child: Icon(
+                                    Icons.event,
+                                    size: 16,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  organization?.name ?? 'Campus Motion',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
+                          ),
+                        ),
+                        if (event.isPinned) ...[
                           const SizedBox(width: 8),
+                          const Tooltip(
+                            message: 'Pinned event',
+                            child: Icon(
+                              Icons.push_pin,
+                              size: 16,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      event.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.schedule,
+                          size: 14,
+                          color: AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            dateFormat.format(event.startTime),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (location != null && location.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.location_on_outlined,
+                            size: 14,
+                            color: AppColors.textSecondary,
+                          ),
+                          const SizedBox(width: 4),
                           Expanded(
                             child: Text(
-                              organization?.name ?? 'Campus Motion',
+                              location,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 13,
-                                fontWeight: FontWeight.w600,
                                 color: AppColors.textSecondary,
                               ),
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    if (event.isPinned) ...[
-                      const SizedBox(width: 8),
-                      const Tooltip(
-                        message: 'Pinned event',
-                        child: Icon(
-                          Icons.push_pin,
-                          size: 16,
-                          color: AppColors.primary,
-                        ),
-                      ),
+                    ],
+                    // Relayed events say where they come from under the details,
+                    // so the header row stays clear on narrow screens.
+                    if (event.source == EventSource.strava) ...[
+                      const SizedBox(height: 8),
+                      const SourceBadge(),
                     ],
                   ],
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  event.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    height: 1.25,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.schedule,
-                      size: 14,
-                      color: AppColors.textSecondary,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        dateFormat.format(event.startTime),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (location != null && location.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.location_on_outlined,
-                        size: 14,
-                        color: AppColors.textSecondary,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          location,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                // Relayed events say where they come from under the details,
-                // so the header row stays clear on narrow screens.
-                if (event.source == EventSource.strava) ...[
-                  const SizedBox(height: 8),
-                  const SourceBadge(),
-                ],
-              ],
-            ),
+              ),
+            ],
           ),
+          if (footer != null) ...[const SizedBox(height: 12), footer!],
         ],
       ),
     );
