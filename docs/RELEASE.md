@@ -2,6 +2,8 @@
 
 One list that takes the team from a merged `main` to a store submission for Android, iOS and the web. Follow it in order and tick each step in the release pull request or issue. Steps that depend on another issue link it by number.
 
+The text for the store forms (listing, privacy answers, ratings, review notes and the screenshot list) is in [store/](store/); paste it from there.
+
 All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version pinned in `mobile_app/pubspec.yaml` and CI.
 
 ## 1. Version and changelog
@@ -48,7 +50,7 @@ All Flutter commands run from `mobile_app/` with Flutter `3.47.6`, the version p
 
 ## 6. Privacy declarations
 
-Fill the store forms from what the app does today. Check each row against [PRIVACY_VERIFICATION.md](PRIVACY_VERIFICATION.md) (#112) before submitting.
+Fill the store forms from what the app does today. Check each row against [PRIVACY_VERIFICATION.md](PRIVACY_VERIFICATION.md) (#112) before submitting. The answers for each form, built from this table, are in [store/privacy-answers.md](store/privacy-answers.md).
 
 | Topic | What the app does |
 |---|---|
